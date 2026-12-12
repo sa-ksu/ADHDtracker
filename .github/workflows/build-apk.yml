@@ -41,11 +41,14 @@ jobs:
 
       - name: Add ACTIVITY_RECOGNITION permission for Pedometer
         run: |
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if ! grep -q "ACTIVITY_RECOGNITION" "$MANIFEST"; then
-            sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />|' "$MANIFEST"
-          fi
+          python3 -c '
+          p = "android/app/src/main/AndroidManifest.xml"
+          s = open(p, encoding="utf-8").read()
+          perm = "<uses-permission android:name=\"android.permission.ACTIVITY_RECOGNITION\" />"
+          if "ACTIVITY_RECOGNITION" not in s:
+              s = s.replace("<uses-permission android:name=\"android.permission.INTERNET\" />", "<uses-permission android:name=\"android.permission.INTERNET\" />\n    " + perm, 1)
+              open(p, "w", encoding="utf-8").write(s)
+          '
 
       - name: Build Android APK
         run: |
@@ -54,8 +57,7 @@ jobs:
           ./gradlew assembleDebug
 
       - name: Rename APK
-        run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk Tracker2000-v2.0.0.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Tracker2000-v2.0.0.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
@@ -67,6 +69,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v2.0.0-${{ github.run_number }}
-          name: Трекер2000 v2.0.0 (Сборка #${{ github.run_number }})
+          name: "Tracker2000 v2.0.0 (Build #${{ github.run_number }})"
           body: "Автоматическая сборка Android APK приложения Трекер2000."
           files: Tracker2000-v2.0.0.apk
