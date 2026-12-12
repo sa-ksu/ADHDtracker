@@ -44,8 +44,7 @@ jobs:
           python3 -c '
           p = "android/app/src/main/AndroidManifest.xml"
           s = open(p, encoding="utf-8").read()
-          perm = "    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
-"
+          perm = "    <uses-permission android:name=\"android.permission.ACTIVITY_RECOGNITION\" />" + chr(10)
           if "ACTIVITY_RECOGNITION" not in s:
               s = s.replace("</manifest>", perm + "</manifest>", 1)
               open(p, "w", encoding="utf-8").write(s)
