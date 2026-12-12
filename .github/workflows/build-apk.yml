@@ -15,16 +15,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
-      - name: Setup Java 17
+      - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       - name: Install dependencies
         run: npm install --legacy-peer-deps
@@ -44,9 +44,10 @@ jobs:
           python3 -c '
           p = "android/app/src/main/AndroidManifest.xml"
           s = open(p, encoding="utf-8").read()
-          perm = "<uses-permission android:name=\"android.permission.ACTIVITY_RECOGNITION\" />"
+          perm = "    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+"
           if "ACTIVITY_RECOGNITION" not in s:
-              s = s.replace("<uses-permission android:name=\"android.permission.INTERNET\" />", "<uses-permission android:name=\"android.permission.INTERNET\" />\n    " + perm, 1)
+              s = s.replace("</manifest>", perm + "</manifest>", 1)
               open(p, "w", encoding="utf-8").write(s)
           '
 
