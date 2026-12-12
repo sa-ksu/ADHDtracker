@@ -1,0 +1,8 @@
+{
+  "appId": "com.tracker2000.app",
+  "appName": "Трекер2000",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}

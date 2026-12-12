@@ -1,0 +1,16 @@
+name: Keep Supabase Alive
+
+on:
+  schedule:
+    - cron: '0 9 */5 * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase REST API
+        run: |
+          curl -s -o /dev/null -w "%{http_code}" \
+            "https://fsgeuxisqvndditsdtli.supabase.co/rest/v1/" \
+            -H "apikey: sb_publishable_KfVf66EX-x6srIjRzTvS6w_o_fvtcF1"
