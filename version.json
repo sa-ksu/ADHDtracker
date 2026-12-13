@@ -1,5 +1,5 @@
 {
-  "version": "2.0.2",
-  "notes": "Полноценный шагомер с паузой, калориями и статистикой за 7/30 дней, крупный кот по центру иконки, отступы под Android 15 и планшеты, SVG-иконка закрепления цитат и умные помощники по времени суток.",
-  "apkUrl": "https://github.com/sa-ksu/ADHDtracker/releases/latest"
+  "version": "2.0.3",
+  "notes": "Устранён вылет при запуске, добавлена кнопка проверки обновлений в Профиле, постоянная подпись APK и прямое скачивание.",
+  "apkUrl": "https://github.com/sa-ksu/ADHDtracker/releases/latest/download/Tracker2000-latest.apk"
 }

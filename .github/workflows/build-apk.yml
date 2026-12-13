@@ -50,25 +50,71 @@ jobs:
               open(p, "w", encoding="utf-8").write(s)
           '
 
+      - name: Configure Android versioning and signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          python3 -c '
+          import os, re, base64
+          p = "android/app/build.gradle"
+          s = open(p, encoding="utf-8").read()
+          run_num = int(os.environ.get("GITHUB_RUN_NUMBER", "1"))
+          vcode = 100 + run_num
+          s = re.sub(r"versionCode\s+\d+", f"versionCode {vcode}", s, count=1)
+          s = re.sub(r"versionName\s+\"[^\"]+\"", "versionName \"2.0.3\"", s, count=1)
+          ks_b64 = os.environ.get("ANDROID_KEYSTORE_BASE64", "").strip()
+          if ks_b64:
+              with open("android/app/tracker2000-release.jks", "wb") as kf:
+                  kf.write(base64.b64decode(ks_b64))
+              sign_block = (
+                  "    signingConfigs {" + chr(10) +
+                  "        release {" + chr(10) +
+                  "            storeFile file(\"tracker2000-release.jks\")" + chr(10) +
+                  "            storePassword System.getenv(\"ANDROID_KEYSTORE_PASS\")" + chr(10) +
+                  "            keyAlias System.getenv(\"ANDROID_KEY_ALIAS\")" + chr(10) +
+                  "            keyPassword System.getenv(\"ANDROID_KEYSTORE_PASS\")" + chr(10) +
+                  "        }" + chr(10) +
+                  "    }" + chr(10) +
+                  "    buildTypes {"
+              )
+              if "signingConfigs" not in s:
+                  s = s.replace("    buildTypes {", sign_block, 1)
+              if "signingConfig signingConfigs.release" not in s:
+                  s = s.replace("minifyEnabled false", "signingConfig signingConfigs.release" + chr(10) + "            minifyEnabled false", 1)
+          open(p, "w", encoding="utf-8").write(s)
+          '
+
       - name: Build Android APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk Tracker2000-v2.0.2.apk
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            ./gradlew assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk ../Tracker2000-v2.0.3.apk
+          else
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../Tracker2000-v2.0.3.apk
+          fi
+          cp ../Tracker2000-v2.0.3.apk ../Tracker2000-latest.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Tracker2000-APK
-          path: Tracker2000-v2.0.2.apk
+          path: Tracker2000-v2.0.3.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.2-${{ github.run_number }}
-          name: "Tracker2000 v2.0.2 (Build #${{ github.run_number }})"
-          body: "Автоматическая сборка Android APK приложения Трекер2000."
-          files: Tracker2000-v2.0.2.apk
+          tag_name: v2.0.3-${{ github.run_number }}
+          name: "Трекер2000 v2.0.3 (Build #${{ github.run_number }})"
+          body_path: README.md
+          files: |
+            Tracker2000-v2.0.3.apk
+            Tracker2000-latest.apk

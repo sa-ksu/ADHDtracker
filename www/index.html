@@ -1667,6 +1667,13 @@
           </div>
         </div>
       </div>
+      <div class="sub-card" style="margin-bottom:10px; padding:9px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <div style="min-width:0; flex:1;">
+          <div style="font-weight:700; font-size:12.5px;">Обновление приложения</div>
+          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.0.3</div>
+        </div>
+        <button class="btn btn-ghost btn-pill" onclick="checkForAppUpdate(true)">Проверить</button>
+      </div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
         <div><label class="label">Имя</label><input type="text" id="prof-name" class="input" value="" placeholder="Твоё имя"></div>
         <div><label class="label">Возраст</label><input type="number" id="prof-age" class="input" value="" placeholder="25"></div>
@@ -13585,7 +13592,7 @@ bootstrapApp = async function() {
 <script id="v9-t2000-patch">
 // ==================== 23. V9: TREKER2000 (SUPABASE AUTH + SYNC, UPDATES, 320+ MOVIES, FOOD PORTIONS, PEDOMETER) ====================
 (function() {
-  const APP_VERSION = "2.0.2";
+  const APP_VERSION = "2.0.3";
   const VERSION_JSON_URLS = [
     "https://raw.githubusercontent.com/sa-ksu/ADHDtracker/main/version.json",
     "https://raw.githubusercontent.com/sa-ksu/AHDHtracker/main/version.json"
@@ -13824,12 +13831,17 @@ bootstrapApp = async function() {
     return 0;
   }
 
-  async function checkForAppUpdate() {
+  window.checkForAppUpdate = async function(manual = false) {
+    const statusEl = document.getElementById("app-update-status");
+    if (manual && statusEl) statusEl.textContent = "Проверяю...";
+    let checked = false;
     for (const url of VERSION_JSON_URLS) {
       try {
         const res = await fetch(url + "?t=" + Date.now(), { cache: "no-store" });
         if (!res.ok) continue;
         const info = await res.json();
+        checked = true;
+        const dlUrl = (info && info.apkUrl) || "https://github.com/sa-ksu/ADHDtracker/releases/latest/download/Tracker2000-latest.apk";
         if (info && info.version && compareSemver(info.version, APP_VERSION) > 0) {
           const b = document.getElementById("app-update-banner");
           const t = document.getElementById("upd-banner-title");
@@ -13837,13 +13849,22 @@ bootstrapApp = async function() {
           const l = document.getElementById("upd-banner-link");
           if (t) t.textContent = `Доступно обновление v${info.version}`;
           if (n) n.textContent = info.notes || "Новая версия Трекер2000 готова к установке";
-          if (l) l.href = info.apkUrl || "https://github.com/sa-ksu/ADHDtracker/releases/latest";
+          if (l) l.href = dlUrl;
           if (b) b.classList.add("show");
+          if (statusEl) statusEl.innerHTML = `Есть v${escapeHtml(info.version)} — <a href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener" style="color:var(--accent-soft); font-weight:700;">скачать APK</a>`;
+          if (manual) showToast(`Доступна версия v${info.version}`);
+        } else {
+          if (statusEl) statusEl.textContent = `Версия v${APP_VERSION} (актуальная)`;
+          if (manual) showToast(`Установлена последняя версия v${APP_VERSION}`);
         }
         break;
       } catch (e) {}
     }
-  }
+    if (!checked && manual) {
+      if (statusEl) statusEl.textContent = `Версия v${APP_VERSION} (нет сети)`;
+      showToast("Не удалось проверить обновления — проверь интернет");
+    }
+  };
 
   // ---------- 3. CALORIE CALCULATOR: REMEMBER DEFAULT PORTION GRAMS ----------
   function getSavedPortionGrams(foodName) {
@@ -14172,12 +14193,7 @@ bootstrapApp = async function() {
         updateCloudAccountUI("Офлайн-режим");
       }
     }
-    checkForAppUpdate();
-    syncNativeSteps();
-    setInterval(syncNativeSteps, 60000);
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") syncNativeSteps();
-    });
+    checkForAppUpdate(false);
   };
 })();
 </script>
@@ -14738,7 +14754,7 @@ bootstrapApp = async function() {
         <strong>Датчик Android:</strong>
         <button class="btn btn-ghost btn-pill" style="padding:2px 8px; font-size:10.5px;" onclick="restartPedometerSensor()">Проверить права / перезапустить</button>
       </div>
-      <div id="ped-diag-text">Инициализация...</div>
+      <div id="ped-diag-text">Датчик не запущен (нажми кнопку справа, чтобы подключить шагомер Android)</div>
     </div>
   </div>
 </div>
@@ -14877,12 +14893,7 @@ bootstrapApp = async function() {
     const ped = getPedPlugin();
     if (!ped) { renderPedometerDiag(); return; }
     try {
-      if (typeof ped.checkPermissions === "function") {
-        try {
-          const chk = await ped.checkPermissions();
-          pedDiagState.permStatus = JSON.stringify(chk);
-        } catch (ce) {}
-      }
+      // checkPermissions removed to avoid Android 15 native crash
       if (!pedPermRequestedV11 && typeof ped.requestPermissions === "function") {
         pedPermRequestedV11 = true;
         try {
@@ -14946,7 +14957,6 @@ bootstrapApp = async function() {
     if (vEl) vEl.value = "";
     renderPedometerModal();
     openModal("modal-pedometer");
-    syncNativeSteps();
   };
 
   window.renderPedometerModal = function() {
