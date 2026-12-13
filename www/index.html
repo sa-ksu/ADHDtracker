@@ -768,7 +768,9 @@
           <strong id="kcal-today-label">0 / 2000 ккал</strong>
           <span id="kbzhu-today-mini" style="color:var(--text-muted);">Б: 0г · Ж: 0г · У: 0г</span>
         </div>
-        <input type="range" class="slider-range" id="kcal-day-slider" min="0" max="2500" value="0" onclick="event.stopPropagation(); openFoodModal();" readonly>
+        <div class="bar-track" style="height:8px; margin-top:6px; cursor:pointer;" onclick="event.stopPropagation(); openFoodModal();">
+          <div class="bar-fill" id="kcal-day-bar" style="width:0%; transition:width 0.25s ease;"></div>
+        </div>
       </div>
     </div>
 
@@ -1670,7 +1672,7 @@
       <div class="sub-card" style="margin-bottom:10px; padding:9px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <div style="min-width:0; flex:1;">
           <div style="font-weight:700; font-size:12.5px;">Обновление приложения</div>
-          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.0.3</div>
+          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.0.4</div>
         </div>
         <button class="btn btn-ghost btn-pill" onclick="checkForAppUpdate(true)">Проверить</button>
       </div>
@@ -13592,7 +13594,7 @@ bootstrapApp = async function() {
 <script id="v9-t2000-patch">
 // ==================== 23. V9: TREKER2000 (SUPABASE AUTH + SYNC, UPDATES, 320+ MOVIES, FOOD PORTIONS, PEDOMETER) ====================
 (function() {
-  const APP_VERSION = "2.0.3";
+  const APP_VERSION = "2.0.4";
   const VERSION_JSON_URLS = [
     "https://raw.githubusercontent.com/sa-ksu/ADHDtracker/main/version.json",
     "https://raw.githubusercontent.com/sa-ksu/AHDHtracker/main/version.json"
@@ -15123,6 +15125,342 @@ bootstrapApp = async function() {
     }
     return `${greet}. На сегодня всё выполнено, идём строго по графику.`;
   };
+})();
+</script>
+
+
+<script id="v12-native-bridge-patch">
+// ==================== 26. V12: CAPACITOR 7 REGISTERPLUGIN (PEDOMETER + FILESYSTEM + SHARE) & CALORIE PROGRESS BAR ====================
+(function() {
+  // ---------- 1. HELPER TO GET CAPACITOR 7 NATIVE PLUGINS WITHOUT BUNDLER ----------
+  const _registeredPlugins = {};
+  function getCapPlugin(name) {
+    if (!window.Capacitor) return null;
+    if (window.Capacitor.Plugins && window.Capacitor.Plugins[name]) {
+      return window.Capacitor.Plugins[name];
+    }
+    if (_registeredPlugins[name]) return _registeredPlugins[name];
+    if (typeof window.Capacitor.registerPlugin === "function") {
+      try {
+        const p = window.Capacitor.registerPlugin(name);
+        if (p) {
+          _registeredPlugins[name] = p;
+          return p;
+        }
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  function isNativeAndroid() {
+    try {
+      return !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // ---------- 2. PEDOMETER VIA CAPACITOR.REGISTERPLUGIN + DIAGNOSTICS ----------
+  let pedListenerBoundV12 = false;
+  let pedPermRequestedV12 = false;
+  const pedDiagV12 = {
+    capInfo: "",
+    pluginName: "не запускался",
+    permStatus: "не запрашивалось",
+    lastRaw: null,
+    lastEventTime: null,
+    lastError: ""
+  };
+
+  function getPedometerV12() {
+    if (!window.Capacitor) {
+      pedDiagV12.capInfo = "window.Capacitor отсутствует (браузер)";
+      pedDiagV12.pluginName = "нет";
+      return null;
+    }
+    const platform = typeof window.Capacitor.getPlatform === "function" ? window.Capacitor.getPlatform() : "unknown";
+    const hasReg = typeof window.Capacitor.registerPlugin === "function";
+    const pluginKeys = window.Capacitor.Plugins ? Object.keys(window.Capacitor.Plugins) : [];
+    const avail = typeof window.Capacitor.isPluginAvailable === "function"
+      ? `CapacitorPedometer=${window.Capacitor.isPluginAvailable("CapacitorPedometer")}, Pedometer=${window.Capacitor.isPluginAvailable("Pedometer")}`
+      : "n/a";
+    pedDiagV12.capInfo = `platform=${platform}, registerPlugin=${hasReg}, ${avail}, Plugins=[${pluginKeys.join(",")}]`;
+
+    if (typeof window.Capacitor.isPluginAvailable === "function") {
+      if (window.Capacitor.isPluginAvailable("CapacitorPedometer")) {
+        pedDiagV12.pluginName = "CapacitorPedometer (registerPlugin)";
+        return getCapPlugin("CapacitorPedometer");
+      }
+      if (window.Capacitor.isPluginAvailable("Pedometer")) {
+        pedDiagV12.pluginName = "Pedometer (registerPlugin)";
+        return getCapPlugin("Pedometer");
+      }
+    }
+    const p1 = getCapPlugin("CapacitorPedometer");
+    if (p1) { pedDiagV12.pluginName = "CapacitorPedometer"; return p1; }
+    const p2 = getCapPlugin("Pedometer");
+    if (p2) { pedDiagV12.pluginName = "Pedometer"; return p2; }
+    pedDiagV12.pluginName = "не найден";
+    return null;
+  }
+
+  function renderPedDiagV12() {
+    const el = document.getElementById("ped-diag-text");
+    if (!el) return;
+    const rawStr = pedDiagV12.lastRaw !== null
+      ? `${pedDiagV12.lastRaw} (в ${pedDiagV12.lastEventTime})`
+      : "нет данных (пройди 10+ шагов)";
+    el.innerHTML =
+      `Среда: ${escapeHtml(pedDiagV12.capInfo || "не проверено")}<br>` +
+      `Плагин: <b>${escapeHtml(pedDiagV12.pluginName)}</b><br>` +
+      `Права: ${escapeHtml(pedDiagV12.permStatus)}<br>` +
+      `Сырой датчик: ${escapeHtml(rawStr)}` +
+      (pedDiagV12.lastError ? `<br><span style="color:var(--danger);">Ошибка: ${escapeHtml(pedDiagV12.lastError)}</span>` : "");
+  }
+
+  function applyHardwareStepsV12(rawCount) {
+    if (typeof rawCount !== "number" || isNaN(rawCount) || rawCount < 0) return;
+    pedDiagV12.lastRaw = rawCount;
+    pedDiagV12.lastEventTime = new Date().toLocaleTimeString().slice(0, 8);
+    if (!state || !state.body) { renderPedDiagV12(); return; }
+    const td = todayStr();
+
+    if (state.body.pedPaused) {
+      state.body.pedLastRaw = rawCount;
+      renderPedDiagV12();
+      return;
+    }
+
+    if (state.body.pedBaseDate !== td) {
+      state.body.pedBaseDate = td;
+      state.body.pedBaseRaw = rawCount;
+      state.body.pedLastRaw = rawCount;
+      state.body.pedDayOffset = state.body.stepsDate === td ? (state.body.steps || 0) : 0;
+      state.body.stepsDate = td;
+      if (!state.body.stepsLog) state.body.stepsLog = {};
+      saveState();
+      renderPedDiagV12();
+      return;
+    }
+
+    const lastRaw = typeof state.body.pedLastRaw === "number" ? state.body.pedLastRaw : rawCount;
+    if (rawCount < lastRaw) {
+      state.body.pedDayOffset = state.body.steps || 0;
+      state.body.pedBaseRaw = rawCount;
+    }
+    state.body.pedLastRaw = rawCount;
+    const baseRaw = typeof state.body.pedBaseRaw === "number" ? state.body.pedBaseRaw : rawCount;
+    const dayOffset = typeof state.body.pedDayOffset === "number" ? state.body.pedDayOffset : 0;
+    const computedToday = Math.max(0, Math.round(dayOffset + (rawCount - baseRaw)));
+
+    if (computedToday > (state.body.steps || 0) || state.body.stepsDate !== td) {
+      state.body.steps = computedToday;
+      state.body.stepsDate = td;
+      if (!state.body.stepsLog) state.body.stepsLog = {};
+      state.body.stepsLog[td] = computedToday;
+      const earnedBlocks = Math.floor(computedToday / 1000);
+      const targetPts = formatPts(earnedBlocks * 1.5);
+      const already = state.body.stepsPtsClaimed || 0;
+      if (targetPts > already) {
+        const delta = formatPts(targetPts - already);
+        state.body.stepsPtsClaimed = targetPts;
+        earnAction(delta, `Шагомер: ${computedToday} шагов`);
+      } else {
+        saveState();
+        if (typeof renderBody === "function") renderBody();
+      }
+      if (document.getElementById("modal-pedometer")?.classList.contains("show")) {
+        renderPedometerModal();
+      }
+    }
+    renderPedDiagV12();
+  }
+
+  window.syncNativeSteps = async function() {
+    const ped = getPedometerV12();
+    renderPedDiagV12();
+    if (!ped) return;
+    try {
+      if (!pedPermRequestedV12 && typeof ped.requestPermissions === "function") {
+        pedPermRequestedV12 = true;
+        try {
+          const req = await ped.requestPermissions();
+          pedDiagV12.permStatus = JSON.stringify(req);
+        } catch (pe) {
+          pedDiagV12.lastError = "requestPermissions: " + (pe && pe.message ? pe.message : String(pe));
+        }
+      }
+      if (!pedListenerBoundV12) {
+        pedListenerBoundV12 = true;
+        if (typeof ped.addListener === "function") {
+          try {
+            await ped.addListener("measurement", (data) => {
+              if (data && typeof data.numberOfSteps === "number") applyHardwareStepsV12(data.numberOfSteps);
+              else if (data && typeof data.steps === "number") applyHardwareStepsV12(data.steps);
+            });
+          } catch (le) {
+            pedDiagV12.lastError = "addListener: " + (le && le.message ? le.message : String(le));
+          }
+        }
+        if (typeof ped.startMeasurementUpdates === "function") {
+          try {
+            await ped.startMeasurementUpdates();
+          } catch (se) {
+            pedDiagV12.lastError = "startMeasurementUpdates: " + (se && se.message ? se.message : String(se));
+          }
+        }
+      }
+      if (typeof ped.getMeasurement === "function") {
+        try {
+          const m = await ped.getMeasurement();
+          if (m && typeof m.numberOfSteps === "number") applyHardwareStepsV12(m.numberOfSteps);
+        } catch (ge) {
+          pedDiagV12.lastError = "getMeasurement: " + (ge && ge.message ? ge.message : String(ge));
+        }
+      }
+    } catch (e) {
+      pedDiagV12.lastError = e && e.message ? e.message : String(e);
+    }
+    renderPedDiagV12();
+  };
+
+  window.restartPedometerSensor = async function() {
+    pedPermRequestedV12 = false;
+    pedListenerBoundV12 = false;
+    pedDiagV12.lastError = "";
+    await window.syncNativeSteps();
+    showToast("Датчик шагомера проверен");
+  };
+
+  const _origRenderPedModalV12 = window.renderPedometerModal;
+  window.renderPedometerModal = function() {
+    if (typeof _origRenderPedModalV12 === "function") _origRenderPedModalV12();
+    renderPedDiagV12();
+  };
+
+  // ---------- 3. NATIVE ANDROID JSON EXPORT & SHARE (FILESYSTEM + SHARE) ----------
+  async function saveOrShareFileNative(fileName, textContent, shareTitle) {
+    if (isNativeAndroid()) {
+      const Filesystem = getCapPlugin("Filesystem");
+      const Share = getCapPlugin("Share");
+      if (Filesystem) {
+        // First try writing to Documents so it stays on device, then offer Share sheet from Cache
+        let savedPath = "";
+        try {
+          await Filesystem.writeFile({
+            path: fileName,
+            data: textContent,
+            directory: "DOCUMENTS",
+            encoding: "utf8"
+          });
+          savedPath = "Документы/" + fileName;
+        } catch (docErr) {}
+
+        if (Share) {
+          try {
+            const cacheRes = await Filesystem.writeFile({
+              path: fileName,
+              data: textContent,
+              directory: "CACHE",
+              encoding: "utf8"
+            });
+            const fileUri = cacheRes && cacheRes.uri ? cacheRes.uri : null;
+            if (fileUri) {
+              await Share.share({
+                title: shareTitle || fileName,
+                text: savedPath ? `Сохранено в ${savedPath}` : fileName,
+                url: fileUri,
+                dialogTitle: shareTitle || "Сохранить или отправить файл"
+              });
+              if (savedPath) showToast(`Копия сохранена в ${savedPath}`);
+              return true;
+            }
+          } catch (shErr) {}
+        }
+
+        if (savedPath) {
+          showToast(`Файл сохранён в ${savedPath}`);
+          return true;
+        }
+      }
+    }
+
+    // Browser / fallback
+    try {
+      const blob = new Blob([textContent], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 1000);
+      showToast(`Файл ${fileName} скачан`);
+      return true;
+    } catch (e) {
+      uiAlert("Не удалось сохранить файл: " + (e && e.message ? e.message : String(e)));
+      return false;
+    }
+  }
+
+  window.exportBackup = async function() {
+    state.lastBackupDate = todayStr();
+    saveState();
+    updateBackupStatusUI();
+    const fileName = `tracker2000_backup_${todayStr()}.json`;
+    const jsonStr = JSON.stringify(state, null, 2);
+    await saveOrShareFileNative(fileName, jsonStr, "Резервная копия Трекер2000");
+  };
+
+  window.shareBackupToGoogleDrive = async function() {
+    state.lastBackupDate = todayStr();
+    saveState();
+    updateBackupStatusUI();
+    const fileName = `tracker2000_backup_${todayStr()}.json`;
+    const jsonStr = JSON.stringify(state, null, 2);
+    if (!isNativeAndroid()) {
+      try {
+        const file = new File([jsonStr], fileName, { type: "application/json" });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: "Резервная копия Трекер2000" });
+          return;
+        }
+      } catch (e) {}
+    }
+    await saveOrShareFileNative(fileName, jsonStr, "Поделиться копией Трекер2000");
+  };
+
+  // ---------- 4. CALORIE PROGRESS BAR (REPLACING INTERACTIVE RANGE SLIDER) ----------
+  function updateTodayKcalBarV12() {
+    const bar = document.getElementById("kcal-day-bar");
+    if (!bar || typeof getKbzhuTargets !== "function") return;
+    const td = todayStr();
+    const tgt = getKbzhuTargets(td);
+    const list = (state.foodLog || []).filter(e => e.date === td);
+    const eatenK = list.reduce((s, it) => s + (it.kcal || 0), 0);
+    const targetK = Math.max(1, tgt.targetKcal || 1500);
+    const pct = Math.min(100, Math.max(0, Math.round((eatenK / targetK) * 100)));
+    bar.style.width = pct + "%";
+    bar.style.background = eatenK > targetK * 1.05
+      ? "var(--danger)"
+      : "linear-gradient(90deg, var(--accent-btn), var(--accent-mid))";
+  }
+
+  if (typeof window.renderTodayKcalWidget === "function") {
+    const _origKcalW = window.renderTodayKcalWidget;
+    window.renderTodayKcalWidget = function() {
+      _origKcalW();
+      updateTodayKcalBarV12();
+    };
+  }
+  if (typeof window.renderToday === "function") {
+    const _origRenderTodayV12 = window.renderToday;
+    window.renderToday = function() {
+      _origRenderTodayV12();
+      updateTodayKcalBarV12();
+    };
+  }
+  setTimeout(updateTodayKcalBarV12, 300);
 })();
 </script>
 

@@ -1,5 +1,5 @@
 {
-  "version": "2.0.3",
-  "notes": "Устранён вылет при запуске, добавлена кнопка проверки обновлений в Профиле, постоянная подпись APK и прямое скачивание.",
+  "version": "2.0.4",
+  "notes": "Починен мост Capacitor 7 для шагомера, нативное сохранение и отправка JSON-копии на Android, полоса прогресса калорий вместо ползунка.",
   "apkUrl": "https://github.com/sa-ksu/ADHDtracker/releases/latest/download/Tracker2000-latest.apk"
 }
