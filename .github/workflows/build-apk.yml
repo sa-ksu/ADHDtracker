@@ -21,7 +21,7 @@ jobs:
           node-version: '22'
 
       - name: Setup Java 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '21'
@@ -57,18 +57,18 @@ jobs:
           ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk Tracker2000-v2.0.1.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Tracker2000-v2.0.2.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Tracker2000-APK
-          path: Tracker2000-v2.0.1.apk
+          path: Tracker2000-v2.0.2.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.1-${{ github.run_number }}
-          name: "Tracker2000 v2.0.1 (Build #${{ github.run_number }})"
+          tag_name: v2.0.2-${{ github.run_number }}
+          name: "Tracker2000 v2.0.2 (Build #${{ github.run_number }})"
           body: "Автоматическая сборка Android APK приложения Трекер2000."
-          files: Tracker2000-v2.0.1.apk
+          files: Tracker2000-v2.0.2.apk
