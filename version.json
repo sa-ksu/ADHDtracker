@@ -1,5 +1,5 @@
 {
-  "version": "2.0.4",
-  "notes": "Починен мост Capacitor 7 для шагомера, нативное сохранение и отправка JSON-копии на Android, полоса прогресса калорий вместо ползунка.",
+  "version": "2.0.5",
+  "notes": "Сторонний плагин шагомера заменён на встроенный прямой нативный модуль Android (SensorManager + TYPE_STEP_COUNTER).",
   "apkUrl": "https://github.com/sa-ksu/ADHDtracker/releases/latest/download/Tracker2000-latest.apk"
 }
