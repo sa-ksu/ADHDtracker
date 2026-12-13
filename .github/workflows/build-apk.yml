@@ -57,18 +57,18 @@ jobs:
           ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk Tracker2000-v2.0.0.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Tracker2000-v2.0.1.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Tracker2000-APK
-          path: Tracker2000-v2.0.0.apk
+          path: Tracker2000-v2.0.1.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.0-${{ github.run_number }}
-          name: "Tracker2000 v2.0.0 (Build #${{ github.run_number }})"
+          tag_name: v2.0.1-${{ github.run_number }}
+          name: "Tracker2000 v2.0.1 (Build #${{ github.run_number }})"
           body: "Автоматическая сборка Android APK приложения Трекер2000."
-          files: Tracker2000-v2.0.0.apk
+          files: Tracker2000-v2.0.1.apk
