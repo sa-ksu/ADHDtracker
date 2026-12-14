@@ -344,14 +344,16 @@
       const chapters = (parsed && parsed.chapters && parsed.chapters.length)
         ? parsed.chapters
         : [{ title: "Текст", text: "Не удалось извлечь текст из файла.", charOffset: 0 }];
+      const targetFolder = (typeof activeReaderFolder !== "undefined" && activeReaderFolder && activeReaderFolder !== "read")
+        ? activeReaderFolder
+        : "unread";
       const newBook = {
         id: Date.now(),
         title: (parsed && parsed.title) || file.name,
-        shelf: typeof activeReaderShelf !== "undefined" ? activeReaderShelf : "reading",
+        folderId: targetFolder,
+        isRead: false,
+        lastChapterIdx: 0,
         chapters,
-        currentChapter: 0,
-        scrollPos: 0,
-        notes: [],
         quotes: [],
         addedAt: todayStr()
       };

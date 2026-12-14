@@ -96,17 +96,18 @@
     _origSaveStateV208();
   };
 
-  // Also sanitize JSON export if vault is encrypted
-  const _origExportBackupV208 = window.exportBackup;
-  if (typeof _origExportBackupV208 === "function") {
-    window.exportBackup = async function() {
+  // Sanitize both exportBackup AND shareBackupToGoogleDrive when vault is encrypted
+  function wrapBackupSanitizer(fnName) {
+    const orig = window[fnName];
+    if (typeof orig !== "function") return;
+    window[fnName] = async function() {
       if (isVaultEncrypted()) {
         const savedItems = state.vaultItems;
         const savedBio = state.profile ? state.profile.bio : "";
         state.vaultItems = [];
         if (state.profile) state.profile.bio = "";
         try {
-          return await _origExportBackupV208();
+          return await orig.apply(this, arguments);
         } finally {
           if (_vaultUnlocked) {
             state.vaultItems = savedItems;
@@ -114,9 +115,11 @@
           }
         }
       }
-      return await _origExportBackupV208();
+      return await orig.apply(this, arguments);
     };
   }
+  wrapBackupSanitizer("exportBackup");
+  wrapBackupSanitizer("shareBackupToGoogleDrive");
 
   function ensureVaultSecurityContainer() {
     const pane = document.getElementById("set-pane-vault");
