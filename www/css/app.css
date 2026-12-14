@@ -995,3 +995,164 @@ body {
   margin-top: 1px;
 }
 
+
+/* === V2.10.1: TOP SAFE-AREA SHIELD, HEADER TOOLS, CENTERED TOAST, CUSTOM CHECKBOXES, SWATCHES, CHEVRONS, PILL-ROW FIX === */
+.top-safe-shield {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: max(28px, env(safe-area-inset-top, 0px));
+  background: var(--bg-primary);
+  z-index: 2200;
+  pointer-events: none;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.08);
+}
+
+/* Header tool icon buttons (Helper + Quick Notes moved out of bottom-right) */
+.hdr-tool-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+.hdr-tool-wrap.dismissed {
+  display: none !important;
+}
+.hdr-icon-btn {
+  width: 33px;
+  height: 33px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.hdr-icon-btn:active {
+  transform: scale(0.94);
+}
+.hdr-helper-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* Toast cleanly centered above bottom navigation */
+.toast {
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
+  width: calc(100% - 28px) !important;
+  max-width: 440px !important;
+  z-index: 3800 !important;
+}
+
+/* Fix all horizontal tab/pill rows so nothing clips on left/right */
+.pill-row {
+  display: flex !important;
+  justify-content: flex-start !important;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 2px 5px !important;
+  scroll-padding-left: 2px;
+}
+.pill-row .seg-pill {
+  flex-shrink: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Make #set-pane-data scrollable inside fixed-height Profile modal */
+#modal-settings #set-pane-data {
+  flex: 1;
+  overflow-y: auto;
+  padding-right: 2px;
+  padding-bottom: 16px;
+}
+
+/* Higher contrast for danger button on dark themes */
+.btn-danger {
+  background: rgba(228, 92, 114, 0.24) !important;
+  border: 1px solid rgba(244, 132, 150, 0.55) !important;
+  color: #ffb8c3 !important;
+}
+[theme="oatmeal"] .btn-danger,
+[theme="porcelain"] .btn-danger,
+[theme="paper"] .btn-danger {
+  color: #a62b3f !important;
+  background: rgba(208, 68, 92, 0.14) !important;
+}
+
+/* Custom sleek checkboxes everywhere (no native blue/white web boxes) */
+input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 19px;
+  height: 19px;
+  min-width: 19px;
+  border-radius: 6px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-input);
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+  margin: 0;
+  transition: background 0.15s ease, border-color 0.15s ease;
+  vertical-align: middle;
+}
+input[type="checkbox"]:checked {
+  background: var(--accent-btn);
+  border-color: var(--accent-btn);
+}
+input[type="checkbox"]:checked::after {
+  content: "";
+  width: 11px;
+  height: 11px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* Sleek circular color swatches in Theme Builder */
+.color-field input[type="color"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 26px !important;
+  height: 26px !important;
+  border-radius: 50% !important;
+  border: 2px solid var(--border-strong) !important;
+  padding: 0 !important;
+  overflow: hidden;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.color-field input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.color-field input[type="color"]::-webkit-color-swatch {
+  border: none;
+  border-radius: 50%;
+}
+
+/* Crisp rotating accordion chevron */
+.acc-chevron {
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+  transform: rotate(180deg);
+}
+.acc-collapsed .acc-chevron {
+  transform: rotate(0deg);
+}
+

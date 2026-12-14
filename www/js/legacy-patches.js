@@ -1908,7 +1908,7 @@
 // ===== EXTRACTED: v9-t2000-patch =====
 // ==================== 23. V9: TREKER2000 (SUPABASE AUTH + SYNC, UPDATES, 320+ MOVIES, FOOD PORTIONS, PEDOMETER) ====================
 (function() {
-  const APP_VERSION = "2.10.0";
+  const APP_VERSION = "2.10.1";
   const VERSION_JSON_URLS = [
     "https://raw.githubusercontent.com/sa-ksu/ADHDtracker/main/version.json",
     "https://raw.githubusercontent.com/sa-ksu/AHDHtracker/main/version.json"

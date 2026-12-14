@@ -17,6 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
+<div class="top-safe-shield" aria-hidden="true"></div>
 
 <div class="app-shell">
   <!-- TOP HEADER (Разгружен: лого, заголовок, Профиль и Баллы) -->
@@ -26,6 +27,14 @@
       <h1 id="page-heading">Сегодня</h1>
     </div>
     <div class="header-actions">
+      <div class="hdr-tool-wrap" id="corner-helper-wrap">
+        <button type="button" class="hdr-icon-btn hdr-helper-btn" id="corner-helper-btn" onclick="onCornerHelperTap()" title="Помощник"></button>
+      </div>
+      <div class="hdr-tool-wrap" id="corner-notes-wrap">
+        <button type="button" class="hdr-icon-btn" onclick="openBrainDumpModal()" title="Быстрые заметки" aria-label="Быстрые заметки">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        </button>
+      </div>
       <button class="profile-pill-btn" onclick="openSettingsModal('general')" title="Профиль, темы, настройки и напоминания">
         <span class="backup-dot" id="settings-backup-dot"></span>
         <span>Профиль</span>
@@ -55,7 +64,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <div style="min-width:0; flex:1; cursor:pointer;" onclick="openOrientirsView()">
           <div style="font-size:10.5px; color:var(--accent-soft); font-weight:800; text-transform:uppercase; letter-spacing:0.5px;">Ориентиры и главный фокус ▸</div>
-          <div id="today-main-focus" style="font-weight:800; font-size:14px; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px;">Выбрать цель в Ориентирах</div>
+          <div id="today-main-focus" style="font-weight:800; font-size:14px; color:var(--text-primary); line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; margin-top:2px;">Выбрать цель в Ориентирах</div>
         </div>
         <button class="btn btn-pill" style="flex-shrink:0;" onclick="openOrientirsView()">Ориентиры</button>
       </div>
@@ -131,7 +140,7 @@
     <!-- Единый сводный календарь слоёв (Дела %, Смены, Цикл, Напоминания, Регулярные дела на любую дату) -->
     <div class="card acc-collapsed" id="acc-progress-cal">
       <div class="card-header" style="cursor:pointer;" onclick="toggleAccordion('acc-progress-cal')">
-        <span class="card-title">Сводный календарь <span style="font-size:11px; color:var(--text-muted);">▾</span></span>
+        <span class="card-title">Сводный календарь <svg class="acc-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
         <div style="display:flex; align-items:center; gap:6px;" onclick="event.stopPropagation()">
           <button class="mini-icon" onclick="shiftCalMonth(-1)">←</button>
           <span style="font-size:12px; font-weight:700; min-width:92px; text-align:center;" id="cal-month-label">Декабрь 2026</span>
@@ -163,7 +172,7 @@
         <span class="card-title">Регулярные дела <span class="tag-pill" id="rec-count-badge">0</span></span>
         <div style="display:flex; gap:6px; align-items:center;">
           <button class="btn btn-ghost btn-pill" onclick="event.stopPropagation(); openRecurringModal()">+ Добавить</button>
-          <span style="font-size:11px; color:var(--text-muted);">▾</span>
+          <svg class="acc-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
         </div>
       </div>
       <div class="acc-body">
@@ -193,7 +202,7 @@
         <div style="display:flex; gap:6px; align-items:center;">
           <button class="mini-icon" id="btn-quote-pin" onclick="event.stopPropagation(); toggleQuotePin()" title="Закрепить цитату"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
           <button class="mini-icon" onclick="event.stopPropagation(); nextQuote(true)" title="Другая цитата">↻</button>
-          <span style="font-size:11px; color:var(--text-muted);">▾</span>
+          <svg class="acc-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
         </div>
       </div>
       <div class="acc-body">
@@ -216,7 +225,7 @@
     <!-- Комплексы (сворачиваемый блок) -->
     <div class="card acc-collapsed" id="bundles-card">
       <div class="card-header" style="cursor:pointer;" onclick="toggleAccordion('bundles-card')">
-        <span class="card-title">Комплексы <span style="font-size:11px; color:var(--text-muted);">▾</span></span>
+        <span class="card-title">Комплексы <svg class="acc-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
         <button class="btn btn-pill" onclick="event.stopPropagation(); openBundleModal()">+ Новый комплекс</button>
       </div>
       <div class="acc-body">
@@ -769,7 +778,7 @@
     <!-- Врачи, пункты/подпункты и лекарства (сворачиваемый блок) -->
     <div class="card acc-collapsed" id="body-mod-doctors">
       <div class="card-header" style="cursor:pointer;" onclick="toggleAccordion('body-mod-doctors')">
-        <span class="card-title">Врачи, анализы и лекарства <span style="font-size:11px; color:var(--text-muted);">▾</span></span>
+        <span class="card-title">Врачи, анализы и лекарства <svg class="acc-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
         <div style="display:flex; gap:5px;" onclick="event.stopPropagation()">
           <button class="btn btn-ghost btn-pill" onclick="openMedModal()">+ Лекарство</button>
           <button class="btn btn-pill" onclick="openModal('modal-doctor')">+ Врач</button>
@@ -847,7 +856,7 @@
     <!-- Прогноз бюджета: КАЛЕНДАРЬ смен, недельной зарплаты от числа смен, премии и покупок из вишлистов -->
     <div class="card" id="fin-mod-forecast">
       <div class="card-header" style="cursor:pointer;" onclick="toggleAccordion('fin-mod-forecast')">
-        <span class="card-title">Календарь прогноза <span style="font-size:11px; color:var(--text-muted);">▾</span></span>
+        <span class="card-title">Календарь прогноза <svg class="acc-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
         <div style="display:flex; gap:4px; align-items:center;" onclick="event.stopPropagation()">
           <button class="mini-icon" style="width:24px; height:24px;" onclick="shiftFinMonth(-1)" title="Предыдущий месяц">←</button>
           <span style="font-size:11.5px; font-weight:700; min-width:74px; text-align:center;" id="fin-fc-month-label">Декабрь</span>
@@ -872,7 +881,7 @@
     <!-- Вишлисты (с кнопкой отправки в прогноз бюджета или в копилку) -->
     <div class="card" id="fin-mod-wishlists">
       <div class="card-header" style="cursor:pointer;" onclick="toggleAccordion('fin-mod-wishlists')">
-        <span class="card-title">Вишлисты <span style="font-size:11px; color:var(--text-muted);">▾</span></span>
+        <span class="card-title">Вишлисты <svg class="acc-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
         <div style="display:flex; gap:5px;">
           <button class="btn btn-ghost btn-pill" onclick="event.stopPropagation(); addWishCategory()">+ Категория</button>
           <button class="btn btn-pill" onclick="event.stopPropagation(); openWishModal()">+ Желание</button>
@@ -886,7 +895,7 @@
     <!-- Аналитика месяца -->
     <div class="card acc-collapsed" id="fin-mod-analytics">
       <div class="card-header" style="cursor:pointer;" onclick="toggleAccordion('fin-mod-analytics')">
-        <span class="card-title">Аналитика месяца <span style="font-size:11px; color:var(--text-muted);">▾</span></span>
+        <span class="card-title">Аналитика месяца <svg class="acc-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
         <div style="display:flex; align-items:center; gap:6px;" onclick="event.stopPropagation()">
           <button class="mini-icon" onclick="shiftFinMonth(-1)">←</button>
           <span style="font-size:12px; font-weight:700; min-width:86px; text-align:center;" id="fin-month-label">Декабрь 2026</span>
@@ -901,7 +910,7 @@
     <!-- Фин планы и копилки -->
     <div class="card acc-collapsed" id="fin-mod-plans">
       <div class="card-header" style="cursor:pointer;" onclick="toggleAccordion('fin-mod-plans')">
-        <span class="card-title">Фин планы и копилки <span style="font-size:11px; color:var(--text-muted);">▾</span></span>
+        <span class="card-title">Фин планы и копилки <svg class="acc-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
         <button class="btn btn-pill" onclick="event.stopPropagation(); openFinPlanModal()">+ Копилка</button>
       </div>
       <div class="acc-body">
@@ -934,19 +943,7 @@
   </section>
 </div>
 
-<!-- ПАРНАЯ ПАНЕЛЬ В ПРАВОМ НИЖНЕМ УГЛУ (ПРИСЛУЖНИК + БЫСТРЫЕ ЗАМЕТКИ) -->
-<div class="corner-dock">
-  <div class="corner-fab-wrap" id="corner-helper-wrap" ontouchstart="fabTouchStart(event)" ontouchend="fabTouchEnd(event, 'helper')">
-    <div class="fab-circle" id="corner-helper-btn" onclick="onCornerHelperTap()" title="Послушать помощника"></div>
-    <div class="fab-mini-x" onclick="dismissCornerWidget('helper')" title="Скрыть">✕</div>
-  </div>
-  <div class="corner-fab-wrap" id="corner-notes-wrap" ontouchstart="fabTouchStart(event)" ontouchend="fabTouchEnd(event, 'notes')">
-    <div class="fab-circle" onclick="openBrainDumpModal()" title="Быстрые заметки">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-    </div>
-    <div class="fab-mini-x" onclick="dismissCornerWidget('notes')" title="Скрыть">✕</div>
-  </div>
-</div>
+<!-- Быстрые заметки и помощник перенесены в верхнюю шапку (v2.10.1) -->
 
 <!-- ВСПЛЫВАЮЩЕЕ ОКНО ПОМОЩНИКА -->
 <div class="butler-dock" id="butler-dock">
@@ -996,10 +993,11 @@
   <div class="modal-sheet">
     <div class="modal-title"><span>Профиль и настройки</span><button class="btn btn-ghost btn-pill" onclick="closeModal('modal-settings')">✕</button></div>
     <div class="pill-row">
-      <button class="seg-pill active" id="set-tab-general" onclick="switchSettingsTab('general')">Профиль и КБЖУ</button>
+      <button class="seg-pill active" id="set-tab-general" onclick="switchSettingsTab('general')">Профиль</button>
       <button class="seg-pill" id="set-tab-reminders" onclick="switchSettingsTab('reminders')">Напоминания</button>
-      <button class="seg-pill" id="set-tab-themes" onclick="switchSettingsTab('themes')">Темы (10)</button>
-      <button class="seg-pill" id="set-tab-vault" onclick="switchSettingsTab('vault')">О себе и сейф</button>
+      <button class="seg-pill" id="set-tab-themes" onclick="switchSettingsTab('themes')">Темы</button>
+      <button class="seg-pill" id="set-tab-vault" onclick="switchSettingsTab('vault')">Сейф</button>
+      <button class="seg-pill" id="set-tab-data" onclick="switchSettingsTab('data')">Данные</button>
     </div>
 
     <div id="set-pane-general">
@@ -1019,7 +1017,7 @@
       <div class="sub-card" style="margin-bottom:10px; padding:9px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <div style="min-width:0; flex:1;">
           <div style="font-weight:700; font-size:12.5px;">Обновление приложения</div>
-          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.10.0</div>
+          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.10.1</div>
         </div>
         <button class="btn btn-ghost btn-pill" onclick="checkForAppUpdate(true)">Проверить</button>
       </div>
@@ -1119,7 +1117,7 @@
           <input type="checkbox" id="chk-show-notes" checked>
         </label>
         <label style="display:flex; align-items:center; justify-content:space-between; font-size:12.5px; margin-bottom:8px; cursor:pointer;">
-          <span>Включить помощника в углу и уведомления</span>
+          <span>Показывать помощника в шапке и уведомления</span>
           <input type="checkbox" id="chk-show-helper" checked>
         </label>
         <button class="btn btn-ghost btn-pill" onclick="resetMicroHints()">Вернуть подсказки по интерфейсу</button>
@@ -1127,23 +1125,34 @@
 
       <button class="btn" style="margin-bottom:12px;" onclick="saveSettings()">Сохранить профиль</button>
 
-      <label class="label">Автоматические снимки памяти за 7 дней</label>
-      <div id="snapshots-list" style="margin-bottom:10px;"></div>
+    </div>
 
-      <label class="label" id="backup-status-label">Перенос и резервная копия (JSON)</label>
-      <div style="margin-bottom:8px;">
-        <button class="btn btn-ghost btn-sm" style="width:100%;" onclick="shareBackupToGoogleDrive()">Поделиться копией</button>
-        
+    <div id="set-pane-data" style="display:none;">
+      <div class="sub-card" style="margin-bottom:12px;">
+        <div style="font-weight:700; font-size:13px; margin-bottom:4px;">Резервные копии и перенос</div>
+        <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:10px; line-height:1.45;">
+          Сохрани все данные в файл или перенеси их на другое устройство. Если Сейф зашифрован, пароли выгружаются только в зашифрованном виде.
+        </div>
+        <label class="label" id="backup-status-label" style="margin-top:0;">Перенос и резервная копия (JSON)</label>
+        <div style="margin-bottom:8px;">
+          <button class="btn btn-sm" style="width:100%;" onclick="shareBackupToGoogleDrive()">Поделиться копией</button>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
+          <button class="btn btn-ghost btn-sm" style="width:100%;" onclick="exportBackup()">Скачать JSON</button>
+          <label class="btn btn-ghost btn-sm" style="width:100%; cursor:pointer;">
+            <span>Загрузить JSON</span>
+            <input type="file" accept=".json" style="display:none;" onchange="importBackupFile(this)">
+          </label>
+        </div>
+        <button class="btn btn-ghost btn-sm" style="width:100%;" onclick="exportCleanTemplate()">Поделиться пустым шаблоном</button>
+        <div id="backup-preview-box"></div>
       </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
-        <button class="btn btn-ghost btn-sm" style="width:100%;" onclick="exportBackup()">Скачать копию (всё)</button>
-        <label class="btn btn-ghost btn-sm" style="width:100%; cursor:pointer;">
-          <span>Загрузить JSON</span>
-          <input type="file" accept=".json" style="display:none;" onchange="importBackupFile(this)">
-        </label>
+
+      <div class="sub-card">
+        <div style="font-weight:700; font-size:13px; margin-bottom:4px;">Снимки памяти за 7 дней</div>
+        <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:8px;">Локальные точки отката на случай случайного удаления данных.</div>
+        <div id="snapshots-list"></div>
       </div>
-      <button class="btn btn-ghost btn-sm" style="width:100%;" onclick="exportCleanTemplate()">Поделиться шаблоном (без личных данных)</button>
-      <div id="backup-preview-box"></div>
     </div>
 
     <div id="set-pane-reminders" style="display:none;">
@@ -1153,8 +1162,8 @@
         <div>
           <label class="label">Повтор</label>
           <select id="rem-freq" class="select">
-            <option value="monthly">Каждый месяц (число 1..31)</option>
-            <option value="weekly">Каждую неделю (1=Пн..7=Вс)</option>
+            <option value="monthly">Ежемесячно (число)</option>
+            <option value="weekly">Еженедельно (день)</option>
             <option value="once">Один раз по дате</option>
           </select>
         </div>
@@ -2135,7 +2144,7 @@ function renderPointsHistoryModal() {
         <div style="font-size:10px; color:var(--text-muted);">${l.date} ${l.time || ""}</div>
       </div>
       <span style="font-size:12px; font-weight:700; color:${l.type === 'earn' ? 'var(--success)' : 'var(--danger)'};">${l.type === 'earn' ? '+' : '−'}${l.pts} б.</span>
-      <button class="btn btn-ghost btn-pill" style="padding:3px 8px; font-size:10px;" onclick="rollbackPointsLog(${l.id})">Откат</button>
+      <button class="btn btn-ghost btn-pill" style="padding:3px 8px; font-size:10px;" onclick="rollbackPointsLog(${l.id})">Отменить</button>
     </div>
   `).join("");
 }
@@ -11318,6 +11327,7 @@ bootstrapApp = async function() {
   </div>
 </div>
 <script src="js/v210-polish.js"></script>
+<script src="js/v2101-ui-polish.js"></script>
 
 
 </body>
