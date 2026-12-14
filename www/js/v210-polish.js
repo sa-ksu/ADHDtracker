@@ -167,7 +167,8 @@
     const td = todayStr();
     if (prefs.lastDate === td) return;
     const nowHour = new Date().getHours();
-    if (nowHour < (prefs.wakeHour || 6)) return;
+    const wakeH = prefs.wakeHour || 6;
+    if (nowHour < wakeH || nowHour >= 20) return;
     // Don't interrupt if another modal is already open
     if (document.querySelector(".modal-backdrop.show")) return;
     openModal("modal-morning-energy");
@@ -282,4 +283,110 @@
       setTimeout(() => window.checkMorningEnergyPrompt(), 500);
     }
   });
+
+  // ---------- 5. INTUITIVE ONBOARDING QUESTIONNAIRE (PLANNER / ALL / CUSTOM PRIORITIES) ----------
+  let obQuickMode = "all";
+
+  window.syncObFitnessCheck = function(isOn) {
+    const calChk = document.getElementById("ob-mod-calories");
+    if (calChk) calChk.checked = !!isOn;
+  };
+
+  window.selectObQuickMode = function(mode) {
+    obQuickMode = mode;
+    ["planner", "all", "custom"].forEach(m => {
+      const btn = document.getElementById("ob-mode-" + m);
+      if (btn) btn.classList.toggle("active", m === mode);
+    });
+    const customBox = document.getElementById("ob-custom-priorities");
+    if (customBox) customBox.style.display = mode === "custom" ? "block" : "none";
+
+    const setChk = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.checked = !!val;
+    };
+
+    if (mode === "planner") {
+      setChk("ob-mod-farm", true);
+      setChk("ob-mod-study", false);
+      setChk("ob-mod-vuz", false);
+      setChk("ob-mod-body", false);
+      setChk("ob-mod-cycle", false);
+      setChk("ob-mod-finance", false);
+      setChk("ob-mod-calories", false);
+    } else if (mode === "all") {
+      const isMale = typeof obSelectedGender !== "undefined" && obSelectedGender === "male";
+      const partnerOn = !!(document.getElementById("ob-partner-enabled")?.checked);
+      setChk("ob-mod-farm", true);
+      setChk("ob-mod-study", true);
+      setChk("ob-mod-vuz", false);
+      setChk("ob-mod-body", true);
+      setChk("ob-mod-cycle", isMale ? partnerOn : true);
+      setChk("ob-mod-finance", true);
+      setChk("ob-mod-calories", true);
+    }
+  };
+
+  const _origFinishObV210 = window.finishOnboarding;
+  window.finishOnboarding = function() {
+    const bodyFitnessOn = !!(document.getElementById("ob-mod-body")?.checked);
+    const cycleHealthOn = !!(document.getElementById("ob-mod-cycle")?.checked);
+    const vuzOn = !!(document.getElementById("ob-mod-vuz")?.checked);
+    const studyOn = !!(document.getElementById("ob-mod-study")?.checked) || vuzOn;
+
+    // If user enabled health/cycle without fitness, keep body tab visible but hide weight/steps
+    if (cycleHealthOn && !bodyFitnessOn) {
+      const bEl = document.getElementById("ob-mod-body");
+      if (bEl) bEl.checked = true;
+    }
+    if (vuzOn) {
+      const sEl = document.getElementById("ob-mod-study");
+      if (sEl) sEl.checked = true;
+    }
+
+    if (typeof _origFinishObV210 === "function") _origFinishObV210();
+
+    if (state && state.sectionConfig) {
+      if (!state.sectionConfig.body) state.sectionConfig.body = {};
+      state.sectionConfig.body.weight = bodyFitnessOn;
+      state.sectionConfig.body.steps = bodyFitnessOn;
+      state.sectionConfig.body.doctors = cycleHealthOn || bodyFitnessOn;
+      state.sectionConfig.calories = bodyFitnessOn && !!(document.getElementById("ob-mod-calories")?.checked);
+      if (!state.sectionConfig.nav) state.sectionConfig.nav = {};
+      state.sectionConfig.nav.body = bodyFitnessOn || cycleHealthOn;
+      state.sectionConfig.nav.study = studyOn;
+      saveState();
+      if (typeof applySectionConfig === "function") applySectionConfig();
+      if (typeof applyCalorieVisibility === "function") applyCalorieVisibility();
+      if (typeof renderAll === "function") renderAll();
+    }
+  };
+
+  // Add "Пройти анкету настройки" button into Profile card
+  const _origInjectEnergyV210 = injectEnergySettingsInProfile;
+  injectEnergySettingsInProfile = function() {
+    _origInjectEnergyV210();
+    const card = document.getElementById("energy-prompt-settings-card");
+    if (!card || document.getElementById("btn-reopen-onboarding-v210")) return;
+    const row = card.querySelector("button")?.parentNode;
+    if (row) {
+      const btn = document.createElement("button");
+      btn.id = "btn-reopen-onboarding-v210";
+      btn.type = "button";
+      btn.className = "btn btn-ghost btn-sm";
+      btn.style.cssText = "flex:1; font-size:11px;";
+      btn.textContent = "Анкета разделов";
+      btn.onclick = () => {
+        closeModal("modal-settings");
+        if (typeof openOnboardingModal === "function") {
+          openOnboardingModal(true);
+          setTimeout(() => {
+            if (typeof goObStep === "function") goObStep(2);
+          }, 50);
+        }
+      };
+      row.appendChild(btn);
+    }
+  };
+
 })();

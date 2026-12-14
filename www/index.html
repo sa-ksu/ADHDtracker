@@ -1019,7 +1019,7 @@
       <div class="sub-card" style="margin-bottom:10px; padding:9px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <div style="min-width:0; flex:1;">
           <div style="font-weight:700; font-size:12.5px;">Обновление приложения</div>
-          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.1.0</div>
+          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.10.0</div>
         </div>
         <button class="btn btn-ghost btn-pill" onclick="checkForAppUpdate(true)">Проверить</button>
       </div>
@@ -10085,39 +10085,85 @@ window.addEventListener("DOMContentLoaded", () => bootstrapApp());
 
     <!-- Шаг 2: Конструктор разделов и вкладок -->
     <div id="ob-pane-2" style="display:none;">
-      <p style="font-size:12px; color:var(--text-muted); margin-bottom:8px;">Отметь только то, чем будешь пользоваться. Остальное скроется из меню:</p>
-      <label class="sub-card" style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
-        <span>⭐ Система баллов (Фарм и магазин наград)</span>
-        <input type="checkbox" id="ob-mod-farm" checked>
-      </label>
-      <label class="sub-card" style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
-        <span> Учёба, языки, читалка и проекты</span>
-        <input type="checkbox" id="ob-mod-study" checked>
-      </label>
-      <div class="sub-card" style="margin-left:10px;">
-        <label style="display:flex; justify-content:space-between; align-items:center; font-size:12px; margin-bottom:6px; cursor:pointer;">
-          <span>Включить вкладку «Вуз / Предметы»</span>
-          <input type="checkbox" id="ob-mod-vuz">
-        </label>
-        <label class="label">Или создай свою вкладку (например: Работа, Курсы, Ремонт)</label>
-        <input type="text" id="ob-custom-tab-name" class="input" style="margin-bottom:0; font-size:12px; padding:7px 10px;" placeholder="Название своей вкладки (необязательно)">
-      </div>
-      <label class="sub-card" style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
-        <span>❤️ Тело (вес, КБЖУ, шаги, врачи)</span>
-        <input type="checkbox" id="ob-mod-body" checked>
-      </label>
-      <label class="sub-card" style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
-        <span> Календарь цикла</span>
-        <input type="checkbox" id="ob-mod-cycle" checked>
-      </label>
-      <label class="sub-card" style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
-        <span> Финансы, бюджет, копилки и вишлисты</span>
-        <input type="checkbox" id="ob-mod-finance" checked>
-      </label>
+      <p style="font-size:12px; color:var(--text-muted); margin-bottom:10px; line-height:1.45;">
+        Выбери формат приложения — лишние вкладки сразу скроются, чтобы не мешать. Потом в любой момент можно включить обратно в Профиле.
+      </p>
 
-      <div style="display:grid; grid-template-columns:1fr 1.6fr; gap:8px; margin-top:10px;">
-        <button class="btn btn-ghost" onclick="goObStep(1)">← Назад</button>
-        <button class="btn" onclick="goObStep(3)">Далее: старт →</button>
+      <div class="ob-mode-grid">
+        <button type="button" class="ob-mode-card" id="ob-mode-planner" onclick="selectObQuickMode('planner')">
+          <div class="ob-mode-title">Просто планер</div>
+          <div class="ob-mode-desc">Только задачи на день, календарь и привычки. Ничего лишнего.</div>
+        </button>
+        <button type="button" class="ob-mode-card active" id="ob-mode-all" onclick="selectObQuickMode('all')">
+          <div class="ob-mode-title">Всё включено</div>
+          <div class="ob-mode-desc">Полный набор: задачи, привычки, языки, читалка, тело, цикл и финансы.</div>
+        </button>
+        <button type="button" class="ob-mode-card" id="ob-mode-custom" onclick="selectObQuickMode('custom')">
+          <div class="ob-mode-title">Выбрать приоритеты самому</div>
+          <div class="ob-mode-desc">Отметь флажками только те сферы, которые тебе реально нужны.</div>
+        </button>
+      </div>
+
+      <div id="ob-custom-priorities" style="display:none; margin-top:10px;">
+        <div style="font-size:11.5px; font-weight:700; color:var(--text-muted); margin-bottom:6px;">Что оставить в приложении:</div>
+
+        <label class="ob-chk-row">
+          <div>
+            <div class="ob-chk-title">Привычки и награды</div>
+            <div class="ob-chk-sub">Регулярные дела, баллы и магазин наград</div>
+          </div>
+          <input type="checkbox" id="ob-mod-farm" checked>
+        </label>
+
+        <label class="ob-chk-row">
+          <div>
+            <div class="ob-chk-title">Знания: языки, словари и читалка</div>
+            <div class="ob-chk-sub">Карточки слов, грамматика, книги и фильмы</div>
+          </div>
+          <input type="checkbox" id="ob-mod-study" checked>
+        </label>
+
+        <label class="ob-chk-row">
+          <div>
+            <div class="ob-chk-title">Учёба / ВУЗ</div>
+            <div class="ob-chk-sub">Предметы, дедлайны, заметки и этапы сдачи</div>
+          </div>
+          <input type="checkbox" id="ob-mod-vuz" onchange="if(this.checked){document.getElementById('ob-mod-study').checked=true;}">
+        </label>
+
+        <label class="ob-chk-row">
+          <div>
+            <div class="ob-chk-title">Фигура и активность</div>
+            <div class="ob-chk-sub">Вес, замеры, шагомер и счётчик калорий</div>
+          </div>
+          <input type="checkbox" id="ob-mod-body" checked onchange="syncObFitnessCheck(this.checked)">
+        </label>
+
+        <label class="ob-chk-row">
+          <div>
+            <div class="ob-chk-title">Здоровье: цикл и врачи</div>
+            <div class="ob-chk-sub">Календарь цикла, симптомы, лекарства и приёмы</div>
+          </div>
+          <input type="checkbox" id="ob-mod-cycle" checked>
+        </label>
+
+        <label class="ob-chk-row">
+          <div>
+            <div class="ob-chk-title">Финансы</div>
+            <div class="ob-chk-sub">Чеки, дневной бюджет, смены, прогноз и копилки</div>
+          </div>
+          <input type="checkbox" id="ob-mod-finance" checked>
+        </label>
+
+        <div class="sub-card" style="margin-top:6px; padding:9px 10px;">
+          <label class="label" style="margin-top:0;">Своя вкладка (необязательно)</label>
+          <input type="text" id="ob-custom-tab-name" class="input" style="margin-bottom:0; font-size:12px; padding:7px 10px;" placeholder="Например: Работа, Курсы, Ремонт">
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1.6fr; gap:8px; margin-top:12px;">
+        <button type="button" class="btn btn-ghost" onclick="goObStep(1)">← Назад</button>
+        <button type="button" class="btn" onclick="goObStep(3)">Далее →</button>
       </div>
     </div>
 
@@ -10126,11 +10172,11 @@ window.addEventListener("DOMContentLoaded", () => bootstrapApp());
       <label class="label">С чего начать наполнение?</label>
       <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;">
         <button class="seg-pill active" id="ob-preset-starter" style="text-align:left; border-radius:14px; padding:10px 12px; white-space:normal;" onclick="setObPreset('starter')">
-          <strong>✨ Базовый стартовый набор</strong><br>
+          <strong>Базовый стартовый набор</strong><br>
           <span style="font-size:11px; opacity:0.85;">Добавит 10 универсальных привычек в Фарм, пару наград в магазин и ориентиры, чтобы сразу попробовать.</span>
         </button>
         <button class="seg-pill" id="ob-preset-clean" style="text-align:left; border-radius:14px; padding:10px 12px; white-space:normal;" onclick="setObPreset('clean')">
-          <strong> Полностью чистый лист</strong><br>
+          <strong>Чистый лист</strong><br>
           <span style="font-size:11px; opacity:0.85;">Никаких предзаполненных привычек и целей — только встроенные словари, читалка и база еды.</span>
         </button>
       </div>
@@ -11237,26 +11283,38 @@ bootstrapApp = async function() {
   <div class="modal-sheet">
     <div class="modal-title">
       <span>Как ты сегодня?</span>
-      <button class="btn btn-ghost btn-pill" onclick="dismissMorningEnergyToday()">Позже</button>
+      <button type="button" class="btn btn-ghost btn-pill" onclick="dismissMorningEnergyToday()">Позже</button>
     </div>
-    <div style="font-size:12px; color:var(--text-muted); margin-bottom:12px; line-height:1.45;">
-      Выбери уровень энергии на день — план и режим задач подстроятся под твоё состояние.
+    <div style="font-size:12px; color:var(--text-muted); margin-bottom:14px; line-height:1.45;">
+      Выбери состояние на день — режим и нагрузка подстроятся сами.
     </div>
-    <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;">
-      <button class="sub-card" style="text-align:left; cursor:pointer; padding:11px 12px; border:1px solid var(--border-strong);" onclick="selectMorningEnergy('survival')">
-        <div style="font-weight:800; font-size:13.5px;">Низкая энергия (Выживание)</div>
-        <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">Только самое важное, сниженная дневная цель по словам и мягкий темп.</div>
+    <div class="me-options-list">
+      <button type="button" class="me-option-card me-low" onclick="selectMorningEnergy('survival')">
+        <div class="me-option-head">
+          <span class="me-dot" style="background:#e08a6d;"></span>
+          <span class="me-option-title">Низкая энергия</span>
+          <span class="me-option-tag">Выживание</span>
+        </div>
+        <div class="me-option-desc">Только минимум дел, дневная норма слов снижена вдвое.</div>
       </button>
-      <button class="sub-card" style="text-align:left; cursor:pointer; padding:11px 12px; border:1px solid var(--border-strong);" onclick="selectMorningEnergy('normal')">
-        <div style="font-weight:800; font-size:13.5px;">Средняя энергия (Обычный)</div>
-        <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">Стандартный рабочий день без перегруза.</div>
+      <button type="button" class="me-option-card me-mid" onclick="selectMorningEnergy('normal')">
+        <div class="me-option-head">
+          <span class="me-dot" style="background:#7aa7e0;"></span>
+          <span class="me-option-title">Средняя энергия</span>
+          <span class="me-option-tag">Обычный</span>
+        </div>
+        <div class="me-option-desc">Обычный рабочий день в спокойном темпе.</div>
       </button>
-      <button class="sub-card" style="text-align:left; cursor:pointer; padding:11px 12px; border:1px solid var(--border-strong);" onclick="selectMorningEnergy('turbo')">
-        <div style="font-weight:800; font-size:13.5px;">Высокая энергия (Турбо)</div>
-        <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">Полный список дел, можно брать сложные задачи и хвосты.</div>
+      <button type="button" class="me-option-card me-high" onclick="selectMorningEnergy('turbo')">
+        <div class="me-option-head">
+          <span class="me-dot" style="background:#56c496;"></span>
+          <span class="me-option-title">Высокая энергия</span>
+          <span class="me-option-tag">Турбо</span>
+        </div>
+        <div class="me-option-desc">Полный план, можно брать сложные задачи и закрывать хвосты.</div>
       </button>
     </div>
-    <button class="btn btn-ghost btn-sm" style="width:100%; font-size:11px; color:var(--text-muted);" onclick="disableMorningEnergyPrompt()">Не спрашивать по утрам (можно вернуть в Профиле)</button>
+    <button type="button" class="me-disable-link" onclick="disableMorningEnergyPrompt()">Не спрашивать по утрам (можно вернуть в Профиле)</button>
   </div>
 </div>
 <script src="js/v210-polish.js"></script>

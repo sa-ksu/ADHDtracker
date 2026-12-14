@@ -855,3 +855,143 @@ body {
   margin-bottom: 6px;
 }
 
+
+/* === V2.10.0: MORNING ENERGY MODAL STYLING === */
+.me-options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-bottom: 12px;
+}
+.me-option-card {
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  color: var(--text-primary);
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  border-left-width: 3px;
+  border-radius: 14px;
+  padding: 12px 13px;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+.me-option-card:active {
+  transform: scale(0.985);
+}
+.me-option-card.me-low {
+  border-left-color: #e08a6d;
+  background: rgba(224, 138, 109, 0.08);
+}
+.me-option-card.me-mid {
+  border-left-color: #7aa7e0;
+  background: rgba(122, 167, 224, 0.08);
+}
+.me-option-card.me-high {
+  border-left-color: #56c496;
+  background: rgba(86, 196, 150, 0.08);
+}
+.me-option-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.me-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.me-option-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+.me-option-tag {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: rgba(128, 128, 128, 0.14);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.me-option-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.4;
+  padding-left: 17px;
+}
+.me-disable-link {
+  display: block;
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 8px 4px 2px;
+  font-family: inherit;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  text-align: center;
+  cursor: pointer;
+  opacity: 0.85;
+}
+
+
+/* === V2.10.0: INTUITIVE ONBOARDING QUESTIONNAIRE === */
+.ob-mode-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ob-mode-card {
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  color: var(--text-primary);
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  border-radius: 13px;
+  padding: 11px 13px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.ob-mode-card.active {
+  border-color: var(--accent-btn);
+  background: rgba(128, 128, 128, 0.12);
+  box-shadow: inset 3px 0 0 var(--accent-btn);
+}
+.ob-mode-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--text-primary);
+  margin-bottom: 2px;
+}
+.ob-mode-desc {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.38;
+}
+.ob-chk-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  background: rgba(128, 128, 128, 0.06);
+  border: 1px solid var(--border-color);
+  margin-bottom: 6px;
+  cursor: pointer;
+}
+.ob-chk-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.ob-chk-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 1px;
+}
+
