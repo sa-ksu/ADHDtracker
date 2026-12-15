@@ -1908,7 +1908,7 @@
 // ===== EXTRACTED: v9-t2000-patch =====
 // ==================== 23. V9: TREKER2000 (SUPABASE AUTH + SYNC, UPDATES, 320+ MOVIES, FOOD PORTIONS, PEDOMETER) ====================
 (function() {
-  const APP_VERSION = "2.10.1";
+  const APP_VERSION = "2.10.3";
   const VERSION_JSON_URLS = [
     "https://raw.githubusercontent.com/sa-ksu/ADHDtracker/main/version.json",
     "https://raw.githubusercontent.com/sa-ksu/AHDHtracker/main/version.json"
@@ -2057,6 +2057,7 @@
     // Keep heavy binary book files local to avoid hitting JSON size limits; keep metadata, quotes, progress
     if (copy.snapshots) delete copy.snapshots;
     if (copy.readerBooks) delete copy.readerBooks;
+    if (copy.medicalFiles) delete copy.medicalFiles;
     // Never upload plaintext vault data when AES-256 encryption is active
     if (copy.vaultEncrypted && copy.vaultEncrypted.ct) {
       copy.vaultItems = [];
@@ -2115,9 +2116,15 @@
       const localTs = (state && state._updatedAt) || 0;
       if (cloudTs > localTs || !hasMeaningfulLocalData()) {
         isApplyingCloudState = true;
-        const localBooks = state.readerBooks;
+        const localBooks = Array.isArray(state.readerBooks) ? state.readerBooks : [];
+        const localMedFiles = Array.isArray(state.medicalFiles) ? state.medicalFiles : [];
         state = mergeWithDefaults(data.state);
-        if (localBooks && !state.readerBooks) state.readerBooks = localBooks;
+        if (localBooks.length && (!Array.isArray(state.readerBooks) || !state.readerBooks.length)) {
+          state.readerBooks = localBooks;
+        }
+        if (localMedFiles.length && (!Array.isArray(state.medicalFiles) || !state.medicalFiles.length)) {
+          state.medicalFiles = localMedFiles;
+        }
         state._updatedAt = cloudTs || Date.now();
         applyTheme(state.theme);
         saveState();

@@ -1156,3 +1156,99 @@ input[type="checkbox"]:checked::after {
   transform: rotate(0deg);
 }
 
+
+/* === V2.10.2: OPAQUE SELECTS, NO-FARM / NO-FINANCE CLEAN HIDING, TODAY DATE BADGE, CALENDAR TASK ROWS === */
+select,
+.select {
+  background-color: var(--bg-card-solid) !important;
+  color: var(--text-primary) !important;
+  opacity: 1 !important;
+}
+select option,
+.select option {
+  background-color: var(--bg-card-solid) !important;
+  color: var(--text-primary) !important;
+}
+
+/* Hide all points UI when Farm (points) module is disabled */
+body.no-farm-mode #header-points-pill,
+body.no-farm-mode #budget-badge,
+body.no-farm-mode .pts-hide-when-no-farm,
+body.no-farm-mode #nt-pts-wrap {
+  display: none !important;
+}
+
+/* Hide daily budget block on Today when Finance module is disabled */
+body.no-finance-mode .today-budget-col {
+  display: none !important;
+}
+body.no-finance-mode .today-ring-grid-single {
+  grid-template-columns: 1fr !important;
+  justify-items: center !important;
+}
+
+/* Today's date subtitle in header */
+.today-date-chip {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-left: 6px;
+  white-space: nowrap;
+}
+
+/* Clear "today" marker in Summary Calendar */
+.month-day.is-today-cell {
+  outline: 2px solid var(--accent-btn);
+  outline-offset: -1px;
+  background: rgba(128, 128, 128, 0.12);
+}
+
+/* Task rows inside calendar day detail */
+.cal-day-task-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 12px;
+}
+.cal-day-task-row:last-child {
+  border-bottom: none;
+}
+
+
+/* === V2.10.3: COMPACT FOCUS STRIP, FLOW INTENSITY PILLS, WEEKLY TASKS MODE === */
+.focus-banner.focus-banner-compact {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 13px !important;
+  cursor: pointer;
+}
+.focus-flag-icon {
+  color: var(--accent-btn);
+  flex-shrink: 0;
+}
+.focus-compact-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--text-primary);
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.week-plan-day-row {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 12px;
+}
+.week-plan-day-row:last-child {
+  border-bottom: none;
+}
+

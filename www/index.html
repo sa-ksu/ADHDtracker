@@ -60,19 +60,10 @@
   <!-- ==================== 1. СЕГОДНЯ ==================== -->
   <section id="view-today" class="view active">
     <!-- Главный фокус + Ориентиры наверху главного экрана -->
-    <div class="focus-banner">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-        <div style="min-width:0; flex:1; cursor:pointer;" onclick="openOrientirsView()">
-          <div style="font-size:10.5px; color:var(--accent-soft); font-weight:800; text-transform:uppercase; letter-spacing:0.5px;">Ориентиры и главный фокус ▸</div>
-          <div id="today-main-focus" style="font-weight:800; font-size:14px; color:var(--text-primary); line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; margin-top:2px;">Выбрать цель в Ориентирах</div>
-        </div>
-        <button class="btn btn-pill" style="flex-shrink:0;" onclick="openOrientirsView()">Ориентиры</button>
-      </div>
-      <div style="display:flex; gap:6px; align-items:center; justify-content:space-between; border-top:1px dashed var(--border-color); padding-top:7px;">
-        <button class="btn btn-ghost btn-pill" onclick="openButlerChat()" id="quick-helper-pill">Помощник</button>
-        <button class="btn btn-ghost btn-pill" onclick="startTwoMinuteQuickWin()">2 мин</button>
-        <button class="btn btn-ghost btn-pill" onclick="openMorningCheckin()" id="mode-pill-btn">Режим: Обычный</button>
-      </div>
+    <div class="focus-banner focus-banner-compact" onclick="openOrientirsView()" role="button" tabindex="0">
+      <svg class="focus-flag-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+      <div id="today-main-focus" class="focus-compact-title">Выбрать цель в Ориентирах</div>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text-muted); flex-shrink:0;"><polyline points="9 18 15 12 9 6"/></svg>
     </div>
 
     <!-- Прогресс дня + Бюджет + Калории -->
@@ -124,9 +115,12 @@
 
     <!-- План на день + Режим 1 задачи в фокусе -->
     <div class="card">
-      <div class="card-header mb">
-        <span class="card-title">План на сегодня</span>
-        <div style="display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-end;">
+      <div class="card-header mb" style="flex-wrap:wrap; gap:6px;">
+        <div style="display:flex; align-items:center; gap:6px;">
+          <span class="card-title">План на сегодня</span>
+          <button type="button" class="btn btn-ghost btn-pill" onclick="openMorningCheckin()" id="mode-pill-btn" style="font-size:10.5px; padding:3px 9px;">Обычный</button>
+        </div>
+        <div style="display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-end; margin-left:auto;">
           <button class="btn btn-ghost btn-pill" id="btn-adhd-focus" onclick="toggleSingleFocusMode()">1 дело</button>
           <button class="btn btn-ghost btn-pill" onclick="openBacklogAndTemplates('list')">Списки</button>
           <button class="btn btn-pill" onclick="openTaskModal()">+ Задача</button>
@@ -181,6 +175,32 @@
           <button class="seg-pill" id="rec-view-week" onclick="switchRecurringView('week')">Нагрузка по дням</button>
         </div>
         <div id="recurring-list"></div>
+      </div>
+    </div>
+
+        <!-- Сворачиваемый блок: Напоминания (вынесено из настроек на главный экран) -->
+    <div class="card acc-collapsed" id="acc-reminders">
+      <div class="card-header" style="cursor:pointer;" onclick="toggleAccordion('acc-reminders')">
+        <span class="card-title">Напоминания <span class="tag-pill" id="today-rem-count">0</span></span>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button type="button" class="btn btn-ghost btn-pill" onclick="event.stopPropagation(); toggleTodayRemForm()">+ Добавить</button>
+          <svg class="acc-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+      </div>
+      <div class="acc-body">
+        <div id="today-rem-form" class="sub-card" style="display:none; margin-bottom:10px;">
+          <input type="text" id="tr-title" class="input" placeholder="Текст напоминания (коммуналка, оплата...)">
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <select id="tr-freq" class="select">
+              <option value="monthly">Ежемесячно (число)</option>
+              <option value="weekly">Еженедельно (1=Пн..7=Вс)</option>
+              <option value="once">Один раз по дате</option>
+            </select>
+            <input type="text" id="tr-when" class="input" placeholder="25 или 2026-12-20">
+          </div>
+          <button type="button" class="btn btn-sm" style="width:100%;" onclick="addReminderFromToday()">Сохранить напоминание</button>
+        </div>
+        <div id="today-reminders-list"></div>
       </div>
     </div>
 
@@ -786,7 +806,17 @@
       </div>
       <div class="acc-body">
         <div id="medications-list" style="margin-bottom:10px;"></div>
-        <div id="doctors-list"></div>
+        <div id="doctors-list" style="margin-bottom:10px;"></div>
+        <div class="sub-card" id="med-files-box" style="margin-top:8px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;">
+            <strong style="font-size:13px;">Анализы и заключения (<span id="med-files-cnt">0</span>)</strong>
+            <label class="btn btn-pill" style="cursor:pointer; font-size:11px; padding:4px 10px;">
+              <span>+ Файл / фото</span>
+              <input type="file" id="med-file-input" accept="image/*,.pdf,.doc,.docx,.txt" style="display:none;" onchange="handleMedicalFileUpload(this)">
+            </label>
+          </div>
+          <div id="med-files-list"></div>
+        </div>
       </div>
     </div>
   </section>
@@ -1017,7 +1047,7 @@
       <div class="sub-card" style="margin-bottom:10px; padding:9px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <div style="min-width:0; flex:1;">
           <div style="font-weight:700; font-size:12.5px;">Обновление приложения</div>
-          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.10.1</div>
+          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.10.3</div>
         </div>
         <button class="btn btn-ghost btn-pill" onclick="checkForAppUpdate(true)">Проверить</button>
       </div>
@@ -1120,7 +1150,7 @@
           <span>Показывать помощника в шапке и уведомления</span>
           <input type="checkbox" id="chk-show-helper" checked>
         </label>
-        <button class="btn btn-ghost btn-pill" onclick="resetMicroHints()">Вернуть подсказки по интерфейсу</button>
+        
       </div>
 
       <button class="btn" style="margin-bottom:12px;" onclick="saveSettings()">Сохранить профиль</button>
@@ -1764,6 +1794,7 @@ function saveState() {
     const snapCopy = JSON.parse(JSON.stringify(state));
     delete snapCopy.snapshots;
     delete snapCopy.readerBooks;
+    delete snapCopy.medicalFiles;
     state.snapshots[td] = snapCopy;
     const keys = Object.keys(state.snapshots).sort();
     while (keys.length > 7) delete state.snapshots[keys.shift()];
@@ -1778,6 +1809,7 @@ function saveState() {
   try {
     const mirror = JSON.parse(JSON.stringify(state));
     delete mirror.readerBooks;
+    delete mirror.medicalFiles;
     delete mirror.snapshots;
     localStorage.setItem(LS_BACKUP_KEY, JSON.stringify(mirror));
   } catch (e) {}
@@ -9109,7 +9141,7 @@ window.addEventListener("DOMContentLoaded", () => bootstrapApp());
     <div class="modal-title"><span id="tsk-modal-title">Новая задача</span><button class="btn btn-ghost btn-pill" onclick="closeModal('modal-task')">✕</button></div>
     <input type="hidden" id="tsk-edit-id">
     <label class="label">Название задачи</label>
-    <input type="text" id="nt-name" class="input" placeholder="Например: Сдать лабу по ЦНС">
+    <input type="text" id="nt-name" class="input" placeholder="Название задачи">
     <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px;">
       <div><label class="label">Баллы</label><input type="number" step="any" id="nt-pts" class="input" value="5"></div>
       <div><label class="label">Дата (пусто=список)</label><input type="date" id="nt-date" class="input"></div>
@@ -9531,8 +9563,8 @@ window.addEventListener("DOMContentLoaded", () => bootstrapApp());
     <div class="modal-title"><span>Добавить врача или направление</span><button class="btn btn-ghost btn-pill" onclick="closeModal('modal-doctor')">✕</button></div>
     <label class="label">Врач или направление</label>
     <input type="text" id="doc-name" class="input" placeholder="Например: Стоматолог или Инвитро">
-    <label class="label">Специалисты / пункты (через запятую)</label>
-    <input type="text" id="doc-items" class="input" placeholder="Ортодонт, Хирург, Терапевт">
+    <label class="label">Цели визита / пункты (через запятую)</label>
+    <input type="text" id="doc-items" class="input" placeholder="Осмотр, анализы, чистка">
     <label class="label">Памятка подготовки (необязательно)</label>
     <input type="text" id="doc-prep" class="input" placeholder="Например: Натощак, взять снимки">
     <button class="btn" onclick="addDoctor()">Создать карточку</button>
@@ -11328,6 +11360,25 @@ bootstrapApp = async function() {
 </div>
 <script src="js/v210-polish.js"></script>
 <script src="js/v2101-ui-polish.js"></script>
+
+<!-- ПРОСМОТР МЕДИЦИНСКОГО ФАЙЛА / АНАЛИЗА -->
+<div class="modal-backdrop" id="modal-med-file-view" style="z-index:4450;">
+  <div class="modal-sheet" style="max-height:90vh; display:flex; flex-direction:column;">
+    <div class="modal-title" style="flex-shrink:0;">
+      <span id="mfv-title" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Документ</span>
+      <button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-med-file-view')">✕</button>
+    </div>
+    <div id="mfv-meta" style="font-size:11.5px; color:var(--text-muted); margin-bottom:10px; flex-shrink:0;"></div>
+    <div id="mfv-body" style="flex:1; overflow-y:auto; text-align:center; margin-bottom:10px;"></div>
+    <div style="display:flex; gap:8px; flex-shrink:0;">
+      <a id="mfv-download" class="btn btn-sm" style="flex:1; text-align:center; text-decoration:none;" download>Скачать / Открыть</a>
+      <button type="button" class="btn btn-danger btn-sm" id="mfv-delete-btn">Удалить</button>
+    </div>
+  </div>
+</div>
+<script src="js/v2102-user-fixes.js"></script>
+<script src="js/v2103-sync-and-today.js"></script>
+
 
 
 </body>

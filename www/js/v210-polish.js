@@ -178,12 +178,16 @@
     const prefs = ensureEnergyPrefs();
     const td = todayStr();
     prefs.lastDate = td;
-    state.dayMode = mode;
-    if (!state.energyLog) state.energyLog = {};
-    state.energyLog[td] = mode;
-    saveState();
     closeModal("modal-morning-energy");
-    if (typeof renderAll === "function") renderAll();
+    if (typeof selectMorningMode === "function") {
+      selectMorningMode(mode);
+    } else {
+      state.dayMode = mode;
+      if (!state.energyLog) state.energyLog = {};
+      state.energyLog[td] = mode;
+      saveState();
+      if (typeof renderAll === "function") renderAll();
+    }
     const labels = {
       survival: "Режим «Выживание»: оставь только главное на сегодня",
       normal: "Обычный режим на день включён",
@@ -248,6 +252,7 @@
 
   window.resetContextualHints = function() {
     state.seenHints = {};
+    if (state.uiPrefs) state.uiPrefs.dismissedHints = {};
     saveState();
     showToast("Подсказки снова включены");
     const activeView = document.querySelector(".view.active");
@@ -356,7 +361,8 @@
       state.sectionConfig.nav.body = bodyFitnessOn || cycleHealthOn;
       state.sectionConfig.nav.study = studyOn;
       saveState();
-      if (typeof applySectionConfig === "function") applySectionConfig();
+      if (typeof applySectionVisibility === "function") applySectionVisibility();
+      if (typeof syncGlobalNavigation === "function") syncGlobalNavigation();
       if (typeof applyCalorieVisibility === "function") applyCalorieVisibility();
       if (typeof renderAll === "function") renderAll();
     }
