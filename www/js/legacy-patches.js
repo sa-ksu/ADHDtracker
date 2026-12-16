@@ -1,3 +1,6 @@
+/**
+ * Диалоги вместо alert, конструктор темы, видимость калорий и мужского цикла, фокус одного дела, лекарства и зарплатные правила.
+ */
 // ===== EXTRACTED: v7-patch =====
 // ==================== 21. V7 CLEAN OVERHAUL PATCH ====================
 (function() {
@@ -266,9 +269,7 @@
     renderToday();
   };
 
-  const _origRenderTodayV7 = window.renderToday;
-  window.renderToday = function() {
-    _origRenderTodayV7();
+  TodayScreen.after(function () {
     applyCalorieVisibility();
     syncMaleCycleVisibility();
 
@@ -304,7 +305,7 @@
           </div>`;
       }
     }
-  };
+  });
 
   // ---------- 6. MEDICATIONS: MONTHLY DATE CALENDAR + OPTIONAL POINTS (DEFAULT 0) ----------
   let medCalYear = new Date().getFullYear();
@@ -623,13 +624,6 @@
     renderSalaryRulesList();
     openModal("modal-salary-config");
   };
-  window.saveSalaryConfig = function() {
-    saveState();
-    closeModal("modal-salary-config");
-    renderFinance();
-    showToast("Правила выплат сохранены");
-  };
-
   window.buildMonthForecastTimelineSingle = function(year, monthIdx, startBal) {
     const rules = ensureSalaryRules();
     const shifts = Array.isArray(state.workShifts) ? state.workShifts : [];
@@ -1492,6 +1486,9 @@
   };
 })();
 
+/**
+ * Связка регулярных дел с планом дня, именованные темы и подборка фильмов.
+ */
 // ===== EXTRACTED: v8-patch =====
 // ==================== 22. V8: RECURRING SYNC, MULTI-THEMES (KEEP BUILT-INS) & MOVIE RECOMMENDATIONS ====================
 (function() {
@@ -1501,6 +1498,8 @@
   // ---------- 1. DIRECT SYNC: RECURRING <-> TODAY PLAN ----------
   window.deleteRecurring = function(id) {
     const td = todayStr();
+    SyncPolicy.noteDeleted(state, "recurring", id);
+    (state.tasks || []).filter(t => t.date === td && t.recId === id && !t.done).forEach(t => SyncPolicy.noteDeleted(state, "tasks", t.id));
     state.recurring = (state.recurring || []).filter(x => x.id !== id);
     // Remove uncompleted today tasks linked to this recurring rule (keep past completed history intact)
     state.tasks = (state.tasks || []).filter(t => !(t.date === td && t.recId === id && !t.done));
@@ -1905,10 +1904,14 @@
   };
 })();
 
+/**
+ * Вход через Supabase и фоновая отправка состояния.
+ * Решение pull/push и состав JSON делегирует SyncPolicy. Книги и медфайлы в облако не кладёт.
+ */
 // ===== EXTRACTED: v9-t2000-patch =====
 // ==================== 23. V9: TREKER2000 (SUPABASE AUTH + SYNC, UPDATES, 320+ MOVIES, FOOD PORTIONS, PEDOMETER) ====================
 (function() {
-  const APP_VERSION = "2.10.3";
+  const APP_VERSION = "2.10.5";
   const VERSION_JSON_URLS = [
     "https://raw.githubusercontent.com/sa-ksu/ADHDtracker/main/version.json",
     "https://raw.githubusercontent.com/sa-ksu/AHDHtracker/main/version.json"
@@ -2048,23 +2051,11 @@
   };
 
   function hasMeaningfulLocalData() {
-    if (!state) return false;
-    return !!(state.onboardingCompleted || (state.tasks && state.tasks.length > 0) || (state.transactions && state.transactions.length > 0) || (state.points && state.points > 0));
+    return SyncPolicy.hasMeaningfulLocalData(state);
   }
 
   function buildCloudStatePayload() {
-    const copy = JSON.parse(JSON.stringify(state));
-    // Keep heavy binary book files local to avoid hitting JSON size limits; keep metadata, quotes, progress
-    if (copy.snapshots) delete copy.snapshots;
-    if (copy.readerBooks) delete copy.readerBooks;
-    if (copy.medicalFiles) delete copy.medicalFiles;
-    // Never upload plaintext vault data when AES-256 encryption is active
-    if (copy.vaultEncrypted && copy.vaultEncrypted.ct) {
-      copy.vaultItems = [];
-      if (copy.profile) copy.profile.bio = "";
-    }
-    copy._updatedAt = Date.now();
-    return copy;
+    return SyncPolicy.sanitizeCloudPayload(state);
   }
 
   async function pushStateToCloud(silent = true) {
@@ -2114,7 +2105,13 @@
       }
       const cloudTs = data.updated_at ? new Date(data.updated_at).getTime() : 0;
       const localTs = (state && state._updatedAt) || 0;
-      if (cloudTs > localTs || !hasMeaningfulLocalData()) {
+      const cloudDecision = SyncPolicy.decide({
+        cloudHasState: true,
+        cloudTs: cloudTs,
+        localTs: localTs,
+        localHasData: hasMeaningfulLocalData()
+      });
+      if (cloudDecision === "pull") {
         isApplyingCloudState = true;
         const localBooks = Array.isArray(state.readerBooks) ? state.readerBooks : [];
         const localMedFiles = Array.isArray(state.medicalFiles) ? state.medicalFiles : [];
@@ -2131,6 +2128,17 @@
         renderAll();
         isApplyingCloudState = false;
         updateCloudAccountUI("Загружено из облака");
+      } else if (cloudDecision === "merge") {
+        isApplyingCloudState = true;
+        const merged = SyncPolicy.mergeStates(state, data.state, localTs, cloudTs);
+        state = mergeWithDefaults(merged);
+        if (Array.isArray(merged.readerBooks)) state.readerBooks = merged.readerBooks;
+        if (Array.isArray(merged.medicalFiles)) state.medicalFiles = merged.medicalFiles;
+        applyTheme(state.theme);
+        renderAll();
+        isApplyingCloudState = false;
+        saveState();
+        updateCloudAccountUI("Облако и это устройство сведены");
       } else {
         await pushStateToCloud(true);
       }
@@ -2145,16 +2153,16 @@
     if (manual) await pushStateToCloud(false);
   };
 
-  // Hook saveState for debounced background cloud sync
-  const _origSaveStateV9 = window.saveState;
-  window.saveState = function() {
+  // Метка времени и отложенная отправка. Саму запись делает Persist.
+  Persist.beforeSave(function () {
     if (state) state._updatedAt = Date.now();
-    _origSaveStateV9();
+  });
+  Persist.afterSave(function () {
     if (sbUser && !isApplyingCloudState) {
       clearTimeout(cloudSyncTimer);
       cloudSyncTimer = setTimeout(() => pushStateToCloud(true), 2200);
     }
-  };
+  });
 
   // ---------- 2. AUTO-UPDATE CHECKER (version.json ON GITHUB) ----------
   function compareSemver(a, b) {
@@ -2491,6 +2499,9 @@
   };
 })();
 
+/**
+ * Живой шагомер, файлы книг, карточки русского словаря, закреп цитаты, сворачиваемые врачи и блок сбережений.
+ */
 // ===== EXTRACTED: v10-fixes-patch =====
 // ==================== 24. V10: PEDOMETER LIVE COUNTER, BOOKS+FILES, SHUFFLED RU CARDS, DAILY/PINNED QUOTES, COLLAPSIBLE DOCTORS, FINANCE SAVINGS ====================
 (function() {
@@ -2505,6 +2516,7 @@
     }
   };
   window.deleteMovie = function(id) {
+    SyncPolicy.noteDeleted(state, "movies", id);
     state.movies = (state.movies || []).filter(x => String(x.id) !== String(id));
     saveState();
     renderMoviesList();
@@ -2898,6 +2910,9 @@
   };
 })();
 
+/**
+ * Пауза шагомера, калории и дистанция, график 7/30 дней и помощник, который смотрит на время суток.
+ */
 // ===== EXTRACTED: v11-pedometer-helpers-patch =====
 // ==================== 25. V11: FULL PEDOMETER + PAUSE + STATS + SVG PIN + TIME-AWARE HELPERS ====================
 (function() {
@@ -3263,6 +3278,9 @@
   };
 })();
 
+/**
+ * Мост Capacitor: шагомер, файлы и «поделиться», плюс полоска прогресса калорий.
+ */
 // ===== EXTRACTED: v12-native-bridge-patch =====
 // ==================== 26. V12: CAPACITOR 7 REGISTERPLUGIN (PEDOMETER + FILESYSTEM + SHARE) & CALORIE PROGRESS BAR ====================
 (function() {
@@ -3411,16 +3429,13 @@
       updateTodayKcalBarV12();
     };
   }
-  if (typeof window.renderToday === "function") {
-    const _origRenderTodayV12 = window.renderToday;
-    window.renderToday = function() {
-      _origRenderTodayV12();
-      updateTodayKcalBarV12();
-    };
-  }
+  TodayScreen.after(updateTodayKcalBarV12);
   setTimeout(updateTodayKcalBarV12, 300);
 })();
 
+/**
+ * Счёт шагов через свой Java-плагин NativeStep, без стороннего педометра.
+ */
 // ===== EXTRACTED: v13-native-step-patch =====
 // ==================== 27. V13: DIRECT JAVA NATIVE STEP COUNTER PLUGIN (NO 3RD-PARTY PEDOMETER) ====================
 (function() {
@@ -3588,6 +3603,9 @@
   }, 1500);
 })();
 
+/**
+ * Карточка шагов за 7 дней, заметки вуза, редактор тем, подписи сейфа, вкладки профиля и фикс зарплаты за смены.
+ */
 // ===== EXTRACTED: v14-ux-polish-patch =====
 // ==================== 28. V14: STEPS CARD 7D, VUZ NOTES SAVE, THEME EDITOR, VAULT LABELS, PROFILE TABS, SHIFT SALARY FIX ====================
 (function() {

@@ -1,3 +1,7 @@
+/**
+ * Шифрование сейфа в браузере: AES-256-GCM, ключ из пароля через PBKDF2 (150000 итераций, SHA-256).
+ * Пароль и CryptoKey живут только в памяти, пока сейф открыт. saveState при включённом шифре записывает пустые vaultItems и bio.
+ */
 // ==================== V2.0.8: CLIENT-SIDE AES-256-GCM VAULT ENCRYPTION (WEB CRYPTO API) ====================
 (function() {
   let _vaultCryptoKey = null; // In-memory CryptoKey while unlocked
@@ -75,26 +79,20 @@
     } catch (e) {}
   }
 
-  // Wrap saveState so plaintext vaultItems & bio NEVER leak into localStorage, snapshots, Supabase, or JSON exports when encrypted
-  const _origSaveStateV208 = window.saveState;
-  window.saveState = function() {
-    if (isVaultEncrypted()) {
-      const savedItems = state.vaultItems;
-      const savedBio = state.profile ? state.profile.bio : "";
-      state.vaultItems = [];
-      if (state.profile) state.profile.bio = "";
-      try {
-        _origSaveStateV208();
-      } finally {
-        if (_vaultUnlocked) {
-          state.vaultItems = savedItems;
-          if (state.profile) state.profile.bio = savedBio;
-        }
+  // Перед записью прячем открытый текст сейфа. Persist вернёт его в память после saveState.
+  Persist.beforeSave(function () {
+    if (!isVaultEncrypted()) return;
+    const savedItems = state.vaultItems;
+    const savedBio = state.profile ? state.profile.bio : "";
+    state.vaultItems = [];
+    if (state.profile) state.profile.bio = "";
+    return function () {
+      if (_vaultUnlocked) {
+        state.vaultItems = savedItems;
+        if (state.profile) state.profile.bio = savedBio;
       }
-      return;
-    }
-    _origSaveStateV208();
-  };
+    };
+  });
 
   // Sanitize both exportBackup AND shareBackupToGoogleDrive when vault is encrypted
   function wrapBackupSanitizer(fnName) {

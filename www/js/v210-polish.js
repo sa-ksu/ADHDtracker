@@ -1,3 +1,6 @@
+/**
+ * Утренний выбор энергии, таймер читалки, который помнит длительность, и подсказки онбординга.
+ */
 // ==================== V2.1.0: MORNING ENERGY CHECK-IN, PERSISTENT READER TIMER, INTERACTIVE CYCLE HERO, ONBOARDING HINTS ====================
 (function() {
   // ---------- 1. PERSISTENT READER TIMER ----------

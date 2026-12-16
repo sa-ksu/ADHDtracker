@@ -1,3 +1,6 @@
+/**
+ * Проверка обновления раз в сутки, выбор дня в графике шагов, HSL-пикер темы и цвет дня цикла по фазе.
+ */
 // ==================== V2.0.7 MODULAR CORE: 24H UPDATE CHECK, CLICKABLE PEDOMETER DAYS, HSL COLOR PICKER, CYCLE PHASE COLORS ====================
 (function() {
   // ---------- 1. 24-HOUR AUTOMATIC UPDATE CHECK + HEADER "ОБНОВИТЬ" BUTTON ----------

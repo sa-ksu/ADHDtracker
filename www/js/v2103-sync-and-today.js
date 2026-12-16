@@ -1,3 +1,6 @@
+/**
+ * Переключатели блоков «Сегодня», план на 7 дней, напоминания на главном, обильность цикла и склейка шагов из двух старых хранилищ.
+ */
 // ==================== V2.10.3: TODAY WIDGET TOGGLES, WEEKLY TASKS VIEW, REMINDERS ON TODAY, CYCLE FLOW INTENSITY, FULL DATA SYNC ====================
 (function() {
   const MONTHS_SHORT_RU = ["янв","фев","мар","апр","май","июн","июл","авг","сен","окт","ноя","дек"];
@@ -248,6 +251,7 @@
 
   window.deleteRepeatingTaskSeries = async function(name) {
     if (!await uiConfirm(`Удалить все повторы задачи «${name}»?`)) return;
+    (state.tasks || []).filter(t => t.name === name && ((t.repeat && t.repeat !== "none") || t.repKey || !t.done)).forEach(t => SyncPolicy.noteDeleted(state, "tasks", t.id));
     state.tasks = (state.tasks || []).filter(t => !(t.name === name && ((t.repeat && t.repeat !== "none") || t.repKey || !t.done)));
     saveState();
     if (typeof renderAll === "function") renderAll();
@@ -347,21 +351,16 @@
     };
   }
 
-  const _origRenderTodayV2103 = window.renderToday;
-  if (typeof _origRenderTodayV2103 === "function") {
-    window.renderToday = function() {
-      _origRenderTodayV2103();
-      applyTodayWidgetToggles();
-      renderWeeklyUpcomingTasks();
-      renderTodayReminders();
-      // Keep energy button text concise ("Выживание" / "Обычный" / "Турбо")
-      const mp = document.getElementById("mode-pill-btn");
-      if (mp && state) {
-        const mMap = { survival: "Выживание", normal: "Обычный", turbo: "Турбо" };
-        mp.textContent = mMap[state.dayMode] || "Обычный";
-      }
-    };
-  }
+  TodayScreen.after(function () {
+    applyTodayWidgetToggles();
+    renderWeeklyUpcomingTasks();
+    renderTodayReminders();
+    const mp = document.getElementById("mode-pill-btn");
+    if (mp && state) {
+      const mMap = { survival: "Выживание", normal: "Обычный", turbo: "Турбо" };
+      mp.textContent = mMap[state.dayMode] || "Обычный";
+    }
+  });
 
   const _origOpenModalV2103 = window.openModal;
   if (typeof _origOpenModalV2103 === "function") {

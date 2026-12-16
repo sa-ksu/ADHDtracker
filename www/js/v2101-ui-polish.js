@@ -1,3 +1,6 @@
+/**
+ * Вкладка «Данные» в профиле: бэкап не висит на общем экране настроек.
+ */
 // ==================== V2.10.1: PROFILE "DATA" TAB SUPPORT ====================
 (function() {
   const _origSwitchSetTabV2101 = window.switchSettingsTab;
