@@ -1,3 +1,6 @@
+/**
+ * Полка книг на иностранном, постраничный режим и перевод с озвучкой по нажатию на слово.
+ */
 // ==================== V2.0.9: FULL-HEIGHT READER PAGINATION, CATEGORY FOLDERS, FOREIGN SHELF, WORD TAP TRANSLATE & TTS ====================
 (function() {
   // ---------- 1. BUILT-IN CATEGORY FOLDERS (FICTION, SCIENCE, FOREIGN) ----------

@@ -1,3 +1,6 @@
+/**
+ * Правки по отзывам: видимость бюджета и баллов, удаление задачи из календаря, отмена дела в чате помощника, пул высокой энергии и папка анализов.
+ */
 // ==================== V2.10.2: USER FEEDBACK FIXES (BUDGET/FARM TOGGLES, TODAY DATE, CALENDAR DELETE, BUTLER CANCEL, HIGH-ENERGY POOL, MEDICAL FILES) ====================
 (function() {
   const MONTHS_SHORT_RU = ["янв","фев","мар","апр","май","июн","июл","авг","сен","окт","ноя","дек"];
@@ -92,6 +95,13 @@
       if (delAll) {
         const baseName = t.name;
         const recId = t.recId;
+        state.tasks.filter(x => {
+          if (String(x.id) === String(taskId)) return true;
+          if (recId && x.recId === recId && !x.done) return true;
+          if (x.name === baseName && ((x.repeat && x.repeat !== "none") || x.repKey)) return true;
+          return false;
+        }).forEach(x => SyncPolicy.noteDeleted(state, "tasks", x.id));
+        if (recId) SyncPolicy.noteDeleted(state, "recurring", recId);
         state.tasks = state.tasks.filter(x => {
           if (String(x.id) === String(taskId)) return false;
           if (recId && x.recId === recId && !x.done) return false;
@@ -107,6 +117,7 @@
         return;
       }
     }
+    SyncPolicy.noteDeleted(state, "tasks", taskId);
     state.tasks = state.tasks.filter(x => String(x.id) !== String(taskId));
     saveState();
     if (typeof renderAll === "function") renderAll();
@@ -198,15 +209,11 @@
       enhanceSummaryCalendarV2102();
     };
   }
-  const _origRenderTodayV2102 = window.renderToday;
-  if (typeof _origRenderTodayV2102 === "function") {
-    window.renderToday = function() {
-      _origRenderTodayV2102();
-      updateTodayDateBadge();
-      enhanceSummaryCalendarV2102();
-      syncModuleVisibilityV2102();
-    };
-  }
+  TodayScreen.after(function () {
+    updateTodayDateBadge();
+    enhanceSummaryCalendarV2102();
+    syncModuleVisibilityV2102();
+  });
 
   // ---------- 4. FIX BUTLER / AKAKY CANCEL & DELETE INTENT ----------
   const _origProcessButlerV2102 = window.processButlerInput;
@@ -254,7 +261,7 @@
       });
     }
 
-    const replyBox = document.getElementById("bc-reply");
+    const replyBox = document.getElementById("bc-reply-box");
     const h = typeof getActiveHelper === "function" ? getActiveHelper() : { name: "Помощник" };
     if (removedNames.length) {
       saveState();

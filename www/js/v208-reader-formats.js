@@ -1,3 +1,6 @@
+/**
+ * Разбор книги в главы: FB2 (включая windows-1251 и zip), EPUB, DOCX, RTF, PDF, DOC, TXT, MD, HTML.
+ */
 // ==================== V2.0.8: UNIVERSAL BOOK PARSER (FB2+CP1251, FB2.ZIP, EPUB, DOCX, RTF, PDF, DOC, TXT, MD, HTML) ====================
 (function() {
   // ---------- 1. SMART ENCODING DETECTION (UTF-8 / WINDOWS-1251 / UTF-16 / KOI8-R) ----------

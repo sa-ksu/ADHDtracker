@@ -29,6 +29,12 @@ jobs:
       - name: Install dependencies
         run: npm install --legacy-peer-deps
 
+      - name: Run automated tests
+        run: npm test
+
+      - name: Build web bundle
+        run: npm run build
+
       - name: Add Android platform
         run: |
           if [ ! -d "android" ]; then
@@ -45,14 +51,33 @@ jobs:
           cp native/NativeStepPlugin.java android/app/src/main/java/com/tracker2000/app/NativeStepPlugin.java
           cp native/MainActivity.java android/app/src/main/java/com/tracker2000/app/MainActivity.java
 
-      - name: Add ACTIVITY_RECOGNITION permission for Pedometer
+      - name: Add Android permissions (Pedometer & Notifications)
         run: |
           python3 -c '
           p = "android/app/src/main/AndroidManifest.xml"
           s = open(p, encoding="utf-8").read()
-          perm = "    <uses-permission android:name=\"android.permission.ACTIVITY_RECOGNITION\" />" + chr(10)
-          if "ACTIVITY_RECOGNITION" not in s:
-              s = s.replace("</manifest>", perm + "</manifest>", 1)
+          for perm_name in ["ACTIVITY_RECOGNITION", "POST_NOTIFICATIONS", "SCHEDULE_EXACT_ALARM"]:
+              perm = f"    <uses-permission android:name=\"android.permission.{perm_name}\" />\n"
+              if perm_name not in s:
+                  s = s.replace("</manifest>", perm + "</manifest>", 1)
+          open(p, "w", encoding="utf-8").write(s)
+          '
+
+      - name: Add deep link for password reset
+        run: |
+          python3 -c '
+          p = "android/app/src/main/AndroidManifest.xml"
+          s = open(p, encoding="utf-8").read()
+          intent = (
+              "            <intent-filter>\n"
+              "                <action android:name=\"android.intent.action.VIEW\" />\n"
+              "                <category android:name=\"android.intent.category.DEFAULT\" />\n"
+              "                <category android:name=\"android.intent.category.BROWSABLE\" />\n"
+              "                <data android:scheme=\"tracker2000\" android:host=\"reset-password\" />\n"
+              "            </intent-filter>\n"
+          )
+          if "reset-password" not in s:
+              s = s.replace("</activity>", intent + "        </activity>", 1)
               open(p, "w", encoding="utf-8").write(s)
           '
 
@@ -60,7 +85,7 @@ jobs:
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
         run: |
           python3 -c '
           import os, re, base64
@@ -69,7 +94,7 @@ jobs:
           run_num = int(os.environ.get("GITHUB_RUN_NUMBER", "1"))
           vcode = 100 + run_num
           s = re.sub(r"versionCode\s+\d+", f"versionCode {vcode}", s, count=1)
-          s = re.sub(r"versionName\s+\"[^\"]+\"", "versionName \"2.10.3\"", s, count=1)
+          s = re.sub(r"versionName\s+\"[^\"]+\"", "versionName \"2.10.5\"", s, count=1)
           ks_b64 = os.environ.get("ANDROID_KEYSTORE_BASE64", "").strip()
           if ks_b64:
               with open("android/app/tracker2000-release.jks", "wb") as kf:
@@ -79,7 +104,7 @@ jobs:
                   "        release {" + chr(10) +
                   "            storeFile file(\"tracker2000-release.jks\")" + chr(10) +
                   "            storePassword System.getenv(\"ANDROID_KEYSTORE_PASS\")" + chr(10) +
-                  "            keyAlias System.getenv(\"ANDROID_KEY_ALIAS\")" + chr(10) +
+                  "            keyAlias System.getenv(\"ANDROID_KEYSTORE_ALIAS\")" + chr(10) +
                   "            keyPassword System.getenv(\"ANDROID_KEYSTORE_PASS\")" + chr(10) +
                   "        }" + chr(10) +
                   "    }" + chr(10) +
@@ -96,31 +121,31 @@ jobs:
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
         run: |
           cd android
           chmod +x gradlew
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
             ./gradlew assembleRelease
-            cp app/build/outputs/apk/release/app-release.apk ../Tracker2000-v2.10.3.apk
+            cp app/build/outputs/apk/release/app-release.apk ../Tracker2000-v2.10.5.apk
           else
             ./gradlew assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk ../Tracker2000-v2.10.3.apk
+            cp app/build/outputs/apk/debug/app-debug.apk ../Tracker2000-v2.10.5.apk
           fi
-          cp ../Tracker2000-v2.10.3.apk ../Tracker2000-latest.apk
+          cp ../Tracker2000-v2.10.5.apk ../Tracker2000-latest.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Tracker2000-APK
-          path: Tracker2000-v2.10.3.apk
+          path: Tracker2000-v2.10.5.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.10.3-${{ github.run_number }}
-          name: "Трекер2000 v2.10.3 (Build #${{ github.run_number }})"
+          tag_name: v2.10.5-${{ github.run_number }}
+          name: "Трекер2000 v2.10.5 (Build #${{ github.run_number }})"
           body_path: README.md
           files: |
-            Tracker2000-v2.10.3.apk
+            Tracker2000-v2.10.5.apk
             Tracker2000-latest.apk
