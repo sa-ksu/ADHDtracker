@@ -122,7 +122,6 @@ function renderProgressCalendar() {
   }
   document.getElementById("progress-calendar").innerHTML = html;
   selectCalendarDay(selectedCalDay, true);
-  if (typeof window.enhanceSummaryCalendar === "function") window.enhanceSummaryCalendar();
 }
 
 function selectCalendarDay(ds, silent = false) {
@@ -290,7 +289,7 @@ function renderWeeklyStats() {
     if (typeof renderProgressCalendar === "function") renderProgressCalendar();
   };
 
-  function enhanceSummaryCalendar() {
+  function enhanceSummaryCalendarV2102() {
     const td = todayStr();
     const grid = document.getElementById("progress-calendar");
     if (grid) {
@@ -359,15 +358,21 @@ function renderWeeklyStats() {
       listEl.innerHTML = "";
     }
 
-    if (typeof window.syncModuleVisibility === "function") window.syncModuleVisibility();
+    if (typeof window.syncModuleVisibilityV2102 === "function") window.syncModuleVisibilityV2102();
   }
 
-
+  const _origRenderProgCal = window.renderProgressCalendar;
+  if (typeof _origRenderProgCal === "function") {
+    window.renderProgressCalendar = function() {
+      _origRenderProgCal();
+      enhanceSummaryCalendarV2102();
+    };
+  }
   TodayScreen.after(function () {
     if (typeof window.updateTodayDateBadge === "function") window.updateTodayDateBadge();
-    enhanceSummaryCalendar();
-    if (typeof window.syncModuleVisibility === "function") window.syncModuleVisibility();
+    enhanceSummaryCalendarV2102();
+    if (typeof window.syncModuleVisibilityV2102 === "function") window.syncModuleVisibilityV2102();
   });
 
-  window.enhanceSummaryCalendar = enhanceSummaryCalendar;
+  window.enhanceSummaryCalendarV2102 = enhanceSummaryCalendarV2102;
 })();

@@ -356,34 +356,6 @@ function renderFinance() {
       `;
     }).join("");
   }
-  const chartBox = document.getElementById("fin-chart-bars");
-  if (chartBox) {
-    const y = finViewDate.getFullYear(), m = finViewDate.getMonth();
-    const prefix = `${y}-${String(m + 1).padStart(2, "0")}`;
-    const monthExp = (state.transactions || []).filter(t => t.date && t.date.startsWith(prefix) && t.type === "expense").reduce((s, t) => s + t.amount, 0);
-    const monthInv = (state.transactions || []).filter(t => t.date && t.date.startsWith(prefix) && (t.type === "transfer" || t.cat === "Сбережения" || t.cat === "Инвестиции")).reduce((s, t) => s + t.amount, 0);
-    const monthInc = (state.transactions || []).filter(t => t.date && t.date.startsWith(prefix) && t.type === "income").reduce((s, t) => s + t.amount, 0);
-    const invPct = monthInc > 0 ? Math.min(100, Math.round((monthInv / monthInc) * 100)) : (monthInv > 0 ? 100 : 0);
-
-    const savingsBlock = `
-      <div style="margin-top:12px; padding-top:10px; border-top:1px dashed var(--border-color);">
-        <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:700; color:var(--info); cursor:pointer;" onclick="openFinTypeHistory('invest')">
-          <span>Сбережения за месяц ▸</span>
-          <span>${monthInv.toLocaleString("ru-RU")} ₽${monthInc > 0 ? ` (${invPct}% от дохода)` : ""}</span>
-        </div>
-        <div class="bar-track"><div class="bar-fill" style="width:${invPct}%; background:var(--info);"></div></div>
-        <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); margin-top:4px;">
-          <span>Доходы: +${monthInc.toLocaleString("ru-RU")} ₽</span>
-          <span>Расходы: −${monthExp.toLocaleString("ru-RU")} ₽</span>
-        </div>
-        <button class="btn btn-ghost btn-sm" style="width:100%; margin-top:10px;" onclick="openFinTypeHistory('all')">Общая история (доходы, расходы, сбережения)</button>
-      </div>`;
-    chartBox.insertAdjacentHTML("beforeend", savingsBlock);
-    if (typeof curSym === "function" && curSym() !== "₽") {
-      chartBox.innerHTML = chartBox.innerHTML.replace(/₽/g, curSym());
-    }
-  }
-  if (typeof window.scrubPointsUI === "function") window.scrubPointsUI();
 }
 
 function selectFinCalDay(ds) {
@@ -837,14 +809,6 @@ function saveTx() {
     }
   }
   saveState(); renderAll();
-  const txTypeVal = document.getElementById("tx-type")?.value;
-  if (txTypeVal === "expense" && typeof window.triggerButlerEvent === "function") {
-    const td = todayStr();
-    const spent = (state.transactions || []).filter(t => t.date === td && t.type === "expense").reduce((s, t) => s + t.amount, 0);
-    if (spent > (state.dailyBudget || 300)) {
-      window.triggerButlerEvent("budget_over", { over: Math.round(spent - (state.dailyBudget || 300)) });
-    }
-  }
 }
 
 function deleteTx(id) {
@@ -1320,7 +1284,33 @@ function deleteFinPlan() {
     openFinTypeHistory("invest");
   };
 
+  const _origRenderFinV10 = window.renderFinance;
+  window.renderFinance = function() {
+    _origRenderFinV10();
+    const chartBox = document.getElementById("fin-chart-bars");
+    if (!chartBox) return;
+    const y = finViewDate.getFullYear(), m = finViewDate.getMonth();
+    const prefix = `${y}-${String(m + 1).padStart(2, "0")}`;
+    const monthExp = (state.transactions || []).filter(t => t.date && t.date.startsWith(prefix) && t.type === "expense").reduce((s, t) => s + t.amount, 0);
+    const monthInv = (state.transactions || []).filter(t => t.date && t.date.startsWith(prefix) && (t.type === "transfer" || t.cat === "Сбережения" || t.cat === "Инвестиции")).reduce((s, t) => s + t.amount, 0);
+    const monthInc = (state.transactions || []).filter(t => t.date && t.date.startsWith(prefix) && t.type === "income").reduce((s, t) => s + t.amount, 0);
+    const invPct = monthInc > 0 ? Math.min(100, Math.round((monthInv / monthInc) * 100)) : (monthInv > 0 ? 100 : 0);
 
+    const savingsBlock = `
+      <div style="margin-top:12px; padding-top:10px; border-top:1px dashed var(--border-color);">
+        <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:700; color:var(--info); cursor:pointer;" onclick="openFinTypeHistory('invest')">
+          <span>Сбережения за месяц ▸</span>
+          <span>${monthInv.toLocaleString("ru-RU")} ₽${monthInc > 0 ? ` (${invPct}% от дохода)` : ""}</span>
+        </div>
+        <div class="bar-track"><div class="bar-fill" style="width:${invPct}%; background:var(--info);"></div></div>
+        <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); margin-top:4px;">
+          <span>Доходы: +${monthInc.toLocaleString("ru-RU")} ₽</span>
+          <span>Расходы: −${monthExp.toLocaleString("ru-RU")} ₽</span>
+        </div>
+        <button class="btn btn-ghost btn-sm" style="width:100%; margin-top:10px;" onclick="openFinTypeHistory('all')">Общая история (доходы, расходы, сбережения)</button>
+      </div>`;
+    chartBox.insertAdjacentHTML("beforeend", savingsBlock);
+  };
 })();
 
 

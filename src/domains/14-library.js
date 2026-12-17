@@ -6,8 +6,6 @@ function toggleShowAllVuz() {
 }
 
 function renderVuz() {
-  const _openVuzIds = new Set();
-  document.querySelectorAll('[id^="vuz-card-"].open').forEach(el => _openVuzIds.add(el.id));
   const openCount = state.vuz.filter(v => !v.done).length;
   document.getElementById("vuz-counter").textContent = openCount;
 
@@ -84,7 +82,6 @@ function renderVuz() {
       </div>
     </div>
   `).join("");
-  if (typeof window.enhanceVuzNotesUI === "function") window.enhanceVuzNotesUI(_openVuzIds);
 }
 
 function toggleVuzDrawer(id) {
@@ -333,14 +330,6 @@ function openBookModal(editId = null) {
     delBtn.style.display = "none";
   }
   openModal("modal-book");
-  const fileInp = document.getElementById("bk-file-input");
-  if (fileInp) fileInp.value = "";
-  const fileLbl = document.getElementById("bk-file-label");
-  if (fileLbl) {
-    const existing = editId ? (state.books || []).find(x => String(x.id) === String(editId)) : null;
-    const hasFile = existing && existing.readerBookId && (state.readerBooks || []).some(rb => String(rb.id) === String(existing.readerBookId));
-    fileLbl.textContent = hasFile ? "Файл прикреплён (нажмите, чтобы заменить)" : "+ Выбрать файл (FB2, EPUB, DOCX, RTF, TXT, PDF)";
-  }
 }
 
 function saveBook() {
@@ -799,7 +788,18 @@ function deleteBookFromModal() {
     }
   };
 
-
+  const _origOpenBookModalV10 = window.openBookModal;
+  window.openBookModal = function(editId = null) {
+    _origOpenBookModalV10(editId);
+    const inp = document.getElementById("bk-file-input");
+    if (inp) inp.value = "";
+    const lbl = document.getElementById("bk-file-label");
+    if (lbl) {
+      const existing = editId ? (state.books || []).find(x => String(x.id) === String(editId)) : null;
+      const hasFile = existing && existing.readerBookId && (state.readerBooks || []).some(rb => String(rb.id) === String(existing.readerBookId));
+      lbl.textContent = hasFile ? "Файл прикреплён (нажми, чтобы заменить)" : "+ Выбрать файл (FB2, EPUB, DOCX, RTF, TXT, PDF)";
+    }
+  };
 
   window.saveBook = async function() {
     const editId = document.getElementById("bk-edit-id").value;

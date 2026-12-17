@@ -32,10 +32,7 @@ function showReaderScreen(screen) {
   document.getElementById("rdr-screen-read").style.display = screen === "read" ? "flex" : "none";
   if (screen === "library") renderReaderLibrary();
   else if (screen === "book") renderReaderBookDetail();
-  else if (screen === "read") {
-    if (typeof window.restoreReaderTimerFromState === "function") window.restoreReaderTimerFromState();
-    renderReaderActiveChapter();
-  }
+  else if (screen === "read") renderReaderActiveChapter();
 }
 
 async function createReaderFolder() {
@@ -48,7 +45,6 @@ async function createReaderFolder() {
 }
 
 function renderReaderLibrary() {
-  if (typeof window.ensureReaderCategoryFolders === "function") window.ensureReaderCategoryFolders();
   const pillsBox = document.getElementById("rdr-folder-pills");
   pillsBox.innerHTML = state.readerFolders.map(f => {
     const cnt = f.id === "read"
@@ -85,7 +81,6 @@ function renderReaderLibrary() {
       </div>
     `;
   }).join("");
-  if (typeof window.enhanceReaderLibraryForeignUI === "function") window.enhanceReaderLibraryForeignUI();
 }
 
 function calcBookOverallPct(book) {
@@ -105,7 +100,6 @@ function openReaderBookDetail(bookId) {
 }
 
 function renderReaderBookDetail() {
-  if (typeof window.ensureReaderCategoryFolders === "function") window.ensureReaderCategoryFolders();
   const b = state.readerBooks.find(x => x.id === activeReaderBookId);
   if (!b) return showReaderScreen("library");
   const pct = calcBookOverallPct(b);
@@ -137,7 +131,6 @@ function renderReaderBookDetail() {
 
   renderBookQuotes(b);
   switchBookDetailSub(activeBookDetailSub);
-  if (typeof window.enhanceReaderBookDetailForeignUI === "function") window.enhanceReaderBookDetailForeignUI();
 }
 
 function switchBookDetailSub(sub) {
@@ -155,13 +148,6 @@ function toggleCurrentBookReadStatus() {
   if (b.isRead) {
     b.chapters.forEach(ch => { ch.charOffset = (ch.text || "").length; });
   }
-  if (Array.isArray(state.books)) {
-    const linked = state.books.find(x => x.readerBookId === b.id || (x.title && x.title.toLowerCase() === (b.title || "").toLowerCase()));
-    if (linked) {
-      linked.shelf = b.isRead ? "read" : "reading";
-      if (typeof renderBooks === "function") renderBooks();
-    }
-  }
   saveState(); renderReaderBookDetail();
 }
 
@@ -175,12 +161,7 @@ function moveCurrentBookFolder(folderId) {
 
 async function deleteCurrentReaderBook() {
   if (!await uiConfirm("Удалить книгу из читалки?")) return;
-  const delId = activeReaderBookId;
-  state.readerBooks = state.readerBooks.filter(x => x.id !== delId);
-  if (Array.isArray(state.books)) {
-    state.books.forEach(b => { if (b.readerBookId === delId) delete b.readerBookId; });
-    if (typeof renderBooks === "function") renderBooks();
-  }
+  state.readerBooks = state.readerBooks.filter(x => x.id !== activeReaderBookId);
   saveState(); showReaderScreen("library");
 }
 
@@ -475,7 +456,6 @@ function handleReaderTap(e) {
 })();
 
 function nextReaderPage() {
-  if (typeof window.pushReaderPageStack === "function") window.pushReaderPageStack();
   hideReaderSelectionBar();
   const b = state.readerBooks.find(x => x.id === activeReaderBookId);
   if (!b) return;
@@ -665,7 +645,6 @@ async function setCustomReaderTimerMinutes() {
   if (isNaN(mins) || mins < 1 || mins > 240) return uiAlert("Введи число от 1 до 240 минут.");
   readerTimerPresetMin = mins;
   readerTimerRemSec = mins * 60;
-  if (state) { state.readerTimerPresetMin = mins; saveState(); }
   updateTimeTimerUI();
 }
 
@@ -1013,19 +992,7 @@ function parseFb2XmlToChapters(xmlStr, fallbackTitle) {
   return { title: bookTitle, chapters: splitPlainTextToChapters(allText) };
 }
 
-function cleanBookMetadata(rawText) {
-  if (!rawText) return "";
-  let s = String(rawText);
-  s = s.replace(/<binary[\s\S]*?<\/binary>/gi, "");
-  s = s.replace(/<(script|style|description|title-info|document-info|publish-info)[\s\S]*?<\/\1>/gi, "");
-  s = s.replace(/<[^>]+>/g, " ");
-  s = s.replace(/^\s*(Title|Author|Release Date|Language|Encoding|ISBN|ISSN|Translator|Publisher|Produced by|Project Gutenberg|EBook|Credits|Copyright|©|Все права защищены|Скачано с|Электронная библиотека).*$/gim, "");
-  s = s.replace(/\r\n/g, "\n").replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim();
-  return s;
-}
-
 function splitPlainTextToChapters(rawText) {
-  rawText = cleanBookMetadata(rawText);
   const clean = (rawText || "").replace(/\r\n/g, "\n").trim();
   if (!clean) return [{ title: "Текст книги", text: "Пустой документ", charOffset: 0 }];
   const parts = clean.split(/\n(?=(?:Глава|Часть|Chapter|Part|ГЛАВА|ЧАСТЬ|Пролог|Эпилог)\s+[0-9IVXLCDMА-Яа-я]+[^\n]{0,60}$)/m);
@@ -1131,3 +1098,32 @@ async function loadBookFile(input) {
   openReaderBookDetail(newBook.id);
   showToast(`Книга «${bookTitle}» добавлена (${chapters.length} гл.)`);
 }
+
+// --- Очистка метаданных при разборе книг ---
+(function() {
+  // ---------- 11. BOOK METADATA CLEANUP REGEX ----------
+  window.cleanBookMetadata = function(rawText) {
+    if (!rawText) return "";
+    let s = String(rawText);
+    s = s.replace(/<binary[\s\S]*?<\/binary>/gi, "");
+    s = s.replace(/<(script|style|description|title-info|document-info|publish-info)[\s\S]*?<\/\1>/gi, "");
+    s = s.replace(/<[^>]+>/g, " ");
+    s = s.replace(/^\s*(Title|Author|Release Date|Language|Encoding|ISBN|ISSN|Translator|Publisher|Produced by|Project Gutenberg|EBook|Credits|Copyright|©|Все права защищены|Скачано с|Электронная библиотека).*$/gim, "");
+    s = s.replace(/\r\n/g, "\n").replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+    return s;
+  };
+
+  const _origSplitPlain = window.splitPlainTextToChapters;
+  window.splitPlainTextToChapters = function(text) {
+    return _origSplitPlain(cleanBookMetadata(text));
+  };
+  const _origParseFb2 = window.parseFb2XmlToChapters;
+  window.parseFb2XmlToChapters = function(xmlText, fallbackTitle) {
+    const res = _origParseFb2(xmlText, fallbackTitle);
+    if (res && Array.isArray(res.chapters)) {
+      res.chapters = res.chapters.map(c => ({ ...c, text: cleanBookMetadata(c.text) })).filter(c => c.text.length > 10);
+    }
+    return res;
+  };
+
+})();

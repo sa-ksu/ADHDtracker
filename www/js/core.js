@@ -717,15 +717,6 @@ function checkNewDayRollover() {
       }
     }
   });
-  const medById = {};
-  (state.medications || []).forEach(m => { medById[String(m.id)] = m; });
-  (state.tasks || []).forEach(t => {
-    if (t.medKey) {
-      const mid = String(t.medKey).split("_")[0];
-      const m = medById[mid];
-      t.pts = (m && typeof m.pts === "number") ? m.pts : 0;
-    }
-  });
 }
 
 /**
@@ -1507,34 +1498,14 @@ function hideButler() {
   document.getElementById("butler-dock").classList.remove("visible");
 }
 
-function appendButlerChatBubble(role, text) {
-  const log = document.getElementById("bc-chat-log");
-  if (!log) return null;
-  const div = document.createElement("div");
-  div.className = "bc-msg " + (role === "user" ? "bc-msg-user" : "bc-msg-bot");
-  div.textContent = text;
-  log.appendChild(div);
-  log.scrollTop = log.scrollHeight;
-  return div;
-}
-
 function openButlerChat() {
   const h = getActiveHelper();
-  const titleEl = document.getElementById("bc-title");
-  if (titleEl) titleEl.textContent = h.name;
-  const avEl = document.getElementById("bc-avatar");
-  if (avEl) avEl.src = h.avatar || BUNDLED_DATA.assets.alfred;
-  const log = document.getElementById("bc-chat-log");
-  if (log) {
-    log.innerHTML = "";
-    const greeting = typeof window.buildContextualHelperPhrase === "function"
-      ? window.buildContextualHelperPhrase(h)
-      : "Чем помочь сегодня?";
-    const b = appendButlerChatBubble("bot", greeting);
-    if (b) b.id = "bc-reply-box";
-  }
-  const inp = document.getElementById("bc-user-msg");
-  if (inp) inp.value = "";
+  document.getElementById("bc-title").textContent = h.name;
+  document.getElementById("helper-switcher-pills").innerHTML = state.helpers.map(item => `
+    <button class="seg-pill ${item.id === state.activeHelperId ? 'active' : ''}" onclick="switchActiveHelper('${item.id}')">${escapeHtml(item.name)}</button>
+  `).join("");
+  document.getElementById("bc-reply-box").textContent = buildContextualHelperPhrase(h);
+  document.getElementById("bc-user-msg").value = "";
   openModal("modal-butler-chat");
 }
 
@@ -1543,18 +1514,13 @@ function switchActiveHelper(id) {
   saveState();
   syncCornerWidgets();
   const h = getActiveHelper();
-  const titleEl = document.getElementById("bc-title");
-  if (titleEl) titleEl.textContent = h.name;
-  const avEl = document.getElementById("bc-avatar");
-  if (avEl) avEl.src = h.avatar || BUNDLED_DATA.assets.alfred;
-  const msg = typeof window.buildContextualHelperPhrase === "function"
-    ? window.buildContextualHelperPhrase(h)
-    : "";
-  const replyEl = document.getElementById("bc-reply-box");
-  if (replyEl && msg) replyEl.textContent = msg;
-  if (typeof window.scheduleNativeHelperNotifications === "function") {
-    window.scheduleNativeHelperNotifications();
-  }
+  document.getElementById("bc-title").textContent = h.name;
+  document.getElementById("helper-switcher-pills").innerHTML = state.helpers.map(item => `
+    <button class="seg-pill ${item.id === state.activeHelperId ? 'active' : ''}" onclick="switchActiveHelper('${item.id}')">${escapeHtml(item.name)}</button>
+  `).join("");
+  const msg = buildContextualHelperPhrase(h);
+  document.getElementById("bc-reply-box").textContent = msg;
+  summonButler(msg);
 }
 
 function openHelperEditor(isNew = false) {
@@ -1577,8 +1543,6 @@ function openHelperEditor(isNew = false) {
     window._pendingHelperAvatar = h.avatar;
   }
   openModal("modal-butler-settings");
-  const ua = document.getElementById("bt-user-addr");
-  if (ua) ua.value = (state.profile && state.profile.addressForm) || "";
 }
 
 async function uploadButlerAvatar(input) {
@@ -1589,8 +1553,6 @@ async function uploadButlerAvatar(input) {
 }
 
 function saveButlerSettings() {
-  const ua = document.getElementById("bt-user-addr");
-  if (ua) state.profile.addressForm = ua.value.trim();
   const isNew = document.getElementById("he-is-new").value === "1";
   const name = document.getElementById("bt-name").value.trim() || "Помощник";
   const persona = document.getElementById("bt-persona").value;
@@ -1623,7 +1585,7 @@ async function deleteCurrentHelper() {
   closeModal("modal-butler-settings");
 }
 
-function processButlerInputOffline() {
+function processButlerInput() {
   const raw = document.getElementById("bc-user-msg").value.trim();
   if (!raw) return;
   const low = raw.toLowerCase().replace(/ё/g, "е");
@@ -1678,7 +1640,7 @@ function processButlerInputOffline() {
     ? `Зафиксировано, ${addr}: ${labels.join(", ")}. Итого +${formatPts(totalPts)} б.`
     : `Записано, ${addr}, но совпадений с пунктами фарма не нашлось. Попробуй назвать действие короче (например: «зал», «посуда», «мусор», «зубы»).`;
 
-  const rb = document.getElementById("bc-reply-box"); if (rb) rb.textContent = reply; else appendButlerChatBubble("bot", reply);
+  document.getElementById("bc-reply-box").textContent = reply;
   document.getElementById("bc-user-msg").value = "";
   saveState(); renderAll();
   summonButler(reply);
@@ -1724,8 +1686,22 @@ function requestPhoneNotifications() {
     return n || "друг";
   }
 
-
-
+  const _origOpenHelperEditor = window.openHelperEditor;
+  window.openHelperEditor = function(isNew = false) {
+    if (_origOpenHelperEditor) _origOpenHelperEditor(isNew);
+    const addrInp = document.getElementById("bt-user-addr");
+    if (addrInp) addrInp.value = (state.profile && state.profile.addressForm) || "";
+  };
+  const _origSaveButlerSettings = window.saveButlerSettings;
+  window.saveButlerSettings = function() {
+    const addrInp = document.getElementById("bt-user-addr");
+    if (addrInp && addrInp.value.trim()) {
+      state.profile.addressForm = addrInp.value.trim();
+      const profAddr = document.getElementById("prof-addr");
+      if (profAddr) profAddr.value = state.profile.addressForm;
+    }
+    if (_origSaveButlerSettings) _origSaveButlerSettings();
+  };
 
   function composeButlerPhrase(eventType, payload = {}) {
     const h = getActiveHelper();
@@ -1806,7 +1782,9 @@ function requestPhoneNotifications() {
     return `${addr}, на данный момент все дела на сегодня закрыты.`;
   }
 
-
+  window.buildContextualHelperPhrase = function() {
+    return composeButlerPhrase("manual_summary");
+  };
 
   window.triggerButlerEvent = function(eventType, payload = {}) {
     if (!state.uiPrefs || !state.uiPrefs.showHelperFab) return;
@@ -1823,9 +1801,26 @@ function requestPhoneNotifications() {
     }
   };
 
+  const _origPostpone = window.postponeTask;
+  window.postponeTask = function(id) {
+    const t = state.tasks.find(x => x.id === id);
+    const name = t ? t.name : "";
+    _origPostpone(id);
+    if (t) triggerButlerEvent("task_postponed", { name, targetDate: t.date });
+  };
 
-
-
+  const _origSaveTx = window.saveTx;
+  window.saveTx = function() {
+    const td = todayStr();
+    const budgetCats = new Set((state.finCategories.expense || []).filter(c => c.countsBudget !== false).map(c => c.name));
+    const prevExp = state.transactions.filter(t => t.date === td && t.type === "expense" && budgetCats.has(t.cat)).reduce((s, t) => s + t.amount, 0);
+    _origSaveTx();
+    const newExp = state.transactions.filter(t => t.date === td && t.type === "expense" && budgetCats.has(t.cat)).reduce((s, t) => s + t.amount, 0);
+    const lim = state.dailyBudget || 300;
+    if (newExp > lim && newExp > prevExp) {
+      triggerButlerEvent("budget_over", { over: newExp - lim });
+    }
+  };
 
   const firedRemindersToday = new Set();
   function checkScheduledButlerReminders() {
@@ -2031,17 +2026,6 @@ function tTouchEnd(e, id) {
 function toggleTask(id) {
   const t = state.tasks.find(x => x.id === id);
   if (!t) return;
-  if (!t.done && (!t.pts || t.pts <= 0)) {
-    t.done = true;
-    recordHistoryDay(0, 1);
-    saveState(); renderAll();
-    const td = todayStr();
-    const left = state.tasks.filter(x => x.date === td && !x.done).length;
-    if (left === 0 && typeof window.triggerButlerEvent === "function") window.triggerButlerEvent("day_complete");
-    else showToast(`Выполнено: ${t.name}`);
-    return;
-  }
-  const _wasDone = t.done;
   if (!t.done) {
     t.done = true;
     if (t.doctorLink) {
@@ -2064,11 +2048,6 @@ function toggleTask(id) {
     state.points = formatPts(Math.max(0, state.points - t.pts));
     recordHistoryDay(-t.pts, -1);
     saveState(); renderAll();
-  }
-  if (!_wasDone && typeof window.triggerButlerEvent === "function") {
-    const td = todayStr();
-    const left = state.tasks.filter(x => x.date === td && !x.done).length;
-    if (left === 0) window.triggerButlerEvent("day_complete");
   }
 }
 
@@ -2103,8 +2082,6 @@ function postponeTask(id) {
   t.date = addDaysToStr(t.date || todayStr(), 1);
   saveState(); renderToday();
   showToast(`Перенесено на завтра (награда ${t.pts} б.)`);
-  const _pt = state.tasks.find(x => x.id === id);
-  if (_pt && typeof window.triggerButlerEvent === "function") window.triggerButlerEvent("task_postponed", { name: _pt.name, targetDate: _pt.date });
 }
 
 function openTaskModal(editId = null, presetName = "", presetPts = 5, presetMeta = null, presetDate = null) {
@@ -2160,7 +2137,6 @@ function saveTask() {
   }
   saveState(); closeModal("modal-task"); renderToday();
   showToast(date ? `Запланировано на ${date}${time ? " в " + time : ""}` : "Добавлено в общий список");
-  if (window._returnToEnergyModal) { window._returnToEnergyModal = false; openBacklogAndTemplates("energy"); }
 }
 
 function selectMorningMode(mode) {
@@ -2467,7 +2443,7 @@ function claimBudgetBonus() {
 
 
   // ---------- 4. CALORIE PROGRESS BAR (REPLACING INTERACTIVE RANGE SLIDER) ----------
-  function updateTodayKcalBar() {
+  function updateTodayKcalBarV12() {
     const bar = document.getElementById("kcal-day-bar");
     if (!bar || typeof getKbzhuTargets !== "function") return;
     const td = todayStr();
@@ -2482,9 +2458,15 @@ function claimBudgetBonus() {
       : "linear-gradient(90deg, var(--accent-btn), var(--accent-mid))";
   }
 
-
-  TodayScreen.after(updateTodayKcalBar);
-  setTimeout(updateTodayKcalBar, 300);
+  if (typeof window.renderTodayKcalWidget === "function") {
+    const _origKcalW = window.renderTodayKcalWidget;
+    window.renderTodayKcalWidget = function() {
+      _origKcalW();
+      updateTodayKcalBarV12();
+    };
+  }
+  TodayScreen.after(updateTodayKcalBarV12);
+  setTimeout(updateTodayKcalBarV12, 300);
 })();
 
 // --- Пул ресурсных задач (высокая энергия) и быстрое удаление из бэклога ---
@@ -2509,7 +2491,7 @@ function claimBudgetBonus() {
             <div style="min-width:0; flex:1;">
               <div style="font-weight:700; font-size:13px;">${escapeHtml(t.name)}</div>
               <div style="font-size:11px; color:var(--text-muted);">
-                ${isInPlan ? `В плане: ${formatShortDateRu(t.date)}` : "В запасе (для активного дня)"}
+                ${isInPlan ? `В плане: ${formatShortDateRu(t.date)}` : "В запасе (для режима «Турбо»)"}
               </div>
             </div>
             <div style="display:flex; gap:5px; flex-shrink:0;">
@@ -2536,10 +2518,10 @@ function claimBudgetBonus() {
 
 
   // ---------- 5. HIGH-ENERGY / RESOURCE TASKS FIX (NO KICKOUT + INSTANT DELETE) ----------
-  window._returnToEnergyModal = false;
+  let _returnToEnergyModal = false;
 
   window.openNewHighEnergyTask = function () {
-    window._returnToEnergyModal = true;
+    _returnToEnergyModal = true;
     closeModal("modal-backlog");
     if (typeof openTaskModal === "function") {
       openTaskModal(null, "", 5, null, "");
@@ -2548,7 +2530,14 @@ function claimBudgetBonus() {
     }
   };
 
-
+  const _origSaveTask = window.saveTask;
+  window.saveTask = function () {
+    if (typeof _origSaveTask === "function") _origSaveTask();
+    if (_returnToEnergyModal) {
+      _returnToEnergyModal = false;
+      openBacklogAndTemplates("energy");
+    }
+  };
 
   window.deleteBacklogItem = function (id) {
     if (window.SyncPolicy) SyncPolicy.noteDeleted(state, "tasks", id);
@@ -2606,40 +2595,6 @@ function renderRecurringList() {
       </div>
     </div>
   `).join("");
-  const repTasks = (state.tasks || []).filter(t => t.repeat && t.repeat !== "none");
-  const seen = new Set();
-  const uniqRep = [];
-  repTasks.forEach(t => {
-    const key = `${t.name}|${t.repeat}`;
-    if (!seen.has(key)) { seen.add(key); uniqRep.push(t); }
-  });
-  const badge = document.getElementById("rec-count-badge");
-  if (badge) badge.textContent = (state.recurring || []).length + uniqRep.length;
-  if (uniqRep.length && box) {
-    const repLbls = { daily: "Каждый день", weekly: "Каждую неделю", monthly: "Каждый месяц" };
-    const sec = document.createElement("div");
-    sec.style.marginTop = "8px";
-    sec.innerHTML = `<div style="font-size:11px; font-weight:700; color:var(--text-muted); margin-bottom:5px;">Повторяющиеся задачи из плана:</div>` +
-      uniqRep.map(t => `
-        <div class="sub-card" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-          <div style="min-width:0; flex:1;">
-            <div style="font-weight:700; font-size:12.5px;">${escapeHtml(t.name)}</div>
-            <div style="font-size:11px; color:var(--text-muted);">${repLbls[t.repeat] || t.repeat}</div>
-          </div>
-          <button type="button" class="mini-icon" title="Удалить серию повторов" onclick="deleteRepeatingTaskSeries('${escapeAttr(t.name)}')">✕</button>
-        </div>
-      `).join("");
-    box.appendChild(sec);
-  }
-}
-
-async function deleteRepeatingTaskSeries(name) {
-  if (!await uiConfirm(`Удалить все повторы задачи «${name}»?`)) return;
-  (state.tasks || []).filter(t => t.name === name && ((t.repeat && t.repeat !== "none") || t.repKey || !t.done)).forEach(t => SyncPolicy.noteDeleted(state, "tasks", t.id));
-  state.tasks = (state.tasks || []).filter(t => !(t.name === name && ((t.repeat && t.repeat !== "none") || t.repKey || !t.done)));
-  saveState();
-  if (typeof renderAll === "function") renderAll();
-  showToast(`Повторы «${name}» удалены`);
 }
 
 function openRecurringModal(editId = null) {
@@ -2738,54 +2693,126 @@ function saveRecurring() {
   const pts = parseFloat(document.getElementById("rec-pts").value) || 3;
   if (!name) return uiAlert("Укажи название дела.");
 
-  const td = todayStr();
-  const dow = new Date().getDay();
   if (editId) {
-    const rec = state.recurring.find(x => String(x.id) === String(editId));
-    if (rec) {
-      rec.name = name;
-      rec.pts = pts;
-      rec.days = days;
-      const activeToday = Array.isArray(rec.days) && rec.days.includes(dow);
-      if (!activeToday) {
-        state.tasks = (state.tasks || []).filter(t => !(t.date === td && String(t.recId) === String(rec.id) && !t.done));
-      } else {
-        let found = false;
-        (state.tasks || []).forEach(t => {
-          if (t.date === td && String(t.recId) === String(rec.id)) {
-            found = true;
-            if (!t.done) { t.name = rec.name; t.pts = rec.pts; }
-          }
-        });
-        if (!found) {
-          state.tasks.push({ id: Date.now() + Math.random(), recId: rec.id, name: rec.name, pts: rec.pts, done: false, date: td, time: "", highEnergy: false, postpones: 0 });
-        }
-      }
-    }
+    const r = state.recurring.find(x => String(x.id) === String(editId));
+    if (r) { r.name = name; r.pts = pts; r.days = days; }
   } else {
     state.recurring.push({ id: Date.now(), name, pts, days });
-    checkNewDayRollover();
   }
-  saveState();
-  closeModal("modal-recurring");
-  renderRecurringList();
-  renderToday();
-  renderProgressCalendar();
+  checkNewDayRollover();
+  saveState(); closeModal("modal-recurring"); renderToday();
   showToast("Регулярное расписание сохранено");
 }
 
 function deleteRecurring(id) {
-  const td = todayStr();
   SyncPolicy.noteDeleted(state, "recurring", id);
-  (state.tasks || []).filter(t => t.date === td && t.recId === id && !t.done).forEach(t => SyncPolicy.noteDeleted(state, "tasks", t.id));
-  state.recurring = (state.recurring || []).filter(x => x.id !== id);
-  state.tasks = (state.tasks || []).filter(t => !(t.date === td && t.recId === id && !t.done));
-  saveState();
-  renderRecurringList();
-  renderToday();
-  renderProgressCalendar();
-  showToast("Регулярное дело удалено из правил и сегодняшнего списка");
+  state.recurring = state.recurring.filter(x => x.id !== id);
+  saveState(); renderRecurringList();
 }
+
+// --- Прямая синхронизация регулярных дел с планом на сегодня ---
+(function() {
+  // ---------- 1. DIRECT SYNC: RECURRING <-> TODAY PLAN ----------
+  window.deleteRecurring = function(id) {
+    const td = todayStr();
+    SyncPolicy.noteDeleted(state, "recurring", id);
+    (state.tasks || []).filter(t => t.date === td && t.recId === id && !t.done).forEach(t => SyncPolicy.noteDeleted(state, "tasks", t.id));
+    state.recurring = (state.recurring || []).filter(x => x.id !== id);
+    // Remove uncompleted today tasks linked to this recurring rule (keep past completed history intact)
+    state.tasks = (state.tasks || []).filter(t => !(t.date === td && t.recId === id && !t.done));
+    saveState();
+    renderRecurringList();
+    renderToday();
+    renderProgressCalendar();
+    showToast("Регулярное дело удалено из правил и сегодняшнего списка");
+  };
+
+  const _origSaveRecurringV8 = window.saveRecurring;
+  window.saveRecurring = function() {
+    const editId = document.getElementById("rec-edit-id").value;
+    _origSaveRecurringV8();
+    const td = todayStr();
+    const dow = new Date().getDay();
+    if (editId) {
+      const rec = (state.recurring || []).find(r => String(r.id) === String(editId));
+      if (rec) {
+        const activeToday = Array.isArray(rec.days) && rec.days.includes(dow);
+        if (!activeToday) {
+          // Day of week removed -> remove uncompleted task from today
+          state.tasks = (state.tasks || []).filter(t => !(t.date === td && String(t.recId) === String(rec.id) && !t.done));
+        } else {
+          // Sync name & points on uncompleted today task
+          let found = false;
+          (state.tasks || []).forEach(t => {
+            if (t.date === td && String(t.recId) === String(rec.id)) {
+              found = true;
+              if (!t.done) { t.name = rec.name; t.pts = rec.pts; }
+            }
+          });
+          if (!found) {
+            state.tasks.push({ id: Date.now() + Math.random(), recId: rec.id, name: rec.name, pts: rec.pts, done: false, date: td, time: "", highEnergy: false, postpones: 0 });
+          }
+        }
+      }
+    } else {
+      checkNewDayRollover();
+    }
+    saveState();
+    renderRecurringList();
+    renderToday();
+    renderProgressCalendar();
+  };
+
+})();
+
+// --- Отображение и удаление серий повторяющихся задач в «Регулярных делах» ---
+(function() {
+  // ---------- 4. SHOW REPEATING TASKS (t.repeat) INSIDE "РЕГУЛЯРНЫЕ ДЕЛА" ----------
+  const _origRenderRecV2103 = window.renderRecurringList;
+  if (typeof _origRenderRecV2103 === "function") {
+    window.renderRecurringList = function() {
+      _origRenderRecV2103();
+      const box = document.getElementById("recurring-list");
+      if (!box || !state) return;
+      const repTasks = (state.tasks || []).filter(t => t.repeat && t.repeat !== "none");
+      // Deduplicate by name+repeat
+      const seen = new Set();
+      const uniqRep = [];
+      repTasks.forEach(t => {
+        const key = `${t.name}|${t.repeat}`;
+        if (!seen.has(key)) { seen.add(key); uniqRep.push(t); }
+      });
+      const badge = document.getElementById("rec-count-badge");
+      if (badge) badge.textContent = (state.recurring || []).length + uniqRep.length;
+      if (!uniqRep.length) return;
+
+      const repLbls = { daily: "Каждый день", weekly: "Каждую неделю", monthly: "Каждый месяц" };
+      const sec = document.createElement("div");
+      sec.style.marginTop = "8px";
+      sec.innerHTML = `<div style="font-size:11px; font-weight:700; color:var(--text-muted); margin-bottom:5px;">Повторяющиеся задачи из плана:</div>` +
+        uniqRep.map(t => `
+          <div class="sub-card" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <div style="min-width:0; flex:1;">
+              <div style="font-weight:700; font-size:12.5px;">${escapeHtml(t.name)}</div>
+              <div style="font-size:11px; color:var(--text-muted);">${repLbls[t.repeat] || t.repeat}</div>
+            </div>
+            <button type="button" class="mini-icon" title="Удалить серию повторов" onclick="deleteRepeatingTaskSeries('${escapeAttr(t.name)}')">✕</button>
+          </div>
+        `).join("");
+      box.appendChild(sec);
+    };
+  }
+
+  window.deleteRepeatingTaskSeries = async function(name) {
+    if (!await uiConfirm(`Удалить все повторы задачи «${name}»?`)) return;
+    (state.tasks || []).filter(t => t.name === name && ((t.repeat && t.repeat !== "none") || t.repKey || !t.done)).forEach(t => SyncPolicy.noteDeleted(state, "tasks", t.id));
+    state.tasks = (state.tasks || []).filter(t => !(t.name === name && ((t.repeat && t.repeat !== "none") || t.repKey || !t.done)));
+    saveState();
+    if (typeof renderAll === "function") renderAll();
+    showToast(`Повторы «${name}» удалены`);
+  };
+
+})();
 
 // ==================== 8. PROGRESS CALENDAR (FUTURE SCHEDULE + PAST DONE/MISSED REPORT) ====================
 function shiftCalMonth(delta) {
@@ -2911,7 +2938,6 @@ function renderProgressCalendar() {
   }
   document.getElementById("progress-calendar").innerHTML = html;
   selectCalendarDay(selectedCalDay, true);
-  if (typeof window.enhanceSummaryCalendar === "function") window.enhanceSummaryCalendar();
 }
 
 function selectCalendarDay(ds, silent = false) {
@@ -3079,7 +3105,7 @@ function renderWeeklyStats() {
     if (typeof renderProgressCalendar === "function") renderProgressCalendar();
   };
 
-  function enhanceSummaryCalendar() {
+  function enhanceSummaryCalendarV2102() {
     const td = todayStr();
     const grid = document.getElementById("progress-calendar");
     if (grid) {
@@ -3148,17 +3174,23 @@ function renderWeeklyStats() {
       listEl.innerHTML = "";
     }
 
-    if (typeof window.syncModuleVisibility === "function") window.syncModuleVisibility();
+    if (typeof window.syncModuleVisibilityV2102 === "function") window.syncModuleVisibilityV2102();
   }
 
-
+  const _origRenderProgCal = window.renderProgressCalendar;
+  if (typeof _origRenderProgCal === "function") {
+    window.renderProgressCalendar = function() {
+      _origRenderProgCal();
+      enhanceSummaryCalendarV2102();
+    };
+  }
   TodayScreen.after(function () {
     if (typeof window.updateTodayDateBadge === "function") window.updateTodayDateBadge();
-    enhanceSummaryCalendar();
-    if (typeof window.syncModuleVisibility === "function") window.syncModuleVisibility();
+    enhanceSummaryCalendarV2102();
+    if (typeof window.syncModuleVisibilityV2102 === "function") window.syncModuleVisibilityV2102();
   });
 
-  window.enhanceSummaryCalendar = enhanceSummaryCalendar;
+  window.enhanceSummaryCalendarV2102 = enhanceSummaryCalendarV2102;
 })();
 
 // ==================== 9. BRAIN DUMP & QUOTES ====================
@@ -3694,7 +3726,7 @@ function saveFarmBonusModal() {
 
 // ==================== 11. MODULAR SECTION CONFIGS & STUDY NAVIGATION ====================
 let activeConfigSection = "study";
-function renderBaseSectionConfig(sec) {
+function openSectionConfig(sec) {
   activeConfigSection = sec;
   const titles = { study: "Модули раздела «Учёба»", body: "Модули раздела «Тело»", finance: "Модули раздела «Финансы»" };
   document.getElementById("sc-modal-title").textContent = titles[sec] || "Настройка раздела";
@@ -3812,19 +3844,9 @@ function applySectionVisibility() {
     const el = document.getElementById("fin-mod-" + k);
     if (el) el.style.display = fc[k] !== false ? "block" : "none";
   });
-  if (typeof window.syncModuleVisibility === "function") window.syncModuleVisibility();
 }
 
 function switchStudyTab(tabId, skipNavRender = false) {
-  if (tabId && tabId.startsWith("ct:")) {
-    activeStudyTab = tabId;
-    if (!skipNavRender) renderStudyNav();
-    document.querySelectorAll("#view-study > .subview").forEach(v => v.classList.remove("active"));
-    activeCustomTrackerId = tabId.split(":")[1];
-    document.getElementById("st-custom-tracker").classList.add("active");
-    if (typeof renderCustomTrackerView === "function") renderCustomTrackerView();
-    return;
-  }
   activeStudyTab = tabId;
   if (!skipNavRender) renderStudyNav();
 
@@ -3902,12 +3924,15 @@ function switchLangMainTab(sub) {
     showToast(v.notes ? "Заметка по предмету сохранена" : "Заметка очищена");
   };
 
-  window.enhanceVuzNotesUI = function(openIds) {
-
+  const _origRenderVuzV14 = window.renderVuz;
+  window.renderVuz = function() {
+    const openIds = new Set();
+    document.querySelectorAll('[id^="vuz-card-"].open').forEach(el => openIds.add(el.id));
+    _origRenderVuzV14();
     (state.vuz || []).forEach(v => {
       const card = document.getElementById("vuz-card-" + v.id);
       if (!card) return;
-      if (openIds && openIds.has(card.id)) card.classList.add("open");
+      if (openIds.has(card.id)) card.classList.add("open");
       const drawer = card.querySelector(".drawer-body");
       if (!drawer) return;
       const oldTa = drawer.querySelector("textarea");
@@ -3952,9 +3977,6 @@ function getCurLang() {
 
 function getEffectiveDailyWordGoal(lang) {
   const base = lang.dailyGoal || 10;
-  if (typeof isPartnerCycleMode === "function" && isPartnerCycleMode()) {
-    return state.dayMode === "survival" ? Math.max(3, Math.ceil(base / 2)) : base;
-  }
   const tdInfo = getCycleDayAndPhase(todayStr());
   if (state.dayMode === "survival" || tdInfo.isPeriod || tdInfo.isPms) {
     return Math.max(3, Math.ceil(base / 2));
@@ -3998,7 +4020,6 @@ function switchWordsSubTab(sub) {
 }
 
 function setWordSessionMode(mode) {
-  if (window._rwSession) { window._rwSession.batchIds = []; window._rwSession.stage = "screen"; }
   wordSessionMode = mode;
   srsCurWordId = null;
   srsRevealed = false;
@@ -4590,7 +4611,7 @@ function gradeVerb(id, mode) {
 // --- Четырёхэтапный тренажёр слов и перемешанная колода русского словаря ---
 (function() {
   // ---------- 12. REWORD 4-STAGE WORD TRAINER (EXACT SCHEMA MATCH) ----------
-  window._window._rwSession = {
+  let rwSession = {
     langId: null,
     freeCram: false,
     stage: "screen",
@@ -4607,74 +4628,74 @@ function gradeVerb(id, mode) {
     const activeSet = new Set(lang.activeTopics || []);
     return (lang.words || []).filter(w => {
       if (w.status && w.status !== "NEW") return false;
-      if (window._rwSession.batchIds.includes(w.id)) return false;
+      if (rwSession.batchIds.includes(w.id)) return false;
       if (activeSet.size && w.cat && !activeSet.has(w.cat)) return false;
       return true;
     });
   }
 
   window.toggleRwFreeCram = function() {
-    window._rwSession.freeCram = !window._rwSession.freeCram;
+    rwSession.freeCram = !rwSession.freeCram;
     renderWordsWorkspace();
   };
 
   window.resetRwSession = function(startStage = "screen") {
-    window._rwSession.langId = activeLangId;
-    window._rwSession.stage = startStage;
-    window._rwSession.batchIds = [];
-    window._rwSession.quizQueue = [];
-    window._rwSession.matchRoundIdx = 0;
-    window._rwSession.matchState = null;
-    window._rwSession.typeQueue = [];
-    window._rwSession.typeErrors = 0;
-    window._rwSession.typeHintRevealed = 0;
+    rwSession.langId = activeLangId;
+    rwSession.stage = startStage;
+    rwSession.batchIds = [];
+    rwSession.quizQueue = [];
+    rwSession.matchRoundIdx = 0;
+    rwSession.matchState = null;
+    rwSession.typeQueue = [];
+    rwSession.typeErrors = 0;
+    rwSession.typeHintRevealed = 0;
     renderWordsWorkspace();
   };
 
   function _startRwQuizStage() {
     const lang = getCurLang();
-    const words = window._rwSession.batchIds.map(id => lang.words.find(w => w.id === id)).filter(Boolean);
-    if (!words.length) { window._rwSession.stage = "screen"; renderWordsWorkspace(); return; }
+    const words = rwSession.batchIds.map(id => lang.words.find(w => w.id === id)).filter(Boolean);
+    if (!words.length) { rwSession.stage = "screen"; renderWordsWorkspace(); return; }
     const q1 = words.map(w => ({ id: w.id, dir: "f2b" })).sort(() => 0.5 - Math.random());
     const q2 = words.map(w => ({ id: w.id, dir: "b2f" })).sort(() => 0.5 - Math.random());
-    window._rwSession.quizQueue = [...q1, ...q2];
-    for (let i = 1; i < window._rwSession.quizQueue.length; i++) {
-      if (window._rwSession.quizQueue[i].id === window._rwSession.quizQueue[i - 1].id && i + 1 < window._rwSession.quizQueue.length) {
-        const tmp = window._rwSession.quizQueue[i];
-        window._rwSession.quizQueue[i] = window._rwSession.quizQueue[i + 1];
-        window._rwSession.quizQueue[i + 1] = tmp;
+    rwSession.quizQueue = [...q1, ...q2];
+    for (let i = 1; i < rwSession.quizQueue.length; i++) {
+      if (rwSession.quizQueue[i].id === rwSession.quizQueue[i - 1].id && i + 1 < rwSession.quizQueue.length) {
+        const tmp = rwSession.quizQueue[i];
+        rwSession.quizQueue[i] = rwSession.quizQueue[i + 1];
+        rwSession.quizQueue[i + 1] = tmp;
       }
     }
-    window._rwSession.stage = "quiz";
+    rwSession.stage = "quiz";
     renderWordsWorkspace();
   }
 
   function _initRwMatchRound() {
     const lang = getCurLang();
-    const words = window._rwSession.batchIds.map(id => lang.words.find(w => w.id === id)).filter(Boolean);
+    const words = rwSession.batchIds.map(id => lang.words.find(w => w.id === id)).filter(Boolean);
     const chunkSize = 6;
-    const start = window._rwSession.matchRoundIdx * chunkSize;
+    const start = rwSession.matchRoundIdx * chunkSize;
     const slice = words.slice(start, start + chunkSize);
     if (!slice.length) { _startRwTypeStage(); return; }
     const left = slice.map(w => ({ id: w.id, text: (w.f || (w.f || w.front || "") || "") })).sort(() => 0.5 - Math.random());
     const right = slice.map(w => ({ id: w.id, text: (w.b || (w.b || w.back || "") || "") })).sort(() => 0.5 - Math.random());
-    window._rwSession.matchState = { left, right, pickedLeft: null, solved: new Set(), totalRounds: Math.ceil(words.length / chunkSize) };
+    rwSession.matchState = { left, right, pickedLeft: null, solved: new Set(), totalRounds: Math.ceil(words.length / chunkSize) };
   }
 
   function _startRwMatchStage() {
-    window._rwSession.stage = "match";
-    window._rwSession.matchRoundIdx = 0;
+    rwSession.stage = "match";
+    rwSession.matchRoundIdx = 0;
     _initRwMatchRound();
     renderWordsWorkspace();
   }
 
   function _startRwTypeStage() {
     const lang = getCurLang();
-    const words = window._rwSession.batchIds.map(id => lang.words.find(w => w.id === id)).filter(Boolean);
-    window._rwSession.typeQueue = words.map(w => w.id).sort(() => 0.5 - Math.random());
-    window._rwSession.typeErrors = 0;
-    window._rwSession.typeHintRevealed = 0;
-    window._rwSession.stage = "type";
+    const words = rwSession.batchIds.map(id => lang.words.find(w => w.id === id)).filter(Boolean);
+    rwSession.typeQueue = words.map(w => w.id).sort(() => 0.5 - Math.random());
+    rwSession.typeErrors = 0;
+    rwSession.typeHintRevealed = 0;
+    rwSession.stage = "type";
     renderWordsWorkspace();
   }
 
@@ -4690,15 +4711,15 @@ function gradeVerb(id, mode) {
     const lang = getCurLang();
     const w = lang.words.find(x => x.id === wordId);
     if (w) { w.status = "LEARNING"; }
-    if (!window._rwSession.batchIds.includes(wordId)) window._rwSession.batchIds.push(wordId);
+    if (!rwSession.batchIds.includes(wordId)) rwSession.batchIds.push(wordId);
     const goal = getEffectiveDailyWordGoal(lang);
     saveState();
-    if (!window._rwSession.freeCram && window._rwSession.batchIds.length >= goal) _startRwQuizStage();
+    if (!rwSession.freeCram && rwSession.batchIds.length >= goal) _startRwQuizStage();
     else renderWordsWorkspace();
   };
 
   window.rwStartTrainNow = function() {
-    if (!window._rwSession.batchIds.length) return uiAlert("Сначала отбери хотя бы одно слово для изучения.");
+    if (!rwSession.batchIds.length) return uiAlert("Сначала отбери хотя бы одно слово для изучения.");
     _startRwQuizStage();
   };
 
@@ -4708,35 +4729,35 @@ function gradeVerb(id, mode) {
     el.classList.add(isCorrect ? "correct" : "wrong");
     const lang = getCurLang();
     const w = lang && lang.words.find(x => x.id === wordId);
-    const cur = window._rwSession.quizQueue.shift();
+    const cur = rwSession.quizQueue.shift();
     if (!isCorrect && cur) {
       if (w) w.mistakesCount = (w.mistakesCount || 0) + 1;
-      const ins = Math.min(window._rwSession.quizQueue.length, 3);
-      window._rwSession.quizQueue.splice(ins, 0, cur);
+      const ins = Math.min(rwSession.quizQueue.length, 3);
+      rwSession.quizQueue.splice(ins, 0, cur);
     }
     setTimeout(() => {
-      if (window._rwSession.quizQueue.length === 0) _startRwMatchStage();
+      if (rwSession.quizQueue.length === 0) _startRwMatchStage();
       else renderWordsWorkspace();
     }, isCorrect ? 360 : 820);
   };
 
   window.rwPickMatchLeft = function(id) {
-    if (!window._rwSession.matchState || window._rwSession.matchState.solved.has(id)) return;
-    window._rwSession.matchState.pickedLeft = id;
+    if (!rwSession.matchState || rwSession.matchState.solved.has(id)) return;
+    rwSession.matchState.pickedLeft = id;
     renderWordsWorkspace();
   };
 
   window.rwPickMatchRight = function(id) {
-    const ms = window._rwSession.matchState;
+    const ms = rwSession.matchState;
     if (!ms || ms.pickedLeft === null || ms.solved.has(id)) return;
     if (ms.pickedLeft === id) {
       ms.solved.add(id);
       ms.pickedLeft = null;
       if (ms.solved.size >= ms.left.length) {
-        window._rwSession.matchRoundIdx++;
+        rwSession.matchRoundIdx++;
         const lang = getCurLang();
-        const words = window._rwSession.batchIds.map(wid => lang.words.find(w => w.id === wid)).filter(Boolean);
-        if (window._rwSession.matchRoundIdx * 6 >= words.length) { _startRwTypeStage(); return; }
+        const words = rwSession.batchIds.map(wid => lang.words.find(w => w.id === wid)).filter(Boolean);
+        if (rwSession.matchRoundIdx * 6 >= words.length) { _startRwTypeStage(); return; }
         else _initRwMatchRound();
       }
       renderWordsWorkspace();
@@ -4750,7 +4771,7 @@ function gradeVerb(id, mode) {
 
   window.rwCheckTyping = function() {
     const lang = getCurLang();
-    const wid = window._rwSession.typeQueue[0];
+    const wid = rwSession.typeQueue[0];
     const w = lang.words.find(x => x.id === wid);
     const inp = document.getElementById("rw-type-input");
     const fb = document.getElementById("rw-type-fb");
@@ -4766,13 +4787,13 @@ function gradeVerb(id, mode) {
       w.nextReviewAt = Date.now() + w.intervalDays * 86400000;
       if (!lang.learnedToday || lang.learnedToday.date !== todayStr()) lang.learnedToday = { date: todayStr(), count: 0 };
       lang.learnedToday.count++;
-      window._rwSession.typeQueue.shift();
-      window._rwSession.typeErrors = 0;
-      window._rwSession.typeHintRevealed = 0;
+      rwSession.typeQueue.shift();
+      rwSession.typeErrors = 0;
+      rwSession.typeHintRevealed = 0;
       saveState();
 
-      if (window._rwSession.typeQueue.length === 0) {
-        window._rwSession.stage = "done";
+      if (rwSession.typeQueue.length === 0) {
+        rwSession.stage = "done";
         earnAction(5, `Слова (${lang.name}): пачка закреплена`);
         triggerButlerEvent("words_done");
       }
@@ -4787,9 +4808,9 @@ function gradeVerb(id, mode) {
       else break;
     }
     inp.value = target.slice(0, matchLen);
-    window._rwSession.typeErrors++;
+    rwSession.typeErrors++;
     w.mistakesCount = (w.mistakesCount || 0) + 1;
-    window._rwSession.typeHintRevealed = Math.max(window._rwSession.typeHintRevealed, matchLen);
+    rwSession.typeHintRevealed = Math.max(rwSession.typeHintRevealed, matchLen);
     if (fb) {
       fb.style.display = "block";
       fb.textContent = matchLen > 0
@@ -4802,7 +4823,7 @@ function gradeVerb(id, mode) {
 
   window.rwRevealNextLetter = function() {
     const lang = getCurLang();
-    const wid = window._rwSession.typeQueue[0];
+    const wid = rwSession.typeQueue[0];
     const w = lang.words.find(x => x.id === wid);
     const inp = document.getElementById("rw-type-input");
     if (!w || !inp) return;
@@ -4815,11 +4836,17 @@ function gradeVerb(id, mode) {
     }
     const nextLen = Math.min(target.length, validLen + 1);
     inp.value = target.slice(0, nextLen);
-    window._rwSession.typeHintRevealed = nextLen;
+    rwSession.typeHintRevealed = nextLen;
     inp.focus();
   };
 
-
+  const _origSetWordSessionMode = window.setWordSessionMode;
+  window.setWordSessionMode = function(mode) {
+    wordSessionMode = mode;
+    rwSession.batchIds = [];
+    rwSession.stage = "screen";
+    _origSetWordSessionMode(mode);
+  };
 
   window.renderWordLearnStage = function(langArg, queuesArg) {
     const lang = langArg || getCurLang();
@@ -4829,10 +4856,10 @@ function gradeVerb(id, mode) {
     const shufBtn = document.getElementById("btn-w-shuffle");
     if (shufBtn) shufBtn.classList.toggle("active", !!lang.shuffle);
 
-    if (window._rwSession.langId !== activeLangId) {
-      window._rwSession.langId = activeLangId;
-      window._rwSession.stage = "screen";
-      window._rwSession.batchIds = [];
+    if (rwSession.langId !== activeLangId) {
+      rwSession.langId = activeLangId;
+      rwSession.stage = "screen";
+      rwSession.batchIds = [];
     }
 
     const q = queuesArg || getWordQueues(lang);
@@ -4842,8 +4869,8 @@ function gradeVerb(id, mode) {
         stageEl.innerHTML = `<div class="sub-card" style="text-align:center; padding:16px; color:var(--text-muted);">Слов для повторения сейчас нет.</div>`;
         return;
       }
-      if (!window._rwSession.batchIds.length || window._rwSession.stage === "screen") {
-        window._rwSession.batchIds = list.slice(0, window._rwSession.freeCram ? 50 : 12).map(w => w.id);
+      if (!rwSession.batchIds.length || rwSession.stage === "screen") {
+        rwSession.batchIds = list.slice(0, rwSession.freeCram ? 50 : 12).map(w => w.id);
         _startRwQuizStage();
         return;
       }
@@ -4855,27 +4882,27 @@ function gradeVerb(id, mode) {
       { id: "match", label: "3. Пары" },
       { id: "type", label: "4. Ввод" }
     ];
-    const curOrder = stages.findIndex(s => s.id === window._rwSession.stage);
+    const curOrder = stages.findIndex(s => s.id === rwSession.stage);
     const barHtml = `
       <div class="reword-stage-bar">
-        ${stages.map((s, idx) => `<div class="reword-stage-step ${s.id === window._rwSession.stage ? "active" : (idx < curOrder || window._rwSession.stage === "done" ? "done" : "")}">${s.label}</div>`).join("")}
+        ${stages.map((s, idx) => `<div class="reword-stage-step ${s.id === rwSession.stage ? "active" : (idx < curOrder || rwSession.stage === "done" ? "done" : "")}">${s.label}</div>`).join("")}
       </div>
       <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px; font-size:11px;">
-                <button type="button" class="seg-pill ${window._rwSession.freeCram ? "active" : ""}" style="font-size:11px; padding:4px 10px;" onclick="toggleRwFreeCram()">
-          ${window._rwSession.freeCram ? "✓ Свободный прогон" : "Свободный прогон"}
+                <button type="button" class="seg-pill ${rwSession.freeCram ? "active" : ""}" style="font-size:11px; padding:4px 10px;" onclick="toggleRwFreeCram()">
+          ${rwSession.freeCram ? "✓ Свободный прогон" : "Свободный прогон"}
         </button>
-        ${window._rwSession.batchIds.length ? `<span class="tag-pill">В пачке: ${window._rwSession.batchIds.length}</span>` : ""}
+        ${rwSession.batchIds.length ? `<span class="tag-pill">В пачке: ${rwSession.batchIds.length}</span>` : ""}
       </div>
     `;
 
-    if (window._rwSession.stage === "screen") {
+    if (rwSession.stage === "screen") {
       const pool = _getEligibleNewWords(lang);
       const goal = getEffectiveDailyWordGoal(lang);
       if (!pool.length) {
         stageEl.innerHTML = barHtml + `
           <div class="sub-card" style="text-align:center; padding:16px;">
             <div style="font-weight:700; margin-bottom:6px;">Новых слов в выбранных темах больше нет</div>
-            ${window._rwSession.batchIds.length ? `<button class="btn" onclick="rwStartTrainNow()">Перейти к тренировке (${window._rwSession.batchIds.length} сл.)</button>` : `<button class="btn btn-ghost btn-sm" onclick="openBulkImportWords()">Импортировать свой список слов</button>`}
+            ${rwSession.batchIds.length ? `<button class="btn" onclick="rwStartTrainNow()">Перейти к тренировке (${rwSession.batchIds.length} сл.)</button>` : `<button class="btn btn-ghost btn-sm" onclick="openBulkImportWords()">Импортировать свой список слов</button>`}
           </div>`;
         return;
       }
@@ -4891,28 +4918,28 @@ function gradeVerb(id, mode) {
           <button class="btn btn-ghost" onclick="rwScreenKnow(${w.id})">Уже знаю</button>
           <button class="btn" onclick="rwScreenTake(${w.id})">Не знаю — учить</button>
         </div>
-        ${window._rwSession.batchIds.length ? `
-          <button class="btn btn-ghost btn-sm" style="width:100%;" onclick="rwStartTrainNow()">Начать тренировку сейчас (${window._rwSession.batchIds.length}${window._rwSession.freeCram ? "" : " / " + goal} сл.)</button>
+        ${rwSession.batchIds.length ? `
+          <button class="btn btn-ghost btn-sm" style="width:100%;" onclick="rwStartTrainNow()">Начать тренировку сейчас (${rwSession.batchIds.length}${rwSession.freeCram ? "" : " / " + goal} сл.)</button>
         ` : ""}
       `;
       return;
     }
 
-    if (window._rwSession.stage === "quiz") {
-      const item = window._rwSession.quizQueue[0];
+    if (rwSession.stage === "quiz") {
+      const item = rwSession.quizQueue[0];
       const w = item && lang.words.find(x => x.id === item.id);
       if (!w) { _startRwMatchStage(); return; }
       const isF2B = item.dir === "f2b";
       const promptTxt = isF2B ? (w.f || w.front || "") : (w.b || w.back || "");
       const correctTxt = isF2B ? (w.b || w.back || "") : (w.f || w.front || "");
-      const batchOthers = window._rwSession.batchIds.map(id => lang.words.find(x => x.id === id)).filter(x => x && x.id !== w.id);
+      const batchOthers = rwSession.batchIds.map(id => lang.words.find(x => x.id === id)).filter(x => x && x.id !== w.id);
       const dictOthers = lang.words.filter(x => x.id !== w.id);
       const pool = (batchOthers.length >= 3 ? batchOthers : dictOthers).sort(() => 0.5 - Math.random()).slice(0, 3);
       const opts = [correctTxt, ...pool.map(x => isF2B ? (x.b || x.back || "") : (x.f || x.front || ""))].sort(() => 0.5 - Math.random());
 
       stageEl.innerHTML = barHtml + `
         <div class="flash-box ${isF2B ? getGenderClass((w.f || w.front || ""), activeLangId) : ""}" onclick="speakText('${escapeAttr((w.f || w.front || ""))}', '${lang.code || "en-US"}')">
-          <div style="font-size:10.5px; color:var(--text-muted); margin-bottom:6px;">${isF2B ? "Выбери перевод" : "Обратный перевод"} · Осталось шагов: ${window._rwSession.quizQueue.length}</div>
+          <div style="font-size:10.5px; color:var(--text-muted); margin-bottom:6px;">${isF2B ? "Выбери перевод" : "Обратный перевод"} · Осталось шагов: ${rwSession.quizQueue.length}</div>
           <div class="flash-front">${escapeHtml(promptTxt)}</div>
         </div>
         <div>
@@ -4922,12 +4949,12 @@ function gradeVerb(id, mode) {
       return;
     }
 
-    if (window._rwSession.stage === "match") {
-      const ms = window._rwSession.matchState;
+    if (rwSession.stage === "match") {
+      const ms = rwSession.matchState;
       if (!ms) { _initRwMatchRound(); return; }
       stageEl.innerHTML = barHtml + `
         <div style="font-size:12px; color:var(--text-muted); margin-bottom:8px; text-align:center;">
-          Соедини сегодняшние слова с их переводами (раунд ${window._rwSession.matchRoundIdx + 1} из ${ms.totalRounds})
+          Соедини сегодняшние слова с их переводами (раунд ${rwSession.matchRoundIdx + 1} из ${ms.totalRounds})
         </div>
         <div class="match-grid">
           <div style="display:flex; flex-direction:column; gap:7px;">
@@ -4941,27 +4968,27 @@ function gradeVerb(id, mode) {
       return;
     }
 
-    if (window._rwSession.stage === "type") {
-      const wid = window._rwSession.typeQueue[0];
+    if (rwSession.stage === "type") {
+      const wid = rwSession.typeQueue[0];
       const w = lang.words.find(x => x.id === wid);
-      if (!w) { window._rwSession.stage = "done"; renderWordsWorkspace(); return; }
+      if (!w) { rwSession.stage = "done"; renderWordsWorkspace(); return; }
       stageEl.innerHTML = barHtml + `
         <div class="flash-box">
-          <div style="font-size:10.5px; color:var(--text-muted); margin-bottom:6px;">Финальный этап: введи слово по памяти (осталось ${window._rwSession.typeQueue.length})</div>
+          <div style="font-size:10.5px; color:var(--text-muted); margin-bottom:6px;">Финальный этап: введи слово по памяти (осталось ${rwSession.typeQueue.length})</div>
           <div class="flash-front">${escapeHtml((w.b || w.back || ""))}</div>
         </div>
         <input type="text" id="rw-type-input" class="input" placeholder="Введи слово..." autocomplete="off" autocorrect="off" autocapitalize="off" onkeydown="if(event.key==='Enter'){event.preventDefault(); rwCheckTyping();}">
         <div id="rw-type-fb" style="display:none; font-size:11.5px; color:var(--danger); margin-bottom:8px;"></div>
         <div style="display:flex; gap:8px;">
           <button class="btn" style="flex:1;" onclick="rwCheckTyping()">Проверить</button>
-          <button class="btn btn-ghost btn-sm" id="rw-hint-btn" style="display:${window._rwSession.typeErrors > 0 ? "inline-flex" : "none"};" onclick="rwRevealNextLetter()">Подсказка (+1 буква)</button>
+          <button class="btn btn-ghost btn-sm" id="rw-hint-btn" style="display:${rwSession.typeErrors > 0 ? "inline-flex" : "none"};" onclick="rwRevealNextLetter()">Подсказка (+1 буква)</button>
         </div>
       `;
       setTimeout(() => { const el = document.getElementById("rw-type-input"); if (el) el.focus(); }, 30);
       return;
     }
 
-    if (window._rwSession.stage === "done") {
+    if (rwSession.stage === "done") {
       stageEl.innerHTML = barHtml + `
         <div class="sub-card" style="text-align:center; padding:18px;">
           <div style="font-size:16px; font-weight:800; margin-bottom:5px;">Пачка слов закреплена</div>
@@ -5041,18 +5068,6 @@ function renderGramCatalog() {
       </div>
     `;
   }).join("");
-  const topicsCheck = getGrammarTopicsForLang(activeLangId);
-  if (!topicsCheck.length) {
-    const emptyBox = document.getElementById("gram-topics-list");
-    if (emptyBox) {
-      emptyBox.innerHTML = `
-        <div class="sub-card" style="text-align:center; padding:18px;">
-          <div style="font-weight:700; margin-bottom:6px;">Для этого языка встроенных тем грамматики нет</div>
-          <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Для изучения терминов и списков используйте вкладку «Изучение слов» и режим «Свободный прогон».</div>
-          <button class="btn btn-sm" onclick="switchLangMainTab('words')">Перейти к словам и импорту</button>
-        </div>`;
-    }
-  }
 }
 
 function startMixedLevelGramSession() {
@@ -5331,6 +5346,28 @@ function advanceGramQuestion() {
   renderGramArena();
 }
 
+// --- Пустое состояние каталога грамматики ---
+(function() {
+  // ---------- 13. GRAMMAR EMPTY STATE + QUICK "+ ЯЗЫК" ----------
+  const _origRenderGramCatalog = window.renderGramCatalog;
+  window.renderGramCatalog = function() {
+    _origRenderGramCatalog();
+    const topics = getGrammarTopicsForLang(activeLangId);
+    if (!topics.length) {
+      const box = document.getElementById("gram-topics-list");
+      if (box) {
+        box.innerHTML = `
+          <div class="sub-card" style="text-align:center; padding:18px;">
+            <div style="font-weight:700; margin-bottom:6px;">Для этого языка встроенных тем грамматики нет</div>
+            <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Английская грамматика сюда больше не подмешивается. Для зубрёжки терминов и списков (например, по латыни) используй вкладку «Изучение слов» и режим «Свободный прогон».</div>
+            <button class="btn btn-sm" onclick="switchLangMainTab('words')">Перейти к словам и импорту</button>
+          </div>`;
+      }
+    }
+  };
+
+})();
+
 // ==================== 14. VUZ, RUSSIAN VOCAB & BOOKS LIST ====================
 let showAllVuz = false;
 function toggleShowAllVuz() {
@@ -5339,8 +5376,6 @@ function toggleShowAllVuz() {
 }
 
 function renderVuz() {
-  const _openVuzIds = new Set();
-  document.querySelectorAll('[id^="vuz-card-"].open').forEach(el => _openVuzIds.add(el.id));
   const openCount = state.vuz.filter(v => !v.done).length;
   document.getElementById("vuz-counter").textContent = openCount;
 
@@ -5417,7 +5452,6 @@ function renderVuz() {
       </div>
     </div>
   `).join("");
-  if (typeof window.enhanceVuzNotesUI === "function") window.enhanceVuzNotesUI(_openVuzIds);
 }
 
 function toggleVuzDrawer(id) {
@@ -5666,14 +5700,6 @@ function openBookModal(editId = null) {
     delBtn.style.display = "none";
   }
   openModal("modal-book");
-  const fileInp = document.getElementById("bk-file-input");
-  if (fileInp) fileInp.value = "";
-  const fileLbl = document.getElementById("bk-file-label");
-  if (fileLbl) {
-    const existing = editId ? (state.books || []).find(x => String(x.id) === String(editId)) : null;
-    const hasFile = existing && existing.readerBookId && (state.readerBooks || []).some(rb => String(rb.id) === String(existing.readerBookId));
-    fileLbl.textContent = hasFile ? "Файл прикреплён (нажмите, чтобы заменить)" : "+ Выбрать файл (FB2, EPUB, DOCX, RTF, TXT, PDF)";
-  }
 }
 
 function saveBook() {
@@ -6132,7 +6158,18 @@ function deleteBookFromModal() {
     }
   };
 
-
+  const _origOpenBookModalV10 = window.openBookModal;
+  window.openBookModal = function(editId = null) {
+    _origOpenBookModalV10(editId);
+    const inp = document.getElementById("bk-file-input");
+    if (inp) inp.value = "";
+    const lbl = document.getElementById("bk-file-label");
+    if (lbl) {
+      const existing = editId ? (state.books || []).find(x => String(x.id) === String(editId)) : null;
+      const hasFile = existing && existing.readerBookId && (state.readerBooks || []).some(rb => String(rb.id) === String(existing.readerBookId));
+      lbl.textContent = hasFile ? "Файл прикреплён (нажми, чтобы заменить)" : "+ Выбрать файл (FB2, EPUB, DOCX, RTF, TXT, PDF)";
+    }
+  };
 
   window.saveBook = async function() {
     const editId = document.getElementById("bk-edit-id").value;
@@ -6260,10 +6297,7 @@ function showReaderScreen(screen) {
   document.getElementById("rdr-screen-read").style.display = screen === "read" ? "flex" : "none";
   if (screen === "library") renderReaderLibrary();
   else if (screen === "book") renderReaderBookDetail();
-  else if (screen === "read") {
-    if (typeof window.restoreReaderTimerFromState === "function") window.restoreReaderTimerFromState();
-    renderReaderActiveChapter();
-  }
+  else if (screen === "read") renderReaderActiveChapter();
 }
 
 async function createReaderFolder() {
@@ -6276,7 +6310,6 @@ async function createReaderFolder() {
 }
 
 function renderReaderLibrary() {
-  if (typeof window.ensureReaderCategoryFolders === "function") window.ensureReaderCategoryFolders();
   const pillsBox = document.getElementById("rdr-folder-pills");
   pillsBox.innerHTML = state.readerFolders.map(f => {
     const cnt = f.id === "read"
@@ -6313,7 +6346,6 @@ function renderReaderLibrary() {
       </div>
     `;
   }).join("");
-  if (typeof window.enhanceReaderLibraryForeignUI === "function") window.enhanceReaderLibraryForeignUI();
 }
 
 function calcBookOverallPct(book) {
@@ -6333,7 +6365,6 @@ function openReaderBookDetail(bookId) {
 }
 
 function renderReaderBookDetail() {
-  if (typeof window.ensureReaderCategoryFolders === "function") window.ensureReaderCategoryFolders();
   const b = state.readerBooks.find(x => x.id === activeReaderBookId);
   if (!b) return showReaderScreen("library");
   const pct = calcBookOverallPct(b);
@@ -6365,7 +6396,6 @@ function renderReaderBookDetail() {
 
   renderBookQuotes(b);
   switchBookDetailSub(activeBookDetailSub);
-  if (typeof window.enhanceReaderBookDetailForeignUI === "function") window.enhanceReaderBookDetailForeignUI();
 }
 
 function switchBookDetailSub(sub) {
@@ -6383,13 +6413,6 @@ function toggleCurrentBookReadStatus() {
   if (b.isRead) {
     b.chapters.forEach(ch => { ch.charOffset = (ch.text || "").length; });
   }
-  if (Array.isArray(state.books)) {
-    const linked = state.books.find(x => x.readerBookId === b.id || (x.title && x.title.toLowerCase() === (b.title || "").toLowerCase()));
-    if (linked) {
-      linked.shelf = b.isRead ? "read" : "reading";
-      if (typeof renderBooks === "function") renderBooks();
-    }
-  }
   saveState(); renderReaderBookDetail();
 }
 
@@ -6403,12 +6426,7 @@ function moveCurrentBookFolder(folderId) {
 
 async function deleteCurrentReaderBook() {
   if (!await uiConfirm("Удалить книгу из читалки?")) return;
-  const delId = activeReaderBookId;
-  state.readerBooks = state.readerBooks.filter(x => x.id !== delId);
-  if (Array.isArray(state.books)) {
-    state.books.forEach(b => { if (b.readerBookId === delId) delete b.readerBookId; });
-    if (typeof renderBooks === "function") renderBooks();
-  }
+  state.readerBooks = state.readerBooks.filter(x => x.id !== activeReaderBookId);
   saveState(); showReaderScreen("library");
 }
 
@@ -6703,7 +6721,6 @@ function handleReaderTap(e) {
 })();
 
 function nextReaderPage() {
-  if (typeof window.pushReaderPageStack === "function") window.pushReaderPageStack();
   hideReaderSelectionBar();
   const b = state.readerBooks.find(x => x.id === activeReaderBookId);
   if (!b) return;
@@ -6893,7 +6910,6 @@ async function setCustomReaderTimerMinutes() {
   if (isNaN(mins) || mins < 1 || mins > 240) return uiAlert("Введи число от 1 до 240 минут.");
   readerTimerPresetMin = mins;
   readerTimerRemSec = mins * 60;
-  if (state) { state.readerTimerPresetMin = mins; saveState(); }
   updateTimeTimerUI();
 }
 
@@ -7241,19 +7257,7 @@ function parseFb2XmlToChapters(xmlStr, fallbackTitle) {
   return { title: bookTitle, chapters: splitPlainTextToChapters(allText) };
 }
 
-function cleanBookMetadata(rawText) {
-  if (!rawText) return "";
-  let s = String(rawText);
-  s = s.replace(/<binary[\s\S]*?<\/binary>/gi, "");
-  s = s.replace(/<(script|style|description|title-info|document-info|publish-info)[\s\S]*?<\/\1>/gi, "");
-  s = s.replace(/<[^>]+>/g, " ");
-  s = s.replace(/^\s*(Title|Author|Release Date|Language|Encoding|ISBN|ISSN|Translator|Publisher|Produced by|Project Gutenberg|EBook|Credits|Copyright|©|Все права защищены|Скачано с|Электронная библиотека).*$/gim, "");
-  s = s.replace(/\r\n/g, "\n").replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim();
-  return s;
-}
-
 function splitPlainTextToChapters(rawText) {
-  rawText = cleanBookMetadata(rawText);
   const clean = (rawText || "").replace(/\r\n/g, "\n").trim();
   if (!clean) return [{ title: "Текст книги", text: "Пустой документ", charOffset: 0 }];
   const parts = clean.split(/\n(?=(?:Глава|Часть|Chapter|Part|ГЛАВА|ЧАСТЬ|Пролог|Эпилог)\s+[0-9IVXLCDMА-Яа-я]+[^\n]{0,60}$)/m);
@@ -7360,16 +7364,41 @@ async function loadBookFile(input) {
   showToast(`Книга «${bookTitle}» добавлена (${chapters.length} гл.)`);
 }
 
+// --- Очистка метаданных при разборе книг ---
+(function() {
+  // ---------- 11. BOOK METADATA CLEANUP REGEX ----------
+  window.cleanBookMetadata = function(rawText) {
+    if (!rawText) return "";
+    let s = String(rawText);
+    s = s.replace(/<binary[\s\S]*?<\/binary>/gi, "");
+    s = s.replace(/<(script|style|description|title-info|document-info|publish-info)[\s\S]*?<\/\1>/gi, "");
+    s = s.replace(/<[^>]+>/g, " ");
+    s = s.replace(/^\s*(Title|Author|Release Date|Language|Encoding|ISBN|ISSN|Translator|Publisher|Produced by|Project Gutenberg|EBook|Credits|Copyright|©|Все права защищены|Скачано с|Электронная библиотека).*$/gim, "");
+    s = s.replace(/\r\n/g, "\n").replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+    return s;
+  };
+
+  const _origSplitPlain = window.splitPlainTextToChapters;
+  window.splitPlainTextToChapters = function(text) {
+    return _origSplitPlain(cleanBookMetadata(text));
+  };
+  const _origParseFb2 = window.parseFb2XmlToChapters;
+  window.parseFb2XmlToChapters = function(xmlText, fallbackTitle) {
+    const res = _origParseFb2(xmlText, fallbackTitle);
+    if (res && Array.isArray(res.chapters)) {
+      res.chapters = res.chapters.map(c => ({ ...c, text: cleanBookMetadata(c.text) })).filter(c => c.text.length > 10);
+    }
+    return res;
+  };
+
+})();
+
 // ==================== 16. BODY: WEIGHT, STEPS, FLO-CYCLE (LONG-PRESS + CORNER CYCLE DAY + MONTHLY HISTORY), DOCTORS (FULL CRUD) ====================
 function getKbzhuTargets(dateStr = todayStr()) {
-  if (state && state.profile && state.profile.dob && typeof window.calcAgeFromDob === "function") {
-    state.profile.age = window.calcAgeFromDob(state.profile.dob, state.profile.age);
-  }
   const w = parseFloat(state.body.weight) || 62;
   const h = parseFloat(state.profile.height) || 168;
   const age = parseInt(state.profile.age, 10) || 26;
-  const genderOffset = (state.profile && state.profile.gender === "male") ? 5 : -161;
-  const bmr = 10 * w + 6.25 * h - 5 * age + genderOffset;
+  const bmr = 10 * w + 6.25 * h - 5 * age - 161;
   const stepHistVals = Object.values(state.stepsHistory || {}).filter(v => typeof v === "number" && v > 0);
   const avgSteps = (state.body.customAvgSteps && state.body.customAvgSteps > 0)
     ? state.body.customAvgSteps
@@ -7381,7 +7410,7 @@ function getKbzhuTargets(dateStr = todayStr()) {
   const tdee = Math.round(bmr + stepBonus + gymBonus);
 
   const cInfo = getCycleDayAndPhase(dateStr);
-  const isPmsWindow = (typeof isPartnerCycleMode === "function" && isPartnerCycleMode()) ? false : !!(cInfo.isPms || cInfo.isPeriod);
+  const isPmsWindow = !!(cInfo.isPms || cInfo.isPeriod);
   const pctVal = (typeof state.body.deficitPct === "number" && !isNaN(state.body.deficitPct)) ? state.body.deficitPct : 15;
   let targetKcal = tdee;
   const goalMode = state.body.goalMode || "lose";
@@ -7397,24 +7426,6 @@ function getKbzhuTargets(dateStr = todayStr()) {
 
 function renderBody() {
   const b = state.body;
-  if (!b.weight || b.weight <= 0) {
-    document.getElementById("stat-weight").textContent = "— кг";
-    document.getElementById("stat-goal").textContent = b.goal ? `Цель: ${b.goal} кг` : "Цель: — кг";
-    document.getElementById("stat-bmi").textContent = "—";
-    document.getElementById("stat-fat").textContent = b.fat ? `${b.fat}%` : "—%";
-    document.getElementById("stat-norm-kcal").textContent = "— ккал";
-    document.getElementById("stat-target-kcal").textContent = "— ккал";
-    document.getElementById("stat-macros-line").textContent = "Нажмите «Расчёт КБЖУ» или «+ Замер», чтобы указать рост и вес";
-    document.getElementById("weight-progress-label").textContent = "Нет замеров";
-    document.getElementById("weight-bar").style.width = "0%";
-    document.getElementById("circumferences-row").innerHTML = "";
-    document.getElementById("weight-chart").innerHTML = "";
-    document.getElementById("steps-display").textContent = `${(b.steps || 0).toLocaleString("ru-RU")} шагов`;
-    renderCycleCalendar();
-    renderDoctorsAndMeds();
-    if (typeof window.onAfterRenderBodyPedometer === "function") window.onAfterRenderBodyPedometer();
-    return;
-  }
   const hCm = parseFloat(state.profile.height) || 168;
   const h = hCm / 100;
   const bmi = (b.weight / (h * h)).toFixed(1);
@@ -7492,13 +7503,8 @@ function renderBody() {
     }
   }
 
-  const bmiSubEl = document.getElementById("stat-bmi-sub");
-  if (bmiSubEl) bmiSubEl.textContent = `ИМТ (${hCm} см)`;
-  const wgTitle = document.getElementById("weight-goal-title");
-  if (wgTitle) wgTitle.textContent = `Прогресс к цели ${b.goal.toFixed(1)} кг`;
   renderCycleCalendar();
   renderDoctorsAndMeds();
-  if (typeof window.onAfterRenderBodyPedometer === "function") window.onAfterRenderBodyPedometer();
 }
 
 function openBodyModal() {
@@ -7643,7 +7649,7 @@ function getCycleBlocks() {
   return blocks;
 }
 
-function _computeBaseCyclePhase(dateStr) {
+function getCycleDayAndPhase(dateStr) {
   const len = state.cycle.length || 28;
   const dur = state.cycle.duration || 4;
   const periodSet = new Set(state.cycle.periodDays || []);
@@ -7698,36 +7704,6 @@ function _computeBaseCyclePhase(dateStr) {
     return { day: cycleDay, phase: "Овуляция", cls: "ovul", isPeriod: false, isPms: false, hint: "Пик активности в цикле." };
   }
   return { day: cycleDay, phase: "Лютеиновая фаза", cls: "luteal", isPeriod: false, isPms, hint: "Во второй половине фазы силы могут падать, планируй с запасом." };
-}
-
-function getCycleDayAndPhase(dateStr) {
-  let info = _computeBaseCyclePhase(dateStr);
-  const ovulDays = Array.isArray(state.cycle && state.cycle.ovulationDays) ? state.cycle.ovulationDays : [];
-  if (ovulDays.length && !(info.isPeriod && (state.cycle.periodDays || []).includes(dateStr))) {
-    let matchedOvul = null;
-    for (let i = ovulDays.length - 1; i >= 0; i--) {
-      const diff = diffDaysStr(ovulDays[i], dateStr);
-      if (diff >= -2 && diff <= 20) { matchedOvul = { ds: ovulDays[i], diff }; break; }
-    }
-    if (matchedOvul) {
-      const dur = state.cycle.duration || 4;
-      if (matchedOvul.diff === 0) info = { ...info, phase: "Овуляция (подтверждена)", cls: "ovul", isPeriod: false, isPms: false, hint: "Отмеченный день овуляции. Следующие месячные ожидаются через ~14 дней." };
-      else if (matchedOvul.diff >= -2 && matchedOvul.diff <= 1) info = { ...info, phase: "Фертильное окно (по отметке)", cls: "ovul", isPeriod: false, isPms: false, hint: "Дни вокруг отмеченной овуляции." };
-      else if (matchedOvul.diff >= 2 && matchedOvul.diff <= 11) info = { ...info, phase: "Лютеиновая фаза", cls: "luteal", isPeriod: false, isPms: false, hint: `После овуляции (${matchedOvul.diff}-й дпо).` };
-      else if (matchedOvul.diff >= 12 && matchedOvul.diff <= 14) info = { ...info, phase: "ПМС (по овуляции)", cls: "luteal", isPeriod: false, isPms: true, hint: "Ожидаются месячные через пару дней после овуляции." };
-      else if (matchedOvul.diff >= 15 && matchedOvul.diff < 15 + dur) info = { ...info, phase: "Прогноз месячных (по овуляции)", cls: "period-pred", isPeriod: true, isPms: false, hint: "Сдвинутый прогноз менструации от даты подтверждённой овуляции." };
-    }
-  }
-  if (typeof isPartnerCycleMode === "function" && isPartnerCycleMode()) {
-    const pc = state.profile.partnerCycle;
-    const pName = pc.partnerName || "Партнёрша";
-    const pmsTip = pc.pmsHint || "Проявить заботу";
-    if (info.isPeriod) info.hint = `${pName}: дни менструации. Больше тепла и спокойных планов.`;
-    else if (info.isPms) info.hint = `У ${pName} начинается ПМС. Подсказка: ${pmsTip}.`;
-    else if (info.cls === "ovul") info.hint = `${pName}: период овуляции и высокой энергии.`;
-    else info.hint = `${pName}: ${info.phase.toLowerCase()}.`;
-  }
-  return info;
 }
 
 function shiftCycleMonth(delta) {
@@ -7785,13 +7761,6 @@ function togglePeriodDay(ds) {
 }
 
 function renderCycleCalendar() {
-  const partnerMode = typeof isPartnerCycleMode === "function" && isPartnerCycleMode();
-  const titleEl = document.getElementById("cycle-card-title");
-  const gynBtn = document.getElementById("btn-gynecologist-summary");
-  if (titleEl) {
-    titleEl.textContent = partnerMode ? `Цикл: ${state.profile.partnerCycle.partnerName || "Партнёрша"}` : "Календарь цикла";
-  }
-  if (gynBtn) gynBtn.style.display = partnerMode ? "none" : "inline-flex";
   const tdInfo = getCycleDayAndPhase(todayStr());
   document.getElementById("flo-day-num").textContent = tdInfo.day;
   document.getElementById("flo-phase-title").textContent = `${tdInfo.phase} · ${tdInfo.day}-й день цикла`;
@@ -7830,7 +7799,6 @@ function renderCycleCalendar() {
   document.getElementById("cycle-calendar").innerHTML = html;
   renderCycleDayBar();
   renderCycleHistoryList();
-  if (typeof window.enhanceCycleCalendarHero === "function") window.enhanceCycleCalendarHero();
 }
 
 function selectCycleDay(ds) {
@@ -7862,26 +7830,6 @@ function renderCycleDayBar() {
     </div>
     <input type="text" class="input" style="margin-bottom:0; font-size:12px; padding:6px 10px;" value="${escapeAttr(log.note || "")}" placeholder="Заметка по самочувствию за день..." onchange="saveCycleDayNote('${ds}', this.value)">
   `;
-  const _bar = document.getElementById("cycle-selected-day-bar");
-  if (_bar) {
-    const _ds = selectedCycleDayStr;
-    const _isOvul = (state.cycle.ovulationDays || []).includes(_ds);
-    const _headerRow = _bar.querySelector("div");
-    if (_headerRow && !document.getElementById("btn-toggle-ovul")) {
-      const btn = document.createElement("button");
-      btn.id = "btn-toggle-ovul";
-      btn.className = `btn ${_isOvul ? "ovul-badge" : "btn-ghost"} btn-pill`;
-      btn.style.cssText = "padding:4px 10px; font-size:11px;";
-      btn.textContent = _isOvul ? "✕ Убрать овуляцию" : "Отметить овуляцию";
-      btn.onclick = () => toggleOvulationDay(_ds);
-      _headerRow.appendChild(btn);
-    }
-    if (typeof isPartnerCycleMode === "function" && isPartnerCycleMode()) {
-      const pills = _bar.querySelector(".seg-pill")?.parentElement;
-      if (pills) pills.style.display = "none";
-    }
-  }
-  if (typeof window.enhanceCycleDayBarUI === "function") window.enhanceCycleDayBarUI();
 }
 
 function renderCycleHistoryList() {
@@ -7939,19 +7887,6 @@ function saveCycle() {
 }
 
 function showGynecologistSummary() {
-  const medLines = [];
-  Object.entries(state.cycle.logs || {}).forEach(([ds, l]) => {
-    if (l && Array.isArray(l.unplannedMeds) && l.unplannedMeds.length) {
-      medLines.push(`${ds}: ${l.unplannedMeds.map((m) => m.name + (m.dose ? " " + m.dose : "")).join(", ")}`);
-    }
-  });
-  if (medLines.length) {
-    const blocks = typeof getCycleBlocks === "function" ? getCycleBlocks() : [];
-    const lastBlk = blocks[blocks.length - 1];
-    return uiAlert(
-      `Сводка для врача:\n• Последние месячные: ${lastBlk ? `${lastBlk.start} — ${lastBlk.end} (${lastBlk.duration} дн.)` : state.cycle.lastStart || "—"}\n• Средняя длина цикла: ${state.cycle.length || 28} дн.\n• Незапланированные лекарства:\n${medLines.slice(-10).join("\n")}`
-    );
-  }
   const blocks = getCycleBlocks();
   const completedLens = blocks.filter(b => b.cycleLength).map(b => b.cycleLength);
   const avgLen = completedLens.length ? Math.round(completedLens.reduce((a, b) => a + b, 0) / completedLens.length) : (state.cycle.length || 28);
@@ -8063,8 +7998,6 @@ function renderDoctorsAndMeds() {
       `).join("")}
     </div>
   `).join("");
-  if (typeof window.applyCollapsibleDoctorsUI === "function") window.applyCollapsibleDoctorsUI();
-  if (typeof window.renderMedicalFilesList === "function") window.renderMedicalFilesList();
 }
 
 async function editDoctorMeta(docId) {
@@ -8346,9 +8279,42 @@ async function deleteDoctor(id) {
     showToast(`График «${name}» добавлен`);
   };
 
+  const _origRollover = window.checkNewDayRollover;
+  window.checkNewDayRollover = function() {
+    _origRollover();
+    const medById = {};
+    (state.medications || []).forEach(m => { medById[String(m.id)] = m; });
+    (state.tasks || []).forEach(t => {
+      if (t.medKey) {
+        const mid = String(t.medKey).split("_")[0];
+        const m = medById[mid];
+        t.pts = (m && typeof m.pts === "number") ? m.pts : 0;
+      }
+    });
+  };
 
-
-
+  const _origToggleTask = window.toggleTask;
+  window.toggleTask = function(id) {
+    const t = state.tasks.find(x => x.id === id);
+    if (!t) return;
+    if (!t.done && (!t.pts || t.pts <= 0)) {
+      t.done = true;
+      recordHistoryDay(0, 1);
+      saveState(); renderAll();
+      const td = todayStr();
+      const left = state.tasks.filter(x => x.date === td && !x.done).length;
+      if (left === 0) triggerButlerEvent("day_complete");
+      else showToast(`Выполнено: ${t.name}`);
+      return;
+    }
+    const wasDone = t.done;
+    _origToggleTask(id);
+    if (!wasDone) {
+      const td = todayStr();
+      const left = state.tasks.filter(x => x.date === td && !x.done).length;
+      if (left === 0) triggerButlerEvent("day_complete");
+    }
+  };
 
 
   // ---------- 7. MANUAL OVULATION MARKING + PARTNER PHASE TRANSITION NOTIFICATIONS ----------
@@ -8365,9 +8331,47 @@ async function deleteDoctor(id) {
     showToast(idx !== -1 ? "Отметка овуляции убрана" : `Овуляция отмечена на ${ds} — прогноз сдвинут`);
   };
 
+  const _origGetCycleV7 = window.getCycleDayAndPhase;
+  window.getCycleDayAndPhase = function(dateStr) {
+    const ovulDays = Array.isArray(state.cycle && state.cycle.ovulationDays) ? state.cycle.ovulationDays : [];
+    const base = _origGetCycleV7(dateStr);
+    if (!ovulDays.length) return base;
 
+    let matchedOvul = null;
+    for (let i = ovulDays.length - 1; i >= 0; i--) {
+      const diff = diffDaysStr(ovulDays[i], dateStr);
+      if (diff >= -2 && diff <= 20) { matchedOvul = { ds: ovulDays[i], diff }; break; }
+    }
+    if (!matchedOvul) return base;
+    if (base.isPeriod && (state.cycle.periodDays || []).includes(dateStr)) return base;
 
+    const dur = state.cycle.duration || 4;
+    if (matchedOvul.diff === 0) return { ...base, phase: "Овуляция (подтверждена)", cls: "ovul", isPeriod: false, isPms: false, hint: "Отмеченный день овуляции. Следующие месячные ожидаются через ~14 дней." };
+    if (matchedOvul.diff >= -2 && matchedOvul.diff <= 1) return { ...base, phase: "Фертильное окно (по отметке)", cls: "ovul", isPeriod: false, isPms: false, hint: "Дни вокруг отмеченной овуляции." };
+    if (matchedOvul.diff >= 2 && matchedOvul.diff <= 11) return { ...base, phase: "Лютеиновая фаза", cls: "luteal", isPeriod: false, isPms: false, hint: `После овуляции (${matchedOvul.diff}-й дпо).` };
+    if (matchedOvul.diff >= 12 && matchedOvul.diff <= 14) return { ...base, phase: "ПМС (по овуляции)", cls: "luteal", isPeriod: false, isPms: true, hint: "Ожидаются месячные через пару дней после овуляции." };
+    if (matchedOvul.diff >= 15 && matchedOvul.diff < 15 + dur) return { ...base, phase: "Прогноз месячных (по овуляции)", cls: "period-pred", isPeriod: true, isPms: false, hint: "Сдвинутый прогноз менструации от даты подтверждённой овуляции." };
+    return base;
+  };
 
+  const _origRenderCycleDayBarV7 = window.renderCycleDayBar;
+  window.renderCycleDayBar = function() {
+    _origRenderCycleDayBarV7();
+    const bar = document.getElementById("cycle-selected-day-bar");
+    if (!bar) return;
+    const ds = selectedCycleDayStr;
+    const isOvul = (state.cycle.ovulationDays || []).includes(ds);
+    const headerRow = bar.querySelector("div");
+    if (headerRow && !document.getElementById("btn-toggle-ovul")) {
+      const btn = document.createElement("button");
+      btn.id = "btn-toggle-ovul";
+      btn.className = `btn ${isOvul ? "ovul-badge" : "btn-ghost"} btn-pill`;
+      btn.style.cssText = "padding:4px 10px; font-size:11px;";
+      btn.textContent = isOvul ? "✕ Убрать овуляцию" : "Отметить овуляцию";
+      btn.onclick = () => toggleOvulationDay(ds);
+      headerRow.appendChild(btn);
+    }
+  };
 
   window.checkPartnerPhaseTransition = function() {
     if (!isPartnerCycleMode() || !(state.cycle.periodDays && state.cycle.periodDays.length)) return false;
@@ -8399,7 +8403,9 @@ async function deleteDoctor(id) {
     state.foodDefaultGrams[foodName.trim().toLowerCase()] = Math.round(grams);
   }
 
-  window.applySavedPortionToFoodModal = function() {
+  const _origOpenFoodItemV9 = window.openFoodItemEntry;
+  window.openFoodItemEntry = function(matchIdx) {
+    _origOpenFoodItemV9(matchIdx);
     const name = (document.getElementById("fm-name")?.value || "").trim();
     const savedG = getSavedPortionGrams(name);
     const hintEl = document.getElementById("fm-default-portion-hint");
@@ -8419,7 +8425,8 @@ async function deleteDoctor(id) {
     }
   };
 
-  window.rememberPortionFromFoodModal = function() {
+  const _origCommitFoodV9 = window.commitFoodEntry;
+  window.commitFoodEntry = function() {
     const name = (document.getElementById("fm-name")?.value || "").trim();
     const grams = parseFloat(document.getElementById("fm-grams")?.value);
     const chkEl = document.getElementById("fm-save-default-portion");
@@ -8427,6 +8434,7 @@ async function deleteDoctor(id) {
     if (shouldSave && name && !isNaN(grams) && grams > 0) {
       savePortionGrams(name, grams);
     }
+    _origCommitFoodV9();
   };
 
 
@@ -8441,7 +8449,9 @@ async function deleteDoctor(id) {
     if (el) el.classList.toggle("acc-collapsed", !expandedDoctorIds.has(key));
   };
 
-  window.applyCollapsibleDoctorsUI = function() {
+  const _origRenderDocsV10 = window.renderDoctorsAndMeds;
+  window.renderDoctorsAndMeds = function() {
+    _origRenderDocsV10();
     const listBox = document.getElementById("doctors-list");
     if (!listBox || !Array.isArray(state.doctors)) return;
     const cards = [...listBox.children];
@@ -8924,34 +8934,6 @@ function renderFinance() {
       `;
     }).join("");
   }
-  const chartBox = document.getElementById("fin-chart-bars");
-  if (chartBox) {
-    const y = finViewDate.getFullYear(), m = finViewDate.getMonth();
-    const prefix = `${y}-${String(m + 1).padStart(2, "0")}`;
-    const monthExp = (state.transactions || []).filter(t => t.date && t.date.startsWith(prefix) && t.type === "expense").reduce((s, t) => s + t.amount, 0);
-    const monthInv = (state.transactions || []).filter(t => t.date && t.date.startsWith(prefix) && (t.type === "transfer" || t.cat === "Сбережения" || t.cat === "Инвестиции")).reduce((s, t) => s + t.amount, 0);
-    const monthInc = (state.transactions || []).filter(t => t.date && t.date.startsWith(prefix) && t.type === "income").reduce((s, t) => s + t.amount, 0);
-    const invPct = monthInc > 0 ? Math.min(100, Math.round((monthInv / monthInc) * 100)) : (monthInv > 0 ? 100 : 0);
-
-    const savingsBlock = `
-      <div style="margin-top:12px; padding-top:10px; border-top:1px dashed var(--border-color);">
-        <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:700; color:var(--info); cursor:pointer;" onclick="openFinTypeHistory('invest')">
-          <span>Сбережения за месяц ▸</span>
-          <span>${monthInv.toLocaleString("ru-RU")} ₽${monthInc > 0 ? ` (${invPct}% от дохода)` : ""}</span>
-        </div>
-        <div class="bar-track"><div class="bar-fill" style="width:${invPct}%; background:var(--info);"></div></div>
-        <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); margin-top:4px;">
-          <span>Доходы: +${monthInc.toLocaleString("ru-RU")} ₽</span>
-          <span>Расходы: −${monthExp.toLocaleString("ru-RU")} ₽</span>
-        </div>
-        <button class="btn btn-ghost btn-sm" style="width:100%; margin-top:10px;" onclick="openFinTypeHistory('all')">Общая история (доходы, расходы, сбережения)</button>
-      </div>`;
-    chartBox.insertAdjacentHTML("beforeend", savingsBlock);
-    if (typeof curSym === "function" && curSym() !== "₽") {
-      chartBox.innerHTML = chartBox.innerHTML.replace(/₽/g, curSym());
-    }
-  }
-  if (typeof window.scrubPointsUI === "function") window.scrubPointsUI();
 }
 
 function selectFinCalDay(ds) {
@@ -9405,14 +9387,6 @@ function saveTx() {
     }
   }
   saveState(); renderAll();
-  const txTypeVal = document.getElementById("tx-type")?.value;
-  if (txTypeVal === "expense" && typeof window.triggerButlerEvent === "function") {
-    const td = todayStr();
-    const spent = (state.transactions || []).filter(t => t.date === td && t.type === "expense").reduce((s, t) => s + t.amount, 0);
-    if (spent > (state.dailyBudget || 300)) {
-      window.triggerButlerEvent("budget_over", { over: Math.round(spent - (state.dailyBudget || 300)) });
-    }
-  }
 }
 
 function deleteTx(id) {
@@ -9888,7 +9862,33 @@ function deleteFinPlan() {
     openFinTypeHistory("invest");
   };
 
+  const _origRenderFinV10 = window.renderFinance;
+  window.renderFinance = function() {
+    _origRenderFinV10();
+    const chartBox = document.getElementById("fin-chart-bars");
+    if (!chartBox) return;
+    const y = finViewDate.getFullYear(), m = finViewDate.getMonth();
+    const prefix = `${y}-${String(m + 1).padStart(2, "0")}`;
+    const monthExp = (state.transactions || []).filter(t => t.date && t.date.startsWith(prefix) && t.type === "expense").reduce((s, t) => s + t.amount, 0);
+    const monthInv = (state.transactions || []).filter(t => t.date && t.date.startsWith(prefix) && (t.type === "transfer" || t.cat === "Сбережения" || t.cat === "Инвестиции")).reduce((s, t) => s + t.amount, 0);
+    const monthInc = (state.transactions || []).filter(t => t.date && t.date.startsWith(prefix) && t.type === "income").reduce((s, t) => s + t.amount, 0);
+    const invPct = monthInc > 0 ? Math.min(100, Math.round((monthInv / monthInc) * 100)) : (monthInv > 0 ? 100 : 0);
 
+    const savingsBlock = `
+      <div style="margin-top:12px; padding-top:10px; border-top:1px dashed var(--border-color);">
+        <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:700; color:var(--info); cursor:pointer;" onclick="openFinTypeHistory('invest')">
+          <span>Сбережения за месяц ▸</span>
+          <span>${monthInv.toLocaleString("ru-RU")} ₽${monthInc > 0 ? ` (${invPct}% от дохода)` : ""}</span>
+        </div>
+        <div class="bar-track"><div class="bar-fill" style="width:${invPct}%; background:var(--info);"></div></div>
+        <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); margin-top:4px;">
+          <span>Доходы: +${monthInc.toLocaleString("ru-RU")} ₽</span>
+          <span>Расходы: −${monthExp.toLocaleString("ru-RU")} ₽</span>
+        </div>
+        <button class="btn btn-ghost btn-sm" style="width:100%; margin-top:10px;" onclick="openFinTypeHistory('all')">Общая история (доходы, расходы, сбережения)</button>
+      </div>`;
+    chartBox.insertAdjacentHTML("beforeend", savingsBlock);
+  };
 })();
 
 
@@ -10230,11 +10230,6 @@ function switchView(viewId, navEl) {
   if (viewId === "study") renderStudyNav();
   if (viewId === "body") applySectionVisibility();
   if (viewId === "finance") applySectionVisibility();
-  if (typeof window.renderHintForTab === "function") window.renderHintForTab(viewId);
-  if (typeof window.updateTodayDateBadge === "function") window.updateTodayDateBadge();
-  window.scrollTo(0, 0);
-  document.documentElement.scrollTop = 0;
-  document.body.scrollTop = 0;
 }
 
 function openOrientirsView() {
@@ -10242,12 +10237,7 @@ function openOrientirsView() {
 }
 
 function toggleAccordion(id) { document.getElementById(id).classList.toggle("acc-collapsed"); }
-function openModal(id) {
-  if (typeof window.onBeforeOpenModal === "function") window.onBeforeOpenModal(id);
-  const el = document.getElementById(id);
-  if (el) el.classList.add("show");
-  if (typeof window.scrubPointsUI === "function") window.scrubPointsUI();
-}
+function openModal(id) { document.getElementById(id).classList.add("show"); }
 function closeModal(id) { document.getElementById(id).classList.remove("show"); }
 
 function openSettingsModal(tab = "general") {
@@ -10297,9 +10287,6 @@ function switchSettingsTab(tab) {
   if (target === "themes" && typeof window.syncInputsFromComputedTheme === "function") {
     window.syncInputsFromComputedTheme();
   }
-  if (target === "vault" && typeof window.renderVaultSecurityUI === "function") {
-    window.renderVaultSecurityUI();
-  }
   if (target === "data" && typeof renderSnapshotsList === "function") {
     renderSnapshotsList();
   }
@@ -10310,10 +10297,6 @@ function renderProfileHelperTab() {
   if (chk) chk.checked = state.uiPrefs.showHelperFab !== false;
   const addr = document.getElementById("prof-addr");
   if (addr) addr.value = state.profile.addressForm || "";
-  const notifChk = document.getElementById("chk-helper-evening-notif");
-  const notifHr = document.getElementById("sel-helper-notif-hour");
-  if (notifChk) notifChk.checked = state.uiPrefs.helperEveningNotif !== false;
-  if (notifHr) notifHr.value = String(state.uiPrefs.helperNotifHour || 19);
 
   const box = document.getElementById("helper-tab-cards");
   if (!box) return;
@@ -10357,19 +10340,6 @@ function saveHelperAddressFromTab() {
   showToast("Обращение сохранено");
 }
 
-function saveHelperNotifPrefs() {
-  if (!state.uiPrefs) state.uiPrefs = {};
-  const chk = document.getElementById("chk-helper-evening-notif");
-  const hr = document.getElementById("sel-helper-notif-hour");
-  if (chk) state.uiPrefs.helperEveningNotif = !!chk.checked;
-  if (hr) state.uiPrefs.helperNotifHour = parseInt(hr.value, 10) || 19;
-  saveState();
-  if (typeof window.scheduleNativeHelperNotifications === "function") {
-    window.scheduleNativeHelperNotifications();
-  }
-  showToast("Настройки уведомлений сохранены");
-}
-
 function openAppSettingsModal() {
   if (typeof window.syncEnergySettingsUI === "function") window.syncEnergySettingsUI();
   if (typeof window.syncTodayWidgetsUI === "function") window.syncTodayWidgetsUI();
@@ -10377,7 +10347,7 @@ function openAppSettingsModal() {
   if (chkCal) chkCal.checked = !(state.sectionConfig && state.sectionConfig.calories === false);
   const chkNotes = document.getElementById("chk-show-notes");
   if (chkNotes) chkNotes.checked = state.uiPrefs.showNotesFab !== false;
-  const chkFarm = document.getElementById("chk-farm-module");
+  const chkFarm = document.getElementById("v2105-chk-farm");
   if (chkFarm) chkFarm.checked = !(state.sectionConfig && state.sectionConfig.nav && state.sectionConfig.nav.farm === false);
   closeModal("modal-settings");
   openModal("modal-app-settings");
@@ -10439,9 +10409,6 @@ function saveSettings() {
   renderAll();
   if (typeof window.applyCalorieVisibility === "function") window.applyCalorieVisibility();
   if (typeof window.syncMaleCycleVisibility === "function") window.syncMaleCycleVisibility();
-  if (typeof window.ensureHelperVisibleInHeader === "function") window.ensureHelperVisibleInHeader();
-  if (typeof window.scrubPointsUI === "function") window.scrubPointsUI();
-  if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
   showToast("Профиль сохранён");
 }
 
@@ -10464,12 +10431,11 @@ function toggleVaultBioEdit(editing) {
   }
 }
 
-async function saveVaultBio() {
+function saveVaultBio() {
   state.profile.bio = document.getElementById("vault-bio-text").value.trim();
   saveState();
   toggleVaultBioEdit(false);
   showToast("Анкета о себе сохранена");
-  if (typeof window.syncVaultEncryptionIfUnlocked === "function") await window.syncVaultEncryptionIfUnlocked();
 }
 
 function renderVaultItems() {
@@ -10535,7 +10501,7 @@ function openVaultItemModal(editId = null) {
   openModal("modal-vault-item");
 }
 
-async function saveVaultItem() {
+function saveVaultItem() {
   const editId = document.getElementById("vi-edit-id").value;
   const cat = document.getElementById("vi-cat").value;
   const title = document.getElementById("vi-title").value.trim();
@@ -10550,14 +10516,12 @@ async function saveVaultItem() {
   }
   saveState(); closeModal("modal-vault-item"); renderVaultItems();
   showToast("Сохранено в личный сейф");
-  if (typeof window.syncVaultEncryptionIfUnlocked === "function") await window.syncVaultEncryptionIfUnlocked();
 }
 
 async function deleteVaultItem(id) {
   if (!await uiConfirm("Удалить запись из сейфа?")) return;
   state.vaultItems = state.vaultItems.filter(x => x.id !== id);
   saveState(); renderVaultItems();
-  if (typeof window.syncVaultEncryptionIfUnlocked === "function") await window.syncVaultEncryptionIfUnlocked();
 }
 
 function updateBackupStatusUI() {
@@ -10652,18 +10616,6 @@ function importBackupFile(input) {
   reader.onload = async (e) => {
     try {
       const parsed = JSON.parse(e.target.result);
-      if (parsed && parsed.isTemplatePack) {
-        if (!await uiConfirm("Это шаблон сборки от друга. Заменить текущие привычки, награды и категории на этот шаблон (баллы, задачи и финансы сохранятся)?")) return;
-        if (Array.isArray(parsed.habits)) state.habits = parsed.habits;
-        if (Array.isArray(parsed.bundles)) state.bundles = parsed.bundles;
-        if (parsed.finCategories) state.finCategories = parsed.finCategories;
-        if (Array.isArray(parsed.wishCategories)) state.wishCategories = parsed.wishCategories;
-        if (Array.isArray(parsed.orientirs)) state.orientirs = parsed.orientirs;
-        if (parsed.theme) applyTheme(parsed.theme);
-        saveState(); closeModal("modal-settings"); renderAll();
-        showToast("Шаблон сборки применён");
-        return;
-      }
       if (!parsed || typeof parsed.points !== "number") return uiAlert("Неверный формат файла.");
       _pendingBackupState = mergeWithDefaults(parsed);
       const tCnt = (_pendingBackupState.tasks || []).length;
@@ -10922,7 +10874,6 @@ function openFoodItemEntry(matchIdx) {
   document.getElementById("fm-save-base").checked = false;
   updateFoodCalcPreview();
   showFoodScreen("entry");
-  if (typeof window.applySavedPortionToFoodModal === "function") window.applySavedPortionToFoodModal();
 }
 
 function openCustomFoodEntry() {
@@ -11013,7 +10964,6 @@ function updateFoodCalcPreview() {
 }
 
 function commitFoodEntry() {
-  if (typeof window.rememberPortionFromFoodModal === "function") window.rememberPortionFromFoodModal();
   const editId = document.getElementById("fm-edit-id").value;
   const p = parseFloat(document.getElementById("fm-p").value) || 0;
   const f = parseFloat(document.getElementById("fm-f").value) || 0;
@@ -11207,7 +11157,6 @@ function onTaskRepeatSelectChange() {
 }
 
 function renderAll() {
-  if (typeof syncGlobalNavigation === "function") syncGlobalNavigation();
   document.getElementById("header-points").textContent = `${formatPts(state.points)} б.`;
   syncCornerWidgets();
   updateBackupStatusUI();
@@ -11221,15 +11170,6 @@ function renderAll() {
   renderFinance();
   renderQuests();
   renderCompass();
-  if (typeof curSym === "function") {
-    const sym = curSym();
-    if (sym !== "₽") {
-      ["budget-numbers", "budget-badge", "fin-balance", "fin-inc", "fin-exp", "fin-invested", "fin-exp-goal-txt", "fin-inv-goal-txt", "savings-progress-txt", "fin-forecast-summary", "fin-cal-day-detail"].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.innerHTML = el.innerHTML.replace(/₽/g, sym);
-      });
-    }
-  }
 }
 
 window.addEventListener("DOMContentLoaded", () => bootstrapApp());
@@ -11275,11 +11215,7 @@ function openOnboardingWizard(isReopen = false) {
   document.getElementById("ob-sal-mode").value = (state.salaryConfig && state.salaryConfig.mode) || "free";
 
   setObPreset(state.habits.length ? "clean" : "starter");
-  const addrInp = document.getElementById("ob-addr");
-  if (addrInp) addrInp.value = (state.profile && state.profile.addressForm) || "";
-  const calChk = document.getElementById("ob-mod-calories");
-  if (calChk) calChk.checked = !(state.sectionConfig && state.sectionConfig.calories === false);
-  goObStep(isReopen ? 1 : 0);
+  goObStep(1);
   openModal("modal-onboarding");
 }
 
@@ -11305,15 +11241,6 @@ function setObPreset(p) {
 }
 
 function goObStep(step) {
-  const p0 = document.getElementById("ob-pane-0");
-  if (step === 0) {
-    if (p0) p0.style.display = "block";
-    [1, 2, 3].forEach(n => { const el = document.getElementById("ob-pane-" + n); if (el) el.style.display = "none"; });
-    const titleEl = document.getElementById("ob-step-title");
-    if (titleEl) titleEl.textContent = "Добро пожаловать";
-    return;
-  }
-  if (p0) p0.style.display = "none";
   document.getElementById("ob-step-title").textContent = `Настройка профиля · Шаг ${step} из 3`;
   [1, 2, 3].forEach(s => {
     document.getElementById("ob-pane-" + s).style.display = s === step ? "block" : "none";
@@ -11327,21 +11254,6 @@ function goObStep(step) {
 }
 
 function finishOnboarding() {
-  const bodyFitnessOn = !!(document.getElementById("ob-mod-body")?.checked);
-  const cycleHealthOn = !!(document.getElementById("ob-mod-cycle")?.checked);
-  const vuzOn = !!(document.getElementById("ob-mod-vuz")?.checked);
-  const studyOn = !!(document.getElementById("ob-mod-study")?.checked) || vuzOn;
-  if (cycleHealthOn && !bodyFitnessOn) {
-    const bEl = document.getElementById("ob-mod-body");
-    if (bEl) bEl.checked = true;
-  }
-  if (vuzOn) {
-    const sEl = document.getElementById("ob-mod-study");
-    if (sEl) sEl.checked = true;
-  }
-  const addrVal = (document.getElementById("ob-addr")?.value || "").trim();
-  if (addrVal) state.profile.addressForm = addrVal;
-
   state.profile.name = document.getElementById("ob-name").value.trim() || "Друг";
   state.profile.currency = document.getElementById("ob-currency").value || "₽";
   state.profile.gender = obSelectedGender;
@@ -11399,22 +11311,6 @@ function finishOnboarding() {
   renderAll();
   showToast(`Добро пожаловать, ${state.profile.name}!`);
   if (state.uiPrefs.showHelperFab) setTimeout(() => summonButler(), 600);
-  if (state && state.sectionConfig) {
-    if (!state.sectionConfig.body) state.sectionConfig.body = {};
-    state.sectionConfig.body.weight = bodyFitnessOn;
-    state.sectionConfig.body.steps = bodyFitnessOn;
-    state.sectionConfig.body.doctors = cycleHealthOn || bodyFitnessOn;
-    state.sectionConfig.calories = bodyFitnessOn && !!(document.getElementById("ob-mod-calories")?.checked);
-    if (!state.sectionConfig.nav) state.sectionConfig.nav = {};
-    state.sectionConfig.nav.body = bodyFitnessOn || cycleHealthOn;
-    state.sectionConfig.nav.study = studyOn;
-    saveState();
-    if (typeof applySectionVisibility === "function") applySectionVisibility();
-    if (typeof syncGlobalNavigation === "function") syncGlobalNavigation();
-    if (typeof applyCalorieVisibility === "function") applyCalorieVisibility();
-    if (typeof syncMaleCycleVisibility === "function") syncMaleCycleVisibility();
-    if (typeof renderAll === "function") renderAll();
-  }
 }
 
 function importBackupFromOnboarding(input) {
@@ -11460,7 +11356,32 @@ function exportCleanTemplate() {
   showToast("Шаблон сборки сохранён без личных данных");
 }
 
-
+// Override importBackupFile to support both Full Backup JSON and Clean Template JSON
+const _origImportBackupFile = importBackupFile;
+importBackupFile = function(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      if (parsed && parsed.isTemplatePack) {
+        if (!await uiConfirm("Это шаблон сборки от друга. Заменить текущие привычки, награды и категории на этот шаблон (твои баллы, задачи и финансы сохранятся)?")) return;
+        if (Array.isArray(parsed.habits)) state.habits = parsed.habits;
+        if (Array.isArray(parsed.bundles)) state.bundles = parsed.bundles;
+        if (parsed.finCategories) state.finCategories = parsed.finCategories;
+        if (Array.isArray(parsed.wishCategories)) state.wishCategories = parsed.wishCategories;
+        if (Array.isArray(parsed.orientirs)) state.orientirs = parsed.orientirs;
+        if (parsed.theme) applyTheme(parsed.theme);
+        saveState(); closeModal("modal-settings"); renderAll();
+        showToast("Шаблон сборки применён!");
+        return;
+      }
+      _origImportBackupFile({ files: [file] });
+    } catch (err) { uiAlert("Неверный формат JSON."); }
+  };
+  reader.readAsText(file);
+};
 
 // Profile modal gender & partner cycle handlers
 function onProfileGenderChange() {
@@ -11498,9 +11419,9 @@ function syncGlobalNavigation() {
   // Budget card on Today follows Finance visibility
   const bBar = document.getElementById("budget-bar");
   if (bBar && bBar.parentElement) bBar.parentElement.style.display = finOn ? "block" : "none";
-  if (typeof window.applyTodayWidgetToggles === "function") window.applyTodayWidgetToggles();
 }
 
+const _origOpenSectionConfig = openSectionConfig;
 function renderSectionConfigTabs(activeSec) {
   const tabsEl = document.getElementById("sc-tabs-row");
   if (!tabsEl) return;
@@ -11515,7 +11436,7 @@ function renderSectionConfigTabs(activeSec) {
   ).join("");
 }
 
-function openSectionConfig(sec) {
+openSectionConfig = function(sec) {
   const targetSec = sec || "all";
   renderSectionConfigTabs(targetSec);
   if (targetSec === "all") {
@@ -11540,7 +11461,7 @@ function openSectionConfig(sec) {
     return;
   }
 
-  renderBaseSectionConfig(targetSec);
+  _origOpenSectionConfig(targetSec);
   document.getElementById("sc-modal-title").textContent = "Модули и вкладки";
   if (sec === "study") {
     const box = document.getElementById("sc-toggles-list");
@@ -11635,7 +11556,19 @@ renderStudyNav = function() {
   }
 };
 
-
+const _origSwitchStudyTab = switchStudyTab;
+switchStudyTab = function(tabId, skipNavRender = false) {
+  if (tabId && tabId.startsWith("ct:")) {
+    activeStudyTab = tabId;
+    if (!skipNavRender) renderStudyNav();
+    document.querySelectorAll("#view-study > .subview").forEach(v => v.classList.remove("active"));
+    activeCustomTrackerId = tabId.split(":")[1];
+    document.getElementById("st-custom-tracker").classList.add("active");
+    renderCustomTrackerView();
+    return;
+  }
+  _origSwitchStudyTab(tabId, skipNavRender);
+};
 
 function renderCustomTrackerView() {
   const ct = (state.customTrackers || []).find(x => x.id === activeCustomTrackerId);
@@ -11782,7 +11715,98 @@ function isPartnerCycleMode() {
   return state.profile && state.profile.gender === "male" && state.profile.partnerCycle && state.profile.partnerCycle.enabled;
 }
 
+const _origGetKbzhuTargets = getKbzhuTargets;
+getKbzhuTargets = function(dateStr = todayStr()) {
+  const res = _origGetKbzhuTargets(dateStr);
+  if (isPartnerCycleMode()) {
+    res.isPmsWindow = false;
+  }
+  return res;
+};
 
+const _origGetEffectiveDailyWordGoal = getEffectiveDailyWordGoal;
+getEffectiveDailyWordGoal = function(lang) {
+  if (isPartnerCycleMode()) {
+    const base = lang.dailyGoal || 10;
+    return state.dayMode === "survival" ? Math.max(3, Math.ceil(base / 2)) : base;
+  }
+  return _origGetEffectiveDailyWordGoal(lang);
+};
+
+const _origGetCycleDayAndPhase = getCycleDayAndPhase;
+getCycleDayAndPhase = function(dateStr) {
+  const info = _origGetCycleDayAndPhase(dateStr);
+  if (isPartnerCycleMode()) {
+    const pc = state.profile.partnerCycle;
+    const pName = pc.partnerName || "Партнёрша";
+    const pmsTip = pc.pmsHint || "Купить шоколадок и проявить заботу";
+    if (info.isPeriod) {
+      info.hint = `${pName}: дни менструации. Больше тепла, заботы и спокойных планов.`;
+    } else if (info.isPms) {
+      info.hint = `⚠️ У ${pName} начинается ПМС! Подсказка: ${pmsTip}.`;
+    } else if (info.cls === "ovul") {
+      info.hint = `${pName}: период овуляции и высокой энергии.`;
+    } else {
+      info.hint = `${pName}: ${info.phase.toLowerCase()}.`;
+    }
+  }
+  return info;
+};
+
+const _origRenderCycleCalendar = renderCycleCalendar;
+renderCycleCalendar = function() {
+  const partnerMode = isPartnerCycleMode();
+  const titleEl = document.getElementById("cycle-card-title");
+  const gynBtn = document.getElementById("btn-gynecologist-summary");
+  if (titleEl) {
+    titleEl.textContent = partnerMode
+      ? `Цикл: ${state.profile.partnerCycle.partnerName || "Партнёрша"}`
+      : "Календарь цикла";
+  }
+  if (gynBtn) gynBtn.style.display = partnerMode ? "none" : "inline-flex";
+  _origRenderCycleCalendar();
+};
+
+const _origRenderCycleDayBar = renderCycleDayBar;
+renderCycleDayBar = function() {
+  _origRenderCycleDayBar();
+  if (isPartnerCycleMode()) {
+    const bar = document.getElementById("cycle-selected-day-bar");
+    if (bar) {
+      const pills = bar.querySelector(".seg-pill")?.parentElement;
+      if (pills) pills.style.display = "none";
+    }
+  }
+};
+
+// Safe Body Rendering when weight/height are not yet entered (0)
+const _origRenderBody = renderBody;
+renderBody = function() {
+  const b = state.body;
+  if (!b.weight || b.weight <= 0) {
+    document.getElementById("stat-weight").textContent = "— кг";
+    document.getElementById("stat-goal").textContent = b.goal ? `Цель: ${b.goal} кг` : "Цель: — кг";
+    document.getElementById("stat-bmi").textContent = "—";
+    document.getElementById("stat-fat").textContent = b.fat ? `${b.fat}%` : "—%";
+    document.getElementById("stat-norm-kcal").textContent = "— ккал";
+    document.getElementById("stat-target-kcal").textContent = "— ккал";
+    document.getElementById("stat-macros-line").textContent = "Нажми «+ Замер», чтобы указать рост, вес и рассчитать КБЖУ";
+    document.getElementById("weight-progress-label").textContent = "Нет замеров";
+    document.getElementById("weight-bar").style.width = "0%";
+    document.getElementById("circumferences-row").innerHTML = "";
+    document.getElementById("weight-chart").innerHTML = "";
+    document.getElementById("steps-display").textContent = `${(b.steps || 0).toLocaleString("ru-RU")} шагов`;
+    renderCycleCalendar();
+    renderDoctorsAndMeds();
+    return;
+  }
+  _origRenderBody();
+  const hCm = parseFloat(state.profile.height) || 168;
+  const bmiSub = document.getElementById("stat-bmi-sub");
+  if (bmiSub) bmiSub.textContent = `ИМТ (${hCm} см)`;
+  const wgTitle = document.getElementById("weight-goal-title");
+  if (wgTitle) wgTitle.textContent = `Прогресс к цели ${b.goal.toFixed(1)} кг`;
+};
 
 // Finance Income Models (shifts / fixed salary / free) + Dynamic Currency Symbol
 function onSalaryModeChange() {
@@ -11803,9 +11827,20 @@ function checkPartnerPmsNotice() {
   }
 }
 
+const _origRenderAll = renderAll;
+renderAll = function() {
+  syncGlobalNavigation();
+  _origRenderAll();
+  const sym = curSym();
+  if (sym !== "₽") {
+    ["budget-numbers", "budget-badge", "fin-balance", "fin-inc", "fin-exp", "fin-invested", "fin-exp-goal-txt", "fin-inv-goal-txt", "savings-progress-txt", "fin-forecast-summary", "fin-cal-day-detail"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = el.innerHTML.replace(/₽/g, sym);
+    });
+  }
+};
 
-
-async function bootstrapBaseApp() {
+bootstrapApp = async function() {
   await initDB();
   let loaded = await loadStateFromDB();
   if (!loaded) {
@@ -11829,44 +11864,122 @@ async function bootstrapBaseApp() {
   }
 };
 
-let obQuickMode = "all";
+// --- Стартовый экран онбординга (JSON-бэкап или настройка с нуля) ---
+(function() {
+  // ---------- 4. STARTUP ONBOARDING (JSON OR SCRATCH) ----------
+  const _origOpenOb = window.openOnboardingWizard;
+  window.openOnboardingWizard = function(isReopen = false) {
+    if (_origOpenOb) _origOpenOb(isReopen);
+    const addrInp = document.getElementById("ob-addr");
+    if (addrInp) addrInp.value = (state.profile && state.profile.addressForm) || "";
+    const calChk = document.getElementById("ob-mod-calories");
+    if (calChk) calChk.checked = !(state.sectionConfig && state.sectionConfig.calories === false);
+    goObStep(isReopen ? 1 : 0);
+  };
+  const _origGoObStep = window.goObStep;
+  window.goObStep = function(step) {
+    const p0 = document.getElementById("ob-pane-0");
+    if (step === 0) {
+      if (p0) p0.style.display = "block";
+      [1, 2, 3].forEach(n => { const el = document.getElementById("ob-pane-" + n); if (el) el.style.display = "none"; });
+      const titleEl = document.getElementById("ob-step-title");
+      if (titleEl) titleEl.textContent = "Добро пожаловать";
+      return;
+    }
+    if (p0) p0.style.display = "none";
+    if (_origGoObStep) _origGoObStep(step);
+  };
+  const _origFinishOb = window.finishOnboarding;
+  window.finishOnboarding = function() {
+    const addr = (document.getElementById("ob-addr")?.value || "").trim();
+    if (addr) state.profile.addressForm = addr;
+    const calOn = document.getElementById("ob-mod-calories") ? document.getElementById("ob-mod-calories").checked : true;
+    if (!state.sectionConfig) state.sectionConfig = {};
+    state.sectionConfig.calories = calOn;
+    if (_origFinishOb) _origFinishOb();
+    applyCalorieVisibility();
+    syncMaleCycleVisibility();
+  };
+})();
 
-function syncObFitnessCheck(isOn) {
-  const calChk = document.getElementById("ob-mod-calories");
-  if (calChk) calChk.checked = !!isOn;
-}
+// --- Анкета быстрого выбора разделов в онбординге ---
+(function() {
+  // ---------- 5. INTUITIVE ONBOARDING QUESTIONNAIRE (PLANNER / ALL / CUSTOM PRIORITIES) ----------
+  let obQuickMode = "all";
 
-function selectObQuickMode(mode) {
-  obQuickMode = mode;
-  ["planner", "all", "custom"].forEach(m => {
-    const btn = document.getElementById("ob-mode-" + m);
-    if (btn) btn.classList.toggle("active", m === mode);
-  });
-  const customBox = document.getElementById("ob-custom-priorities");
-  if (customBox) customBox.style.display = mode === "custom" ? "block" : "none";
-
-  const setChk = (id, val) => {
-    const el = document.getElementById(id);
-    if (el) el.checked = !!val;
+  window.syncObFitnessCheck = function(isOn) {
+    const calChk = document.getElementById("ob-mod-calories");
+    if (calChk) calChk.checked = !!isOn;
   };
 
-  if (mode === "planner") {
-    setChk("ob-mod-farm", true);
-    setChk("ob-mod-study", false);
-    setChk("ob-mod-vuz", false);
-    setChk("ob-mod-body", false);
-    setChk("ob-mod-cycle", false);
-    setChk("ob-mod-finance", false);
-    setChk("ob-mod-calories", false);
-  } else if (mode === "all") {
-    const isMale = typeof obSelectedGender !== "undefined" && obSelectedGender === "male";
-    const partnerOn = !!(document.getElementById("ob-partner-enabled")?.checked);
-    setChk("ob-mod-farm", true);
-    setChk("ob-mod-study", true);
-    setChk("ob-mod-vuz", false);
-    setChk("ob-mod-body", true);
-    setChk("ob-mod-cycle", isMale ? partnerOn : true);
-    setChk("ob-mod-finance", true);
-    setChk("ob-mod-calories", true);
-  }
-}
+  window.selectObQuickMode = function(mode) {
+    obQuickMode = mode;
+    ["planner", "all", "custom"].forEach(m => {
+      const btn = document.getElementById("ob-mode-" + m);
+      if (btn) btn.classList.toggle("active", m === mode);
+    });
+    const customBox = document.getElementById("ob-custom-priorities");
+    if (customBox) customBox.style.display = mode === "custom" ? "block" : "none";
+
+    const setChk = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.checked = !!val;
+    };
+
+    if (mode === "planner") {
+      setChk("ob-mod-farm", true);
+      setChk("ob-mod-study", false);
+      setChk("ob-mod-vuz", false);
+      setChk("ob-mod-body", false);
+      setChk("ob-mod-cycle", false);
+      setChk("ob-mod-finance", false);
+      setChk("ob-mod-calories", false);
+    } else if (mode === "all") {
+      const isMale = typeof obSelectedGender !== "undefined" && obSelectedGender === "male";
+      const partnerOn = !!(document.getElementById("ob-partner-enabled")?.checked);
+      setChk("ob-mod-farm", true);
+      setChk("ob-mod-study", true);
+      setChk("ob-mod-vuz", false);
+      setChk("ob-mod-body", true);
+      setChk("ob-mod-cycle", isMale ? partnerOn : true);
+      setChk("ob-mod-finance", true);
+      setChk("ob-mod-calories", true);
+    }
+  };
+
+  const _origFinishObV210 = window.finishOnboarding;
+  window.finishOnboarding = function() {
+    const bodyFitnessOn = !!(document.getElementById("ob-mod-body")?.checked);
+    const cycleHealthOn = !!(document.getElementById("ob-mod-cycle")?.checked);
+    const vuzOn = !!(document.getElementById("ob-mod-vuz")?.checked);
+    const studyOn = !!(document.getElementById("ob-mod-study")?.checked) || vuzOn;
+
+    // If user enabled health/cycle without fitness, keep body tab visible but hide weight/steps
+    if (cycleHealthOn && !bodyFitnessOn) {
+      const bEl = document.getElementById("ob-mod-body");
+      if (bEl) bEl.checked = true;
+    }
+    if (vuzOn) {
+      const sEl = document.getElementById("ob-mod-study");
+      if (sEl) sEl.checked = true;
+    }
+
+    if (typeof _origFinishObV210 === "function") _origFinishObV210();
+
+    if (state && state.sectionConfig) {
+      if (!state.sectionConfig.body) state.sectionConfig.body = {};
+      state.sectionConfig.body.weight = bodyFitnessOn;
+      state.sectionConfig.body.steps = bodyFitnessOn;
+      state.sectionConfig.body.doctors = cycleHealthOn || bodyFitnessOn;
+      state.sectionConfig.calories = bodyFitnessOn && !!(document.getElementById("ob-mod-calories")?.checked);
+      if (!state.sectionConfig.nav) state.sectionConfig.nav = {};
+      state.sectionConfig.nav.body = bodyFitnessOn || cycleHealthOn;
+      state.sectionConfig.nav.study = studyOn;
+      saveState();
+      if (typeof applySectionVisibility === "function") applySectionVisibility();
+      if (typeof syncGlobalNavigation === "function") syncGlobalNavigation();
+      if (typeof applyCalorieVisibility === "function") applyCalorieVisibility();
+      if (typeof renderAll === "function") renderAll();
+    }
+  };
+})();

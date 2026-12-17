@@ -289,10 +289,46 @@
     showToast("Сейф очищен");
   };
 
-  window.syncVaultEncryptionIfUnlocked = async function() {
-    if (isVaultEncrypted() && _vaultUnlocked) {
-      await reEncryptInMemoryVault();
-      saveState();
-    }
-  };
+  // Hook vault mutators to re-encrypt before saving
+  const _origSaveVaultItemV208 = window.saveVaultItem;
+  if (typeof _origSaveVaultItemV208 === "function") {
+    window.saveVaultItem = async function() {
+      _origSaveVaultItemV208();
+      if (isVaultEncrypted() && _vaultUnlocked) {
+        await reEncryptInMemoryVault();
+        saveState();
+      }
+    };
+  }
+
+  const _origDeleteVaultItemV208 = window.deleteVaultItem;
+  if (typeof _origDeleteVaultItemV208 === "function") {
+    window.deleteVaultItem = async function(id) {
+      await _origDeleteVaultItemV208(id);
+      if (isVaultEncrypted() && _vaultUnlocked) {
+        await reEncryptInMemoryVault();
+        saveState();
+      }
+    };
+  }
+
+  const _origSaveVaultBioV208 = window.saveVaultBio;
+  if (typeof _origSaveVaultBioV208 === "function") {
+    window.saveVaultBio = async function() {
+      _origSaveVaultBioV208();
+      if (isVaultEncrypted() && _vaultUnlocked) {
+        await reEncryptInMemoryVault();
+        saveState();
+      }
+    };
+  }
+
+  // Refresh vault security UI when opening Vault tab
+  const _origSwitchTabV208 = window.switchSettingsTab;
+  if (typeof _origSwitchTabV208 === "function") {
+    window.switchSettingsTab = function(tab) {
+      _origSwitchTabV208(tab);
+      if (tab === "vault") renderVaultSecurityUI();
+    };
+  }
 })();

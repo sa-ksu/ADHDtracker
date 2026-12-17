@@ -6,9 +6,19 @@
   const SUPABASE_KEY = "sb_publishable_KfVf66EX-x6srIjRzTvS6w_o_fvtcF1";
   const HELPER_CHAT_URL = SUPABASE_URL + "/functions/v1/helper-chat";
 
-  function tryHandleCancelIntent(raw) {
+  // ---------- 4. FIX BUTLER / AKAKY CANCEL & DELETE INTENT ----------
+  const _origProcessButlerV2102 = window.processButlerInput;
+  window.processButlerInput = function() {
+    const inp = document.getElementById("bc-user-msg");
+    const raw = inp ? inp.value.trim() : "";
+    if (!raw) return;
     const low = raw.toLowerCase().replace(/ё/g, "е");
-    if (!/(отмен|удал|убер|убра|вычерк|не буду|уничтож)/.test(low)) return false;
+
+    const isCancelIntent = /(отмен|удал|убер|убра|вычерк|не буду|уничтож)/.test(low);
+    if (!isCancelIntent) {
+      if (typeof _origProcessButlerV2102 === "function") _origProcessButlerV2102();
+      return;
+    }
 
     const stopWords = new Set(["отмени", "отменить", "удали", "удалить", "убери", "убрать", "дела", "дело", "задачу", "задачи", "пожалуйста", "сегодня", "все", "эти", "эту", "это", "не", "буду", "надо", "нужно", "мне", "просто"]);
     const stems = low.split(/[^а-яa-z0-9]+/)
@@ -17,7 +27,10 @@
 
     const td = todayStr();
     const removedNames = [];
+    const beforeCount = (state.tasks || []).length;
+
     if (stems.length === 0 && /(все|эти)/.test(low)) {
+      // Cancel all uncompleted tasks for today
       state.tasks = (state.tasks || []).filter(t => {
         if (t.date === td && !t.done) {
           removedNames.push(t.name);
@@ -39,25 +52,24 @@
       });
     }
 
-    const msg = removedNames.length
-      ? `Убрано из плана: ${[...new Set(removedNames)].join(", ")}.`
-      : "Не нашёл подходящих невыполненных дел для отмены. Назовите ключевое слово из названия задачи.";
+    const replyBox = document.getElementById("bc-reply-box");
+    const h = typeof getActiveHelper === "function" ? getActiveHelper() : { name: "Помощник" };
     if (removedNames.length) {
       saveState();
       if (typeof renderAll === "function") renderAll();
+      const uniq = [...new Set(removedNames)];
+      const msg = `Убрано из плана: ${uniq.join(", ")}.`;
+      if (replyBox) { replyBox.style.display = "block"; replyBox.textContent = msg; }
       showToast(msg);
-    }
-    if (typeof appendButlerChatBubble === "function") {
-      appendButlerChatBubble("user", raw);
-      appendButlerChatBubble("bot", msg);
     } else {
-      const rb = document.getElementById("bc-reply-box");
-      if (rb) rb.textContent = msg;
+      const msg = "Не нашёл подходящих невыполненных дел для отмены. Назови ключевое слово из названия задачи.";
+      if (replyBox) { replyBox.style.display = "block"; replyBox.textContent = msg; }
     }
-    return true;
-  }
+    if (inp) inp.value = "";
+  };
 
-  // ---------- ПОМОЩНИК: ИИ-ЧАТ, ДЕЙСТВИЯ И УМНЫЕ УВЕДОМЛЕНИЯ ---------- / ALFRED / JARVIS: HEADER RESTORE, AI CHAT, ACTIONS & LOCAL NOTIFICATIONS ----------
+
+  // ---------- 11. AKAKIY / ALFRED / JARVIS: HEADER RESTORE, AI CHAT, ACTIONS & LOCAL NOTIFICATIONS ----------
   function ensureHelperVisibleInHeader() {
     if (!state || !state.uiPrefs) return;
     const wrap = document.getElementById("corner-helper-wrap");
@@ -143,20 +155,31 @@
     scheduleNativeHelperNotifications();
   }
 
-  // Clean helper chat modal (no analysis attachment clutter)
+  // Wire helper chat to Supabase Edge Function helper-chat + paperclip for attaching analyses
   function enhanceHelperChatModal() {
-    const stray = document.getElementById("bc-attach-analysis-btn");
-    if (stray && stray.parentNode) stray.parentNode.remove();
+    const msgEl = document.getElementById("bc-user-msg");
+    if (!msgEl || document.getElementById("bc-attach-analysis-btn")) return;
+    const bar = document.createElement("div");
+    bar.style.cssText = "display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;";
+    bar.innerHTML = `
+      <label id="bc-attach-analysis-btn" class="btn btn-ghost btn-pill" style="cursor:pointer; font-size:11px; padding:4px 9px;">
+        <span>📎 Прикрепить анализ</span>
+        <input type="file" accept="image/*,.pdf,.doc,.docx,.txt" style="display:none;" onchange="handleMedicalFileUpload(this)">
+      </label>
+      <span style="font-size:10.5px; color:var(--text-muted);">ИИ-помощник (OpenRouter)</span>
+    `;
+    msgEl.parentNode.insertBefore(bar, msgEl);
   }
 
+  const _origProcessButler = window.processButlerInput;
   window.processButlerInput = async function () {
     const inp = document.getElementById("bc-user-msg");
+    const replyBox = document.getElementById("bc-reply-box");
     const raw = inp ? inp.value.trim() : "";
     if (!raw) return;
-    if (tryHandleCancelIntent(raw)) { if (inp) inp.value = ""; return; }
 
     const h = typeof getActiveHelper === "function" ? getActiveHelper() : { persona: "akakiy" };
-    const addr = (state.profile && state.profile.addressForm) || (state.profile && state.profile.name) || "";
+    const addr = (state.profile && state.profile.addressForm) || (state.profile && state.profile.name) || "хозяйка";
     const td = todayStr();
     const ctx = {
       today: td,
@@ -165,12 +188,7 @@
       reminders: (state.reminders || []).slice(0, 10)
     };
 
-    if (typeof appendButlerChatBubble === "function") {
-      appendButlerChatBubble("user", raw);
-    }
-    const thinkingBubble = typeof appendButlerChatBubble === "function"
-      ? appendButlerChatBubble("bot", "Думаю...")
-      : document.getElementById("bc-reply-box");
+    if (replyBox) replyBox.textContent = "Думаю...";
     if (inp) inp.value = "";
 
     try {
@@ -182,84 +200,50 @@
       if (res.ok) {
         const data = await res.json();
         if (data && data.reply) {
-          if (thinkingBubble) thinkingBubble.textContent = data.reply;
+          if (replyBox) replyBox.textContent = data.reply;
           executeHelperActions(data.actions || []);
+          if (typeof summonButler === "function") summonButler(data.reply);
           return;
         }
       }
     } catch (e) {}
 
     // Offline fallback to local handler
-    if (thinkingBubble && thinkingBubble.id !== "bc-reply-box") thinkingBubble.remove();
     if (inp) inp.value = raw;
-    if (typeof processButlerInputOffline === "function") processButlerInputOffline();
+    if (typeof _origProcessButler === "function") _origProcessButler();
   };
 
-  // Smart Native Local Notifications: cancel stale, fire ONLY for unfinished timed tasks & optional unfinished-tasks check-in, with cat icon
+  // Native Local Notifications (4 daily check-ins + exact times for tasks/meds)
   async function scheduleNativeHelperNotifications() {
     try {
       const LN = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
-      if (!LN || !state) return;
-
-      // Always clear previously scheduled notifications first so completed tasks never fire
-      try {
-        const pending = await LN.getPending();
-        if (pending && Array.isArray(pending.notifications) && pending.notifications.length) {
-          await LN.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
-        }
-      } catch (e) {}
-
-      if (state.uiPrefs && state.uiPrefs.showHelperFab === false) return;
+      if (!LN || !state || state.uiPrefs?.showHelperFab === false) return;
       const perm = await LN.requestPermissions();
       if (!perm || perm.display !== "granted") return;
 
-      const h = typeof getActiveHelper === "function" ? getActiveHelper() : { name: "Трекер2000", persona: "alfred" };
+      const h = typeof getActiveHelper === "function" ? getActiveHelper() : { name: "Акакий", persona: "akakiy" };
+      const addr = (state.profile && state.profile.addressForm) || "хозяйка";
+      const notifs = [
+        { id: 9001, title: h.name, body: `Доброе утро, ${addr}! Пора взглянуть на план дня.`, schedule: { on: { hour: 9, minute: 0 }, repeats: true } },
+        { id: 9002, title: h.name, body: `${addr}, середина дня — проверим, что уже закрыто?`, schedule: { on: { hour: 14, minute: 0 }, repeats: true } },
+        { id: 9003, title: h.name, body: `Добрый вечер, ${addr}. Остались дела на сегодня — загляни в трекер.`, schedule: { on: { hour: 18, minute: 0 }, repeats: true } },
+        { id: 9004, title: h.name, body: `${addr}, вечерняя сверка: отметим выполненное и можно отдыхать.`, schedule: { on: { hour: 21, minute: 0 }, repeats: true } }
+      ];
+
       const td = todayStr();
       const now = Date.now();
-      const notifs = [];
-
-      // 1. Exact-time notifications for unfinished tasks & meds today
       let tid = 9100;
-      const unfinishedToday = (state.tasks || []).filter((t) => t.date === td && !t.done);
-      unfinishedToday.filter((t) => t.time).forEach((t) => {
+      (state.tasks || []).filter((t) => t.date === td && !t.done && t.time).forEach((t) => {
         const at = new Date(`${td}T${t.time}:00`);
-        if (!isNaN(at.getTime()) && at.getTime() > now) {
-          notifs.push({
-            id: tid++,
-            title: h.name || "Трекер2000",
-            body: `${t.medKey ? "Приём лекарства" : "По плану"} (${t.time}): ${t.name}`,
-            smallIcon: "ic_stat_cat",
-            schedule: { at }
-          });
+        if (at.getTime() > now) {
+          notifs.push({ id: tid++, title: h.name, body: `${t.medKey ? "Приём лекарства" : "По расписанию"} (${t.time}): ${t.name}`, schedule: { at } });
         }
       });
 
-      // 2. Single reminder at chosen hour ONLY if there are unfinished tasks left today
-      const eveningEnabled = !state.uiPrefs || state.uiPrefs.helperEveningNotif !== false;
-      const openNonMed = unfinishedToday.filter((t) => !t.medKey);
-      if (eveningEnabled && openNonMed.length > 0) {
-        const targetHour = (state.uiPrefs && parseInt(state.uiPrefs.helperNotifHour, 10)) || 19;
-        const hh = String(targetHour).padStart(2, "0");
-        const checkAt = new Date(`${td}T${hh}:00:00`);
-        if (!isNaN(checkAt.getTime()) && checkAt.getTime() > now) {
-          const cnt = openNonMed.length;
-          notifs.push({
-            id: 9001,
-            title: h.name || "Трекер2000",
-            body: cnt === 1
-              ? `На сегодня осталась 1 задача: ${openNonMed[0].name}`
-              : `На сегодня остались невыполненные дела (${cnt}). Ближайшее: ${openNonMed[0].name}`,
-            smallIcon: "ic_stat_cat",
-            schedule: { at: checkAt }
-          });
-        }
-      }
-
-      if (notifs.length) {
-        await LN.schedule({ notifications: notifs });
-      }
+      await LN.schedule({ notifications: notifs });
     } catch (e) {}
   }
+
 
   window.ensureHelperVisibleInHeader = ensureHelperVisibleInHeader;
   window.enhanceHelperChatModal = enhanceHelperChatModal;
