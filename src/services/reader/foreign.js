@@ -71,10 +71,8 @@
   };
 
   // ---------- 3. ENHANCED RENDER READER LIBRARY (FOLDERS + FOREIGN FILTERS + RECS + BADGES) ----------
-  const _origRenderRdrLibV209 = window.renderReaderLibrary;
-  window.renderReaderLibrary = function() {
-    ensureReaderCategoryFolders();
-    if (typeof _origRenderRdrLibV209 === "function") _origRenderRdrLibV209();
+  window.ensureReaderCategoryFolders = ensureReaderCategoryFolders;
+  window.enhanceReaderLibraryForeignUI = function() {
 
     const grid = document.getElementById("rdr-books-grid");
     if (!grid) return;
@@ -221,10 +219,7 @@
   };
 
   // Add "Язык / полка" button on Book Detail screen
-  const _origRenderBookDetailV209 = window.renderReaderBookDetail;
-  window.renderReaderBookDetail = function() {
-    ensureReaderCategoryFolders();
-    if (typeof _origRenderBookDetailV209 === "function") _origRenderBookDetailV209();
+  window.enhanceReaderBookDetailForeignUI = function() {
     const b = (state.readerBooks || []).find(x => x.id === activeReaderBookId);
     if (!b) return;
     const metaEl = document.getElementById("rdr-bk-detail-meta");
@@ -246,28 +241,21 @@
     }
   };
 
-  // Hook loadBookFile so uploaded books respect current folder & open language/level modal if on foreign shelf
-  const _origLoadBookV209 = window.loadBookFile;
-  window.loadBookFile = async function(input) {
-    ensureReaderCategoryFolders();
-    const beforeIds = new Set((state.readerBooks || []).map(b => b.id));
-    await _origLoadBookV209(input);
-    const added = (state.readerBooks || []).find(b => !beforeIds.has(b.id));
-    if (added) {
-      const curF = typeof activeReaderFolder !== "undefined" ? activeReaderFolder : "unread";
-      if (curF !== "read" && curF !== "unread") {
-        added.folderId = curF;
-      }
-      if (curF === "foreign") {
-        added.lang = foreignFilterLang !== "all" ? foreignFilterLang : "en";
-        added.level = foreignFilterLevel !== "all" ? foreignFilterLevel : "B1";
-        saveState();
-        renderReaderLibrary();
-        window.openBookLangMetaModal(added.id);
-      } else {
-        saveState();
-        renderReaderLibrary();
-      }
+  window.onBookFileLoadedForeignMeta = function(added) {
+    if (!added) return;
+    const curF = typeof activeReaderFolder !== "undefined" ? activeReaderFolder : "unread";
+    if (curF !== "read" && curF !== "unread") {
+      added.folderId = curF;
+    }
+    if (curF === "foreign") {
+      added.lang = foreignFilterLang !== "all" ? foreignFilterLang : "en";
+      added.level = foreignFilterLevel !== "all" ? foreignFilterLevel : "B1";
+      saveState();
+      renderReaderLibrary();
+      window.openBookLangMetaModal(added.id);
+    } else {
+      saveState();
+      renderReaderLibrary();
     }
   };
 
@@ -366,8 +354,7 @@
     return `${activeReaderBookId}_${activeReaderChapterIdx}`;
   }
 
-  const _origNextPageV209 = window.nextReaderPage;
-  window.nextReaderPage = function() {
+  window.pushReaderPageStack = function() {
     const b = (state.readerBooks || []).find(x => x.id === activeReaderBookId);
     const ch = b && b.chapters ? b.chapters[activeReaderChapterIdx] : null;
     if (ch && readerFlowMode === "pages") {
@@ -378,7 +365,6 @@
         _readerPageStack[k].push(cur);
       }
     }
-    if (typeof _origNextPageV209 === "function") _origNextPageV209();
   };
 
   window.prevReaderPage = function() {
@@ -415,7 +401,6 @@
   };
 
   // Single-pass renderReaderActiveChapter: exact full-height fit + interactive foreign words
-  const _origRenderActiveChV209 = window.renderReaderActiveChapter;
   window.renderReaderActiveChapter = function() {
     const b = (state.readerBooks || []).find(x => x.id === activeReaderBookId);
     if (!b) return;
@@ -726,57 +711,6 @@
     }
   }
 
-  const _origSetTimerV210 = window.setCustomReaderTimerMinutes;
-  window.setCustomReaderTimerMinutes = async function() {
-    if (typeof _origSetTimerV210 === "function") {
-      await _origSetTimerV210();
-    }
-    if (state && typeof readerTimerPresetMin === "number" && readerTimerPresetMin >= 1) {
-      state.readerTimerPresetMin = readerTimerPresetMin;
-      saveState();
-    }
-  };
-
-  const _origShowRdrScreenV210 = window.showReaderScreen;
-  if (typeof _origShowRdrScreenV210 === "function") {
-    window.showReaderScreen = function(screen) {
-      if (screen === "read") restoreReaderTimerFromState();
-      _origShowRdrScreenV210(screen);
-    };
-  }
+  window.restoreReaderTimerFromState = restoreReaderTimerFromState;
   setTimeout(restoreReaderTimerFromState, 400);
-
-
-  // ---------- 6. SYNC BOOKS <-> READERBOOKS & STEPSLOG <-> STEPSHISTORY ----------
-  const _origToggleBookReadV2103 = window.toggleCurrentBookReadStatus;
-  if (typeof _origToggleBookReadV2103 === "function") {
-    window.toggleCurrentBookReadStatus = function() {
-      _origToggleBookReadV2103();
-      const rb = (state.readerBooks || []).find(x => x.id === activeReaderBookId);
-      if (rb && Array.isArray(state.books)) {
-        const linked = state.books.find(b => b.readerBookId === rb.id || (b.title && b.title.toLowerCase() === (rb.title || "").toLowerCase()));
-        if (linked) {
-          linked.shelf = rb.isRead ? "read" : "reading";
-          saveState();
-          if (typeof renderBooks === "function") renderBooks();
-        }
-      }
-    };
-  }
-
-  const _origDelReaderBookV2103 = window.deleteCurrentReaderBook;
-  if (typeof _origDelReaderBookV2103 === "function") {
-    window.deleteCurrentReaderBook = async function() {
-      const delId = activeReaderBookId;
-      await _origDelReaderBookV2103();
-      const stillExists = (state.readerBooks || []).some(x => x.id === delId);
-      if (!stillExists && Array.isArray(state.books)) {
-        state.books.forEach(b => {
-          if (b.readerBookId === delId) delete b.readerBookId;
-        });
-        saveState();
-        if (typeof renderBooks === "function") renderBooks();
-      }
-    };
-  }
 })();

@@ -381,12 +381,7 @@
     }
     .err-word.picked { background: rgba(228, 138, 152, 0.25); border-color: var(--danger); color: var(--danger); }
 
-    /* Embedded Reader + Pure Fullscreen Mode */
-    .reader-container.is-fullscreen {
-      position: fixed; inset: 0; z-index: 2500; background: var(--bg-primary); border-radius: 0; border: none; margin: 0;
-      padding: calc(10px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom));
-      display: flex; flex-direction: column; overflow: hidden;
-    }
+    /* Embedded Reader */
     .reader-box {
       border: 1px solid var(--border-strong); border-radius: 16px; padding: 16px; margin-top: 8px;
       height: 54vh; min-height: 290px; overflow-y: hidden; font-size: 15px; line-height: 1.72;
@@ -400,13 +395,7 @@
     .reader-paper-sepia { background: #f2e8d5; color: #2b2116; }
     .reader-paper-oled { background: #000000; color: #dcdcdc; }
 
-    /* Floating Selection Action Bar in Reader */
-    .reader-sel-bar {
-      display: none; align-items: center; justify-content: space-between; gap: 6px;
-      background: var(--bg-card-solid); border: 1.5px solid var(--accent-soft); border-radius: 13px;
-      padding: 7px 10px; margin-top: 6px; box-shadow: var(--shadow);
-    }
-    .reader-sel-bar.show { display: flex; }
+
 
     /* Visual Circular Time-Timer Widget */
     .time-timer-card {
@@ -511,15 +500,9 @@
     .cal-cycle-bar.ovul { background: #6e98eb; }
     .cal-cycle-bar.luteal { background: rgba(180, 163, 224, 0.55); }
     .slider-range { width: 100%; accent-color: var(--accent-main); cursor: pointer; margin: 4px 0 0; }
-    .fs-exit-float { display: none; }
     .reader-container.is-fullscreen .hide-in-fs { display: none !important; }
-    .reader-container.is-fullscreen .fs-exit-float {
-      display: inline-flex; position: fixed; top: calc(8px + env(safe-area-inset-top)); right: 12px; z-index: 2600;
-      background: var(--bg-card-solid); border: 1px solid var(--border-strong);
-    }
-    .reader-container.is-fullscreen #rdr-screen-read { height: 100%; }
 
-    /* === V7 CUSTOM DIALOG, THEME BUILDER, COLOR SWATCHES, MED CALENDAR === */
+    /* ==================== КОМПОНЕНТЫ ИНТЕРФЕЙСА ==================== */
     .ui-dialog-backdrop {
       position: fixed; inset: 0; background: rgba(0,0,0,0.72); backdrop-filter: blur(8px);
       z-index: 6000; display: none; align-items: center; justify-content: center; padding: 16px;
@@ -563,7 +546,7 @@
     .reword-stage-step.done { border-color: var(--success); color: var(--success); }
 
 
-    /* === V9 T2000 POLISH, COMPACT PILLS, COLLAPSIBLE DOCTORS, UPDATE BANNER, AUTH === */
+    /* ==================== КОМПОНЕНТЫ ИНТЕРФЕЙСА ==================== */
     body { padding-bottom: 136px; }
     .corner-dock { right: 10px; bottom: 72px; gap: 8px; opacity: 0.88; transition: opacity 0.2s; }
     .corner-dock:hover, .corner-dock:active { opacity: 1; }
@@ -593,7 +576,7 @@
     }
 
 
-    /* === V11: SAFE-AREA (ANDROID 15+), TABLET LAYOUT, NON-OVERLAPPING TOAST & ALFRED, PEDOMETER === */
+    /* ==================== КОМПОНЕНТЫ ИНТЕРФЕЙСА ==================== */
     body {
       padding-top: max(12px, env(safe-area-inset-top, 0px));
       padding-bottom: calc(130px + env(safe-area-inset-bottom, 0px));
@@ -660,7 +643,7 @@
     }
 
 
-    /* === V14: FIX DOUBLE TOP SAFE-AREA, UNIFORM PROFILE MODAL HEIGHT, VAULT ACTION LABELS === */
+    /* ==================== КОМПОНЕНТЫ ИНТЕРФЕЙСА ==================== */
     body {
       padding-top: env(safe-area-inset-top, 0px) !important;
     }
@@ -710,7 +693,7 @@
       margin-bottom: 8px;
     }
 
-/* === V2.0.7: PROFILE TABS ALIGNMENT, HEADER UPDATE PILL, CUSTOM HSL PICKER, CLICKABLE PEDOMETER === */
+/* ==================== КОМПОНЕНТЫ ИНТЕРФЕЙСА ==================== */
 #modal-settings .pill-row {
   justify-content: flex-start !important;
   padding-left: 2px;
@@ -804,28 +787,11 @@
 }
 
 
-/* === V2.0.9: SAFE TOP STATUS-BAR SPACING, FULLSCREEN EXIT BUTTON, FOREIGN READER WORDS & FILTERS === */
+/* ==================== КОМПОНЕНТЫ ИНТЕРФЕЙСА ==================== */
 body {
   padding-top: max(28px, env(safe-area-inset-top, 0px)) !important;
 }
-.reader-container.is-fullscreen {
-  padding-top: max(34px, calc(10px + env(safe-area-inset-top, 0px))) !important;
-  padding-bottom: max(16px, calc(12px + env(safe-area-inset-bottom, 0px))) !important;
-}
-.reader-container.is-fullscreen .fs-exit-float {
-  top: max(34px, calc(10px + env(safe-area-inset-top, 0px))) !important;
-  right: 14px !important;
-  display: inline-flex !important;
-  align-items: center;
-  padding: 5px 11px;
-  font-size: 11.5px;
-  font-weight: 700;
-}
-.reader-container.is-fullscreen .reader-box {
-  margin-top: 38px !important;
-  flex: 1 !important;
-  height: auto !important;
-}
+
 .rdr-word {
   cursor: pointer;
   border-radius: 3px;
@@ -856,7 +822,7 @@ body {
 }
 
 
-/* === V2.10.0: MORNING ENERGY MODAL STYLING === */
+/* ==================== КОМПОНЕНТЫ ИНТЕРФЕЙСА ==================== */
 .me-options-list {
   display: flex;
   flex-direction: column;
@@ -938,7 +904,7 @@ body {
 }
 
 
-/* === V2.10.0: INTUITIVE ONBOARDING QUESTIONNAIRE === */
+/* ==================== КОМПОНЕНТЫ ИНТЕРФЕЙСА ==================== */
 .ob-mode-grid {
   display: flex;
   flex-direction: column;
@@ -996,7 +962,7 @@ body {
 }
 
 
-/* === V2.10.1: TOP SAFE-AREA SHIELD, HEADER TOOLS, CENTERED TOAST, CUSTOM CHECKBOXES, SWATCHES, CHEVRONS, PILL-ROW FIX === */
+/* ==================== КОМПОНЕНТЫ ИНТЕРФЕЙСА ==================== */
 .top-safe-shield {
   position: fixed;
   top: 0;
@@ -1157,7 +1123,7 @@ input[type="checkbox"]:checked::after {
 }
 
 
-/* === V2.10.2: OPAQUE SELECTS, NO-FARM / NO-FINANCE CLEAN HIDING, TODAY DATE BADGE, CALENDAR TASK ROWS === */
+/* ==================== КОМПОНЕНТЫ ИНТЕРФЕЙСА ==================== */
 select,
 .select {
   background-color: var(--bg-card-solid) !important;
@@ -1218,7 +1184,7 @@ body.no-finance-mode .today-ring-grid-single {
 }
 
 
-/* === V2.10.3: COMPACT FOCUS STRIP, FLOW INTENSITY PILLS, WEEKLY TASKS MODE === */
+/* ==================== КОМПОНЕНТЫ ИНТЕРФЕЙСА ==================== */
 .focus-banner.focus-banner-compact {
   display: flex;
   flex-direction: row;
@@ -1304,34 +1270,34 @@ body.no-budget-widget .today-ring-grid-single { grid-template-columns:1fr !impor
 
 /* True edge-to-edge fullscreen: no card borders, no outer margins, no bottom buttons */
 .reader-container.is-fullscreen {
-  position: fixed !important;
-  inset: 0 !important;
-  z-index: 2500 !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  border: none !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-  display: flex !important;
-  flex-direction: column !important;
-  overflow: hidden !important;
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 .reader-container.is-fullscreen #rdr-screen-read {
-  height: 100% !important;
-  width: 100% !important;
+  height: 100%;
+  width: 100%;
   display: flex;
   flex-direction: column;
   position: relative;
 }
 .reader-container.is-fullscreen .reader-box {
-  margin: 0 !important;
-  border: none !important;
-  border-radius: 0 !important;
-  flex: 1 !important;
-  height: 100% !important;
-  max-height: none !important;
-  padding: max(38px, calc(12px + env(safe-area-inset-top, 0px))) 18px max(22px, calc(12px + env(safe-area-inset-bottom, 0px))) 18px !important;
-  background: transparent !important;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  flex: 1;
+  height: 100%;
+  max-height: none;
+  padding: max(38px, calc(12px + env(safe-area-inset-top, 0px))) 18px max(22px, calc(12px + env(safe-area-inset-bottom, 0px))) 18px;
+  background: transparent;
 }
 .reader-container.is-fullscreen #rdr-bottom-controls {
   display: none !important;
@@ -1482,7 +1448,7 @@ body.no-budget-widget .today-ring-grid-single { grid-template-columns:1fr !impor
   padding-bottom: 92px;
 }
 
-/* ==================== V2.12.0: PROFILE TABS, HELPER TAB, UNIFORM MODULES MODAL, SCROLLABLE DICT ==================== */
+/* ==================== КОМПОНЕНТЫ ИНТЕРФЕЙСА ==================== */
 #modal-settings .modal-sheet {
   height: 84vh;
   max-height: 84vh;
@@ -1490,19 +1456,21 @@ body.no-budget-widget .today-ring-grid-single { grid-template-columns:1fr !impor
   flex-direction: column;
 }
 #modal-settings .settings-tabs-row {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 4px;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
   margin-bottom: 12px;
-  overflow: visible;
+  padding-bottom: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
   flex-shrink: 0;
 }
+#modal-settings .settings-tabs-row::-webkit-scrollbar { display: none; }
 #modal-settings .settings-tabs-row .seg-pill {
-  padding: 6px 4px;
-  font-size: 11px;
+  flex: 0 0 auto;
+  padding: 7px 13px;
+  font-size: 12px;
   text-align: center;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 #modal-settings .settings-pane-scroll {
@@ -1584,4 +1552,76 @@ body.no-budget-widget .today-ring-grid-single { grid-template-columns:1fr !impor
   min-height: 122px !important;
   resize: vertical;
   line-height: 1.45;
+}
+
+/* Finance wallet clean 2-row header */
+.fin-wallet-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.fin-wallet-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.15fr;
+  gap: 7px;
+  margin-top: 10px;
+}
+.fin-wallet-actions .btn {
+  width: 100%;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+/* Spacious clean Helper Chat modal */
+#modal-butler-chat .modal-sheet {
+  height: 76vh;
+  max-height: 76vh;
+  display: flex;
+  flex-direction: column;
+}
+.bc-chat-log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 2px 10px;
+  margin-bottom: 10px;
+}
+.bc-msg {
+  max-width: 88%;
+  padding: 9px 12px;
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.bc-msg-bot {
+  align-self: flex-start;
+  background: rgba(128, 128, 128, 0.1);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  border-bottom-left-radius: 4px;
+}
+.bc-msg-user {
+  align-self: flex-end;
+  background: var(--accent-btn);
+  color: var(--accent-btn-text);
+  border-bottom-right-radius: 4px;
+}
+.bc-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+.bc-input-row textarea {
+  flex: 1;
+  margin-bottom: 0;
+  min-height: 44px;
+  max-height: 108px;
+  resize: none;
 }

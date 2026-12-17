@@ -272,6 +272,7 @@
       diag.lastError = e && e.message ? e.message : String(e);
     }
     renderNativeDiag();
+    if (typeof window.enhancePedometerClickableChart === "function") window.enhancePedometerClickableChart();
   };
 
   window.restartPedometerSensor = async function() {
@@ -322,6 +323,7 @@
   };
 
   window.openPedometerModal = function() {
+    window._pedSelectedDate = todayStr();
     const dEl = document.getElementById("ped-man-date");
     const vEl = document.getElementById("ped-man-val");
     if (dEl) dEl.value = todayStr();
@@ -486,9 +488,7 @@
   };
 
 
-  const _origRenderBodyPed = window.renderBody;
-  window.renderBody = function() {
-    if (typeof _origRenderBodyPed === "function") _origRenderBodyPed();
+  window.onAfterRenderBodyPedometer = function() {
     updatePedPauseButtonsUI();
     renderStepsCardV14();
   };
@@ -509,10 +509,10 @@
 // --- Кликабельные дни на графике 7/30 дней и объединение хранилищ шагов ---
 (function() {
   // ---------- 2. CLICKABLE DAYS IN PEDOMETER CHART (7D & 30D) ----------
-  let pedSelectedDate = null;
+  window._pedSelectedDate = null;
 
   window.selectPedometerDay = function(ds) {
-    pedSelectedDate = ds;
+    window._pedSelectedDate = ds;
     if (typeof window.renderPedometerModal === "function") {
       window.renderPedometerModal();
     }
@@ -526,12 +526,10 @@
     return parts.length === 3 ? `${parts[2]}.${parts[1]}` : ds;
   }
 
-  const _origRenderPedModalV207 = window.renderPedometerModal;
-  window.renderPedometerModal = function() {
-    if (typeof _origRenderPedModalV207 === "function") _origRenderPedModalV207();
+  window.enhancePedometerClickableChart = function() {
     if (!state || !state.body) return;
     const td = todayStr();
-    if (!pedSelectedDate) pedSelectedDate = td;
+    if (!window._pedSelectedDate) window._pedSelectedDate = td;
 
     const log = state.body.stepsLog || {};
     const legacy = state.stepsHistory || {};
@@ -544,7 +542,7 @@
       return 0;
     }
 
-    const selSteps = getStepsForDate(pedSelectedDate);
+    const selSteps = getStepsForDate(window._pedSelectedDate);
     const weightKg = parseFloat(state.body.weight) || 62;
     const heightCm = parseFloat(state.profile && state.profile.height) || 168;
     const strideM = (heightCm * 0.415) / 100;
@@ -557,7 +555,7 @@
     if (elToday) {
       elToday.textContent = selSteps.toLocaleString("ru-RU");
       const lbl = elToday.nextElementSibling;
-      if (lbl) lbl.textContent = `Шагов (${formatShortRuDate(pedSelectedDate)})`;
+      if (lbl) lbl.textContent = `Шагов (${formatShortRuDate(window._pedSelectedDate)})`;
     }
     if (elKcal) elKcal.textContent = `${kcal} ккал`;
     if (elKm) elKm.textContent = `${km.toFixed(2)} км`;
@@ -580,7 +578,7 @@
         const bh = it.v > 0 ? Math.max(10, Math.round(((H - padB - padT) * it.v) / maxV)) : 3;
         const x = Math.round(8 + idx * stepX + (stepX - barW) / 2);
         const y = H - padB - bh;
-        const isSel = it.ds === pedSelectedDate;
+        const isSel = it.ds === window._pedSelectedDate;
         const fill = isSel ? "var(--accent-btn)" : (it.ds === td ? "var(--accent-main)" : "var(--accent-soft)");
         const showLbl = data.length <= 7 || idx % 5 === 0 || idx === data.length - 1;
         return `
@@ -594,11 +592,7 @@
     }
   };
 
-  const _origOpenPedV207 = window.openPedometerModal;
-  window.openPedometerModal = function() {
-    pedSelectedDate = todayStr();
-    if (typeof _origOpenPedV207 === "function") _origOpenPedV207();
-  };
+
 
 
   function unifyStepsStores() {
@@ -625,7 +619,7 @@
  * проверка обновлений и единая точка старта приложения (bootstrapApp).
  */
 (function() {
-  const APP_VERSION = "2.11.1";
+  const APP_VERSION = "2.11.2";
   const VERSION_JSON_URLS = [
     "https://raw.githubusercontent.com/sa-ksu/ADHDtracker/main/version.json",
     "https://raw.githubusercontent.com/sa-ksu/AHDHtracker/main/version.json"
@@ -680,8 +674,8 @@
       actBtn.className = "btn btn-ghost btn-pill";
       actBtn.onclick = signOutCloud;
     } else {
-      emailEl.textContent = "Локальный режим (без входа)";
-      if (statusEl) statusEl.textContent = statusMsg || "Войдите, чтобы данные синхронизировались между устройствами";
+      emailEl.textContent = "Аккаунт не подключён";
+      if (statusEl) statusEl.textContent = statusMsg || "Войдите, чтобы синхронизировать данные между устройствами";
       if (syncBtn) syncBtn.style.display = "none";
       actBtn.textContent = "Войти";
       actBtn.className = "btn btn-pill";
@@ -718,7 +712,7 @@
   window.submitAuthForm = async function() {
     const sb = initSupabaseClient();
     if (!sb) return showAuthError("Нет подключения к облачному модулю (проверьте интернет).");
-    const email = (document.getElementById("auth-email")?.value || "").trim();
+    const email = (document.getElementById("auth-email")?.value || "").trim().toLowerCase();
     const password = (document.getElementById("auth-password")?.value || "");
     if (!email || !email.includes("@")) return showAuthError("Введите корректный Email.");
     if (password.length < 6) return showAuthError("Пароль должен быть не короче 6 символов.");
@@ -777,7 +771,7 @@
     if (sb) await sb.auth.signOut();
     sbUser = null;
     lastKnownCloudTs = 0;
-    updateCloudAccountUI("Выход выполнен (локальный режим)");
+    updateCloudAccountUI();
     showToast("Выход из аккаунта выполнен");
   };
 
@@ -1136,11 +1130,10 @@
   };
 
   // ---------- 3. ЕДИНАЯ ИНИЦИАЛИЗАЦИЯ ПРИЛОЖЕНИЯ ----------
-  const _origBootstrapBase = window.bootstrapApp;
   window.bootstrapApp = async function() {
     window.__t2000Booting = true;
     try {
-      if (typeof _origBootstrapBase === "function") await _origBootstrapBase();
+      if (typeof bootstrapBaseApp === "function") await bootstrapBaseApp();
       if (typeof window.initThemeEngineOnBoot === "function") window.initThemeEngineOnBoot();
       if (typeof window.applyCalorieVisibility === "function") window.applyCalorieVisibility();
       if (typeof window.syncMaleCycleVisibility === "function") window.syncMaleCycleVisibility();
@@ -1176,9 +1169,10 @@
           const prevId = sbUser && sbUser.id;
           sbUser = session && session.user ? session.user : null;
           updateCloudAccountUI();
-          if (sbUser && sbUser.id !== prevId) {
+          if (sbUser && (sbUser.id !== prevId || event === "SIGNED_IN" || event === "USER_UPDATED" || event === "PASSWORD_RECOVERY")) {
+            lastKnownCloudTs = 0;
             subscribeRealtimeSync();
-            checkAndPullRemoteChanges(true);
+            syncCloudOnLogin(true);
           } else if (!sbUser) {
             unsubscribeRealtimeSync();
           }
@@ -1356,7 +1350,10 @@
         showErr(translateAuthError(error.message));
       } else {
         if (typeof closeModal === "function") closeModal("modal-new-password");
-        if (typeof showToast === "function") showToast("Пароль успешно изменён");
+        if (typeof window.syncCloudNow === "function") {
+          await window.syncCloudNow(false);
+        }
+        if (typeof showToast === "function") showToast("Пароль обновлён, данные синхронизированы");
       }
     } catch (e) {
       showErr("Ошибка сети. Проверь интернет и попробуй ещё раз.");
@@ -1371,7 +1368,7 @@
   window.sendPasswordReset = async function () {
     const sb = getAuthSb();
     if (!sb) return uiAlert("Нет подключения к сети.");
-    const emailInput = (document.getElementById("auth-email")?.value || "").trim();
+    const emailInput = (document.getElementById("auth-email")?.value || "").trim().toLowerCase();
     const email = emailInput || (await uiPrompt("Введи почту, на которую зарегистрирован аккаунт:", "", "Восстановление пароля"));
     if (!email || !email.includes("@")) return uiAlert("Введи корректный Email.");
 
@@ -1380,7 +1377,7 @@
       : window.location.origin + window.location.pathname;
 
     try {
-      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo });
+      const { error } = await sb.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo });
       if (error) return uiAlert(translateAuthError(error.message));
       uiAlert(
         "Письмо отправлено на " +
@@ -1409,11 +1406,11 @@
 
       if (accessToken && refreshToken) {
         const { error } = await sb.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
-        if (!error) window.openNewPasswordModal();
+        if (!error) { if (typeof window.syncCloudNow === "function") window.syncCloudNow(false); window.openNewPasswordModal(); }
         else uiAlert(translateAuthError(error.message));
       } else if (code) {
         const { error } = await sb.auth.exchangeCodeForSession(code);
-        if (!error) window.openNewPasswordModal();
+        if (!error) { if (typeof window.syncCloudNow === "function") window.syncCloudNow(false); window.openNewPasswordModal(); }
         else uiAlert(translateAuthError(error.message));
       }
     } catch (e) {
@@ -1457,27 +1454,6 @@
     document.addEventListener("DOMContentLoaded", initAuthFix);
   } else {
     initAuthFix();
-  }
-})();
-
-// --- Проверка ссылки сброса пароля при холодном старте приложения ---
-(function() {
-  // Cold-start deep link check for password reset
-  async function checkColdStartRecoveryLink() {
-    try {
-      const CapApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
-      if (CapApp && typeof CapApp.getLaunchUrl === "function") {
-        const res = await CapApp.getLaunchUrl();
-        if (res && res.url && res.url.includes("reset-password") && typeof window.openNewPasswordModal === "function") {
-          window.openNewPasswordModal();
-        }
-      }
-    } catch (e) {}
-  }
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", checkColdStartRecoveryLink);
-  } else {
-    setTimeout(checkColdStartRecoveryLink, 400);
   }
 })();
 
@@ -1772,48 +1748,12 @@
     showToast("Сейф очищен");
   };
 
-  // Hook vault mutators to re-encrypt before saving
-  const _origSaveVaultItemV208 = window.saveVaultItem;
-  if (typeof _origSaveVaultItemV208 === "function") {
-    window.saveVaultItem = async function() {
-      _origSaveVaultItemV208();
-      if (isVaultEncrypted() && _vaultUnlocked) {
-        await reEncryptInMemoryVault();
-        saveState();
-      }
-    };
-  }
-
-  const _origDeleteVaultItemV208 = window.deleteVaultItem;
-  if (typeof _origDeleteVaultItemV208 === "function") {
-    window.deleteVaultItem = async function(id) {
-      await _origDeleteVaultItemV208(id);
-      if (isVaultEncrypted() && _vaultUnlocked) {
-        await reEncryptInMemoryVault();
-        saveState();
-      }
-    };
-  }
-
-  const _origSaveVaultBioV208 = window.saveVaultBio;
-  if (typeof _origSaveVaultBioV208 === "function") {
-    window.saveVaultBio = async function() {
-      _origSaveVaultBioV208();
-      if (isVaultEncrypted() && _vaultUnlocked) {
-        await reEncryptInMemoryVault();
-        saveState();
-      }
-    };
-  }
-
-  // Refresh vault security UI when opening Vault tab
-  const _origSwitchTabV208 = window.switchSettingsTab;
-  if (typeof _origSwitchTabV208 === "function") {
-    window.switchSettingsTab = function(tab) {
-      _origSwitchTabV208(tab);
-      if (tab === "vault") renderVaultSecurityUI();
-    };
-  }
+  window.syncVaultEncryptionIfUnlocked = async function() {
+    if (isVaultEncrypted() && _vaultUnlocked) {
+      await reEncryptInMemoryVault();
+      saveState();
+    }
+  };
 })();
 
 /**
@@ -2157,6 +2097,7 @@
 
   // Override loadBookFile to use the new universal parser
   window.loadBookFile = async function(input) {
+    if (typeof window.ensureReaderCategoryFolders === "function") window.ensureReaderCategoryFolders();
     const file = input && input.files && input.files[0];
     if (!file) return;
     try {
@@ -2181,7 +2122,8 @@
       if (!Array.isArray(state.readerBooks)) state.readerBooks = [];
       state.readerBooks.unshift(newBook);
       saveState();
-      if (typeof renderReaderLibrary === "function") renderReaderLibrary();
+      if (typeof window.onBookFileLoadedForeignMeta === "function") window.onBookFileLoadedForeignMeta(newBook);
+      else if (typeof renderReaderLibrary === "function") renderReaderLibrary();
       showToast(`Книга «${newBook.title}» загружена (${chapters.length} гл.)`);
     } catch (e) {
       uiAlert("Не удалось разобрать файл: " + (e && e.message ? e.message : String(e)));
@@ -2264,10 +2206,8 @@
   };
 
   // ---------- 3. ENHANCED RENDER READER LIBRARY (FOLDERS + FOREIGN FILTERS + RECS + BADGES) ----------
-  const _origRenderRdrLibV209 = window.renderReaderLibrary;
-  window.renderReaderLibrary = function() {
-    ensureReaderCategoryFolders();
-    if (typeof _origRenderRdrLibV209 === "function") _origRenderRdrLibV209();
+  window.ensureReaderCategoryFolders = ensureReaderCategoryFolders;
+  window.enhanceReaderLibraryForeignUI = function() {
 
     const grid = document.getElementById("rdr-books-grid");
     if (!grid) return;
@@ -2414,10 +2354,7 @@
   };
 
   // Add "Язык / полка" button on Book Detail screen
-  const _origRenderBookDetailV209 = window.renderReaderBookDetail;
-  window.renderReaderBookDetail = function() {
-    ensureReaderCategoryFolders();
-    if (typeof _origRenderBookDetailV209 === "function") _origRenderBookDetailV209();
+  window.enhanceReaderBookDetailForeignUI = function() {
     const b = (state.readerBooks || []).find(x => x.id === activeReaderBookId);
     if (!b) return;
     const metaEl = document.getElementById("rdr-bk-detail-meta");
@@ -2439,28 +2376,21 @@
     }
   };
 
-  // Hook loadBookFile so uploaded books respect current folder & open language/level modal if on foreign shelf
-  const _origLoadBookV209 = window.loadBookFile;
-  window.loadBookFile = async function(input) {
-    ensureReaderCategoryFolders();
-    const beforeIds = new Set((state.readerBooks || []).map(b => b.id));
-    await _origLoadBookV209(input);
-    const added = (state.readerBooks || []).find(b => !beforeIds.has(b.id));
-    if (added) {
-      const curF = typeof activeReaderFolder !== "undefined" ? activeReaderFolder : "unread";
-      if (curF !== "read" && curF !== "unread") {
-        added.folderId = curF;
-      }
-      if (curF === "foreign") {
-        added.lang = foreignFilterLang !== "all" ? foreignFilterLang : "en";
-        added.level = foreignFilterLevel !== "all" ? foreignFilterLevel : "B1";
-        saveState();
-        renderReaderLibrary();
-        window.openBookLangMetaModal(added.id);
-      } else {
-        saveState();
-        renderReaderLibrary();
-      }
+  window.onBookFileLoadedForeignMeta = function(added) {
+    if (!added) return;
+    const curF = typeof activeReaderFolder !== "undefined" ? activeReaderFolder : "unread";
+    if (curF !== "read" && curF !== "unread") {
+      added.folderId = curF;
+    }
+    if (curF === "foreign") {
+      added.lang = foreignFilterLang !== "all" ? foreignFilterLang : "en";
+      added.level = foreignFilterLevel !== "all" ? foreignFilterLevel : "B1";
+      saveState();
+      renderReaderLibrary();
+      window.openBookLangMetaModal(added.id);
+    } else {
+      saveState();
+      renderReaderLibrary();
     }
   };
 
@@ -2559,8 +2489,7 @@
     return `${activeReaderBookId}_${activeReaderChapterIdx}`;
   }
 
-  const _origNextPageV209 = window.nextReaderPage;
-  window.nextReaderPage = function() {
+  window.pushReaderPageStack = function() {
     const b = (state.readerBooks || []).find(x => x.id === activeReaderBookId);
     const ch = b && b.chapters ? b.chapters[activeReaderChapterIdx] : null;
     if (ch && readerFlowMode === "pages") {
@@ -2571,7 +2500,6 @@
         _readerPageStack[k].push(cur);
       }
     }
-    if (typeof _origNextPageV209 === "function") _origNextPageV209();
   };
 
   window.prevReaderPage = function() {
@@ -2608,7 +2536,6 @@
   };
 
   // Single-pass renderReaderActiveChapter: exact full-height fit + interactive foreign words
-  const _origRenderActiveChV209 = window.renderReaderActiveChapter;
   window.renderReaderActiveChapter = function() {
     const b = (state.readerBooks || []).find(x => x.id === activeReaderBookId);
     if (!b) return;
@@ -2919,59 +2846,8 @@
     }
   }
 
-  const _origSetTimerV210 = window.setCustomReaderTimerMinutes;
-  window.setCustomReaderTimerMinutes = async function() {
-    if (typeof _origSetTimerV210 === "function") {
-      await _origSetTimerV210();
-    }
-    if (state && typeof readerTimerPresetMin === "number" && readerTimerPresetMin >= 1) {
-      state.readerTimerPresetMin = readerTimerPresetMin;
-      saveState();
-    }
-  };
-
-  const _origShowRdrScreenV210 = window.showReaderScreen;
-  if (typeof _origShowRdrScreenV210 === "function") {
-    window.showReaderScreen = function(screen) {
-      if (screen === "read") restoreReaderTimerFromState();
-      _origShowRdrScreenV210(screen);
-    };
-  }
+  window.restoreReaderTimerFromState = restoreReaderTimerFromState;
   setTimeout(restoreReaderTimerFromState, 400);
-
-
-  // ---------- 6. SYNC BOOKS <-> READERBOOKS & STEPSLOG <-> STEPSHISTORY ----------
-  const _origToggleBookReadV2103 = window.toggleCurrentBookReadStatus;
-  if (typeof _origToggleBookReadV2103 === "function") {
-    window.toggleCurrentBookReadStatus = function() {
-      _origToggleBookReadV2103();
-      const rb = (state.readerBooks || []).find(x => x.id === activeReaderBookId);
-      if (rb && Array.isArray(state.books)) {
-        const linked = state.books.find(b => b.readerBookId === rb.id || (b.title && b.title.toLowerCase() === (rb.title || "").toLowerCase()));
-        if (linked) {
-          linked.shelf = rb.isRead ? "read" : "reading";
-          saveState();
-          if (typeof renderBooks === "function") renderBooks();
-        }
-      }
-    };
-  }
-
-  const _origDelReaderBookV2103 = window.deleteCurrentReaderBook;
-  if (typeof _origDelReaderBookV2103 === "function") {
-    window.deleteCurrentReaderBook = async function() {
-      const delId = activeReaderBookId;
-      await _origDelReaderBookV2103();
-      const stillExists = (state.readerBooks || []).some(x => x.id === delId);
-      if (!stillExists && Array.isArray(state.books)) {
-        state.books.forEach(b => {
-          if (b.readerBookId === delId) delete b.readerBookId;
-        });
-        saveState();
-        if (typeof renderBooks === "function") renderBooks();
-      }
-    };
-  }
 })();
 
 /**
@@ -3119,9 +2995,7 @@
   const HEALTH_TPL_URL = "https://raw.githubusercontent.com/sa-ksu/ADHDtracker/main/www/data/health-templates.json";
 
   // ---------- 1. CYCLE CALENDAR: PHASE COLORS + INTERACTIVE HERO ----------
-  const _origRenderCycle = window.renderCycleCalendar;
-  window.renderCycleCalendar = function() {
-    if (typeof _origRenderCycle === "function") _origRenderCycle();
+  window.enhanceCycleCalendarHero = function() {
     if (typeof getCycleDayAndPhase !== "function") return;
 
     const td = todayStr();
@@ -3203,9 +3077,7 @@
     if (typeof renderCycleCalendar === "function") renderCycleCalendar();
   };
 
-  const _origRenderCycleBar = window.renderCycleDayBar;
-  window.renderCycleDayBar = function() {
-    if (typeof _origRenderCycleBar === "function") _origRenderCycleBar();
+  window.enhanceCycleDayBarUI = function() {
       const bar = document.getElementById("cycle-selected-day-bar");
       if (!bar || !state) return;
       const ds = selectedCycleDayStr || todayStr();
@@ -3285,21 +3157,7 @@
     }
   };
 
-  const _origGynSummary = window.showGynecologistSummary;
-  window.showGynecologistSummary = function () {
-    const medLines = [];
-    Object.entries(state.cycle.logs || {}).forEach(([ds, l]) => {
-      if (l && Array.isArray(l.unplannedMeds) && l.unplannedMeds.length) {
-        medLines.push(`${ds}: ${l.unplannedMeds.map((m) => m.name + (m.dose ? " " + m.dose : "")).join(", ")}`);
-      }
-    });
-    if (!medLines.length && typeof _origGynSummary === "function") return _origGynSummary();
-    const blocks = typeof getCycleBlocks === "function" ? getCycleBlocks() : [];
-    const lastBlk = blocks[blocks.length - 1];
-    uiAlert(
-      `Сводка для врача:\n• Последние месячные: ${lastBlk ? `${lastBlk.start} — ${lastBlk.end} (${lastBlk.duration} дн.)` : state.cycle.lastStart || "—"}\n• Средняя длина цикла: ${state.cycle.length || 28} дн.\n• Незапланированные лекарства:\n${medLines.slice(-10).join("\n")}`
-    );
-  };
+
 
 
   // ---------- 8. DATE OF BIRTH + MALE/FEMALE BMR FIX + CLOUD HEALTH TEMPLATES ----------
@@ -3324,23 +3182,7 @@
     };
   }
 
-  // Fix BMR gender constant (+5 for male, -161 for female) & use DOB age
-  const _origGetKbzhu = window.getKbzhuTargets;
-  window.getKbzhuTargets = function (dateStr = todayStr()) {
-    if (state && state.profile && state.profile.dob) {
-      state.profile.age = calcAgeFromDob(state.profile.dob, state.profile.age);
-    }
-    const res = typeof _origGetKbzhu === "function" ? _origGetKbzhu(dateStr) : null;
-    if (res && state && state.profile && state.profile.gender === "male") {
-      // Original formula subtracted 161; male Mifflin-St Jeor adds +5 (diff +166)
-      res.bmr += 166;
-      res.tdee += 166;
-      const pctVal = typeof state.body.deficitPct === "number" ? state.body.deficitPct : 15;
-      const gm = state.body.goalMode || "lose";
-      res.targetKcal = gm === "lose" ? Math.round(res.tdee * Math.max(0.5, 1 - pctVal / 100)) : gm === "gain" ? Math.round(res.tdee * (1 + pctVal / 100)) : res.tdee;
-    }
-    return res;
-  };
+
 
   // Fallback embedded health templates (loaded from cloud JSON first, falls back here if offline)
   const FALLBACK_HEALTH_TEMPLATES = {
@@ -4094,13 +3936,7 @@
     showToast("Файл удалён");
   };
 
-  const _origRenderDocsMed = window.renderDoctorsAndMeds;
-  if (typeof _origRenderDocsMed === "function") {
-    window.renderDoctorsAndMeds = function() {
-      _origRenderDocsMed();
-      if (typeof window.renderMedicalFilesList === "function") window.renderMedicalFilesList();
-    };
-  }
+
 
   setTimeout(() => {
     if (typeof window.renderMedicalFilesList === "function") window.renderMedicalFilesList();
@@ -4115,19 +3951,9 @@
   const SUPABASE_KEY = "sb_publishable_KfVf66EX-x6srIjRzTvS6w_o_fvtcF1";
   const HELPER_CHAT_URL = SUPABASE_URL + "/functions/v1/helper-chat";
 
-  // ---------- 4. FIX BUTLER / AKAKY CANCEL & DELETE INTENT ----------
-  const _origProcessButlerV2102 = window.processButlerInput;
-  window.processButlerInput = function() {
-    const inp = document.getElementById("bc-user-msg");
-    const raw = inp ? inp.value.trim() : "";
-    if (!raw) return;
+  function tryHandleCancelIntent(raw) {
     const low = raw.toLowerCase().replace(/ё/g, "е");
-
-    const isCancelIntent = /(отмен|удал|убер|убра|вычерк|не буду|уничтож)/.test(low);
-    if (!isCancelIntent) {
-      if (typeof _origProcessButlerV2102 === "function") _origProcessButlerV2102();
-      return;
-    }
+    if (!/(отмен|удал|убер|убра|вычерк|не буду|уничтож)/.test(low)) return false;
 
     const stopWords = new Set(["отмени", "отменить", "удали", "удалить", "убери", "убрать", "дела", "дело", "задачу", "задачи", "пожалуйста", "сегодня", "все", "эти", "эту", "это", "не", "буду", "надо", "нужно", "мне", "просто"]);
     const stems = low.split(/[^а-яa-z0-9]+/)
@@ -4136,10 +3962,7 @@
 
     const td = todayStr();
     const removedNames = [];
-    const beforeCount = (state.tasks || []).length;
-
     if (stems.length === 0 && /(все|эти)/.test(low)) {
-      // Cancel all uncompleted tasks for today
       state.tasks = (state.tasks || []).filter(t => {
         if (t.date === td && !t.done) {
           removedNames.push(t.name);
@@ -4161,24 +3984,25 @@
       });
     }
 
-    const replyBox = document.getElementById("bc-reply-box");
-    const h = typeof getActiveHelper === "function" ? getActiveHelper() : { name: "Помощник" };
+    const msg = removedNames.length
+      ? `Убрано из плана: ${[...new Set(removedNames)].join(", ")}.`
+      : "Не нашёл подходящих невыполненных дел для отмены. Назовите ключевое слово из названия задачи.";
     if (removedNames.length) {
       saveState();
       if (typeof renderAll === "function") renderAll();
-      const uniq = [...new Set(removedNames)];
-      const msg = `Убрано из плана: ${uniq.join(", ")}.`;
-      if (replyBox) { replyBox.style.display = "block"; replyBox.textContent = msg; }
       showToast(msg);
-    } else {
-      const msg = "Не нашёл подходящих невыполненных дел для отмены. Назови ключевое слово из названия задачи.";
-      if (replyBox) { replyBox.style.display = "block"; replyBox.textContent = msg; }
     }
-    if (inp) inp.value = "";
-  };
+    if (typeof appendButlerChatBubble === "function") {
+      appendButlerChatBubble("user", raw);
+      appendButlerChatBubble("bot", msg);
+    } else {
+      const rb = document.getElementById("bc-reply-box");
+      if (rb) rb.textContent = msg;
+    }
+    return true;
+  }
 
-
-  // ---------- 11. AKAKIY / ALFRED / JARVIS: HEADER RESTORE, AI CHAT, ACTIONS & LOCAL NOTIFICATIONS ----------
+  // ---------- ПОМОЩНИК: ИИ-ЧАТ, ДЕЙСТВИЯ И УМНЫЕ УВЕДОМЛЕНИЯ ---------- / ALFRED / JARVIS: HEADER RESTORE, AI CHAT, ACTIONS & LOCAL NOTIFICATIONS ----------
   function ensureHelperVisibleInHeader() {
     if (!state || !state.uiPrefs) return;
     const wrap = document.getElementById("corner-helper-wrap");
@@ -4264,31 +4088,20 @@
     scheduleNativeHelperNotifications();
   }
 
-  // Wire helper chat to Supabase Edge Function helper-chat + paperclip for attaching analyses
+  // Clean helper chat modal (no analysis attachment clutter)
   function enhanceHelperChatModal() {
-    const msgEl = document.getElementById("bc-user-msg");
-    if (!msgEl || document.getElementById("bc-attach-analysis-btn")) return;
-    const bar = document.createElement("div");
-    bar.style.cssText = "display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;";
-    bar.innerHTML = `
-      <label id="bc-attach-analysis-btn" class="btn btn-ghost btn-pill" style="cursor:pointer; font-size:11px; padding:4px 9px;">
-        <span>📎 Прикрепить анализ</span>
-        <input type="file" accept="image/*,.pdf,.doc,.docx,.txt" style="display:none;" onchange="handleMedicalFileUpload(this)">
-      </label>
-      <span style="font-size:10.5px; color:var(--text-muted);">ИИ-помощник (OpenRouter)</span>
-    `;
-    msgEl.parentNode.insertBefore(bar, msgEl);
+    const stray = document.getElementById("bc-attach-analysis-btn");
+    if (stray && stray.parentNode) stray.parentNode.remove();
   }
 
-  const _origProcessButler = window.processButlerInput;
   window.processButlerInput = async function () {
     const inp = document.getElementById("bc-user-msg");
-    const replyBox = document.getElementById("bc-reply-box");
     const raw = inp ? inp.value.trim() : "";
     if (!raw) return;
+    if (tryHandleCancelIntent(raw)) { if (inp) inp.value = ""; return; }
 
     const h = typeof getActiveHelper === "function" ? getActiveHelper() : { persona: "akakiy" };
-    const addr = (state.profile && state.profile.addressForm) || (state.profile && state.profile.name) || "хозяйка";
+    const addr = (state.profile && state.profile.addressForm) || (state.profile && state.profile.name) || "";
     const td = todayStr();
     const ctx = {
       today: td,
@@ -4297,7 +4110,12 @@
       reminders: (state.reminders || []).slice(0, 10)
     };
 
-    if (replyBox) replyBox.textContent = "Думаю...";
+    if (typeof appendButlerChatBubble === "function") {
+      appendButlerChatBubble("user", raw);
+    }
+    const thinkingBubble = typeof appendButlerChatBubble === "function"
+      ? appendButlerChatBubble("bot", "Думаю...")
+      : document.getElementById("bc-reply-box");
     if (inp) inp.value = "";
 
     try {
@@ -4309,50 +4127,84 @@
       if (res.ok) {
         const data = await res.json();
         if (data && data.reply) {
-          if (replyBox) replyBox.textContent = data.reply;
+          if (thinkingBubble) thinkingBubble.textContent = data.reply;
           executeHelperActions(data.actions || []);
-          if (typeof summonButler === "function") summonButler(data.reply);
           return;
         }
       }
     } catch (e) {}
 
     // Offline fallback to local handler
+    if (thinkingBubble && thinkingBubble.id !== "bc-reply-box") thinkingBubble.remove();
     if (inp) inp.value = raw;
-    if (typeof _origProcessButler === "function") _origProcessButler();
+    if (typeof processButlerInputOffline === "function") processButlerInputOffline();
   };
 
-  // Native Local Notifications (4 daily check-ins + exact times for tasks/meds)
+  // Smart Native Local Notifications: cancel stale, fire ONLY for unfinished timed tasks & optional unfinished-tasks check-in, with cat icon
   async function scheduleNativeHelperNotifications() {
     try {
       const LN = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
-      if (!LN || !state || state.uiPrefs?.showHelperFab === false) return;
+      if (!LN || !state) return;
+
+      // Always clear previously scheduled notifications first so completed tasks never fire
+      try {
+        const pending = await LN.getPending();
+        if (pending && Array.isArray(pending.notifications) && pending.notifications.length) {
+          await LN.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
+        }
+      } catch (e) {}
+
+      if (state.uiPrefs && state.uiPrefs.showHelperFab === false) return;
       const perm = await LN.requestPermissions();
       if (!perm || perm.display !== "granted") return;
 
-      const h = typeof getActiveHelper === "function" ? getActiveHelper() : { name: "Акакий", persona: "akakiy" };
-      const addr = (state.profile && state.profile.addressForm) || "хозяйка";
-      const notifs = [
-        { id: 9001, title: h.name, body: `Доброе утро, ${addr}! Пора взглянуть на план дня.`, schedule: { on: { hour: 9, minute: 0 }, repeats: true } },
-        { id: 9002, title: h.name, body: `${addr}, середина дня — проверим, что уже закрыто?`, schedule: { on: { hour: 14, minute: 0 }, repeats: true } },
-        { id: 9003, title: h.name, body: `Добрый вечер, ${addr}. Остались дела на сегодня — загляни в трекер.`, schedule: { on: { hour: 18, minute: 0 }, repeats: true } },
-        { id: 9004, title: h.name, body: `${addr}, вечерняя сверка: отметим выполненное и можно отдыхать.`, schedule: { on: { hour: 21, minute: 0 }, repeats: true } }
-      ];
-
+      const h = typeof getActiveHelper === "function" ? getActiveHelper() : { name: "Трекер2000", persona: "alfred" };
       const td = todayStr();
       const now = Date.now();
+      const notifs = [];
+
+      // 1. Exact-time notifications for unfinished tasks & meds today
       let tid = 9100;
-      (state.tasks || []).filter((t) => t.date === td && !t.done && t.time).forEach((t) => {
+      const unfinishedToday = (state.tasks || []).filter((t) => t.date === td && !t.done);
+      unfinishedToday.filter((t) => t.time).forEach((t) => {
         const at = new Date(`${td}T${t.time}:00`);
-        if (at.getTime() > now) {
-          notifs.push({ id: tid++, title: h.name, body: `${t.medKey ? "Приём лекарства" : "По расписанию"} (${t.time}): ${t.name}`, schedule: { at } });
+        if (!isNaN(at.getTime()) && at.getTime() > now) {
+          notifs.push({
+            id: tid++,
+            title: h.name || "Трекер2000",
+            body: `${t.medKey ? "Приём лекарства" : "По плану"} (${t.time}): ${t.name}`,
+            smallIcon: "ic_stat_cat",
+            schedule: { at }
+          });
         }
       });
 
-      await LN.schedule({ notifications: notifs });
+      // 2. Single reminder at chosen hour ONLY if there are unfinished tasks left today
+      const eveningEnabled = !state.uiPrefs || state.uiPrefs.helperEveningNotif !== false;
+      const openNonMed = unfinishedToday.filter((t) => !t.medKey);
+      if (eveningEnabled && openNonMed.length > 0) {
+        const targetHour = (state.uiPrefs && parseInt(state.uiPrefs.helperNotifHour, 10)) || 19;
+        const hh = String(targetHour).padStart(2, "0");
+        const checkAt = new Date(`${td}T${hh}:00:00`);
+        if (!isNaN(checkAt.getTime()) && checkAt.getTime() > now) {
+          const cnt = openNonMed.length;
+          notifs.push({
+            id: 9001,
+            title: h.name || "Трекер2000",
+            body: cnt === 1
+              ? `На сегодня осталась 1 задача: ${openNonMed[0].name}`
+              : `На сегодня остались невыполненные дела (${cnt}). Ближайшее: ${openNonMed[0].name}`,
+            smallIcon: "ic_stat_cat",
+            schedule: { at: checkAt }
+          });
+        }
+      }
+
+      if (notifs.length) {
+        await LN.schedule({ notifications: notifs });
+      }
     } catch (e) {}
   }
-
 
   window.ensureHelperVisibleInHeader = ensureHelperVisibleInHeader;
   window.enhanceHelperChatModal = enhanceHelperChatModal;
@@ -4517,7 +4369,7 @@
   });
 
   // ---------- 1. SYNC FINANCE (BUDGET) & FARM (POINTS) VISIBILITY ----------
-  function syncModuleVisibilityV2102() {
+  function syncModuleVisibility() {
     if (!state || !state.sectionConfig) return;
     const nav = state.sectionConfig.nav || {};
     const farmOn = nav.farm !== false;
@@ -4558,11 +4410,7 @@
     }
   }
 
-  const _origApplySecVis = window.applySectionVisibility;
-  window.applySectionVisibility = function() {
-    if (typeof _origApplySecVis === "function") _origApplySecVis();
-    syncModuleVisibilityV2102();
-  };
+
 
   // ---------- 2. TODAY'S DATE ON HEADER + "СЕГОДНЯ" BUTTON IN SUMMARY CALENDAR ----------
   function updateTodayDateBadge() {
@@ -4760,13 +4608,7 @@
 
 
   // ---------- 7. HOOK GLOBAL NAVIGATION, RENDERALL & MODALS ----------
-  const _origSyncGlobalNav = window.syncGlobalNavigation;
-  if (typeof _origSyncGlobalNav === "function") {
-    window.syncGlobalNavigation = function() {
-      _origSyncGlobalNav();
-      applyTodayWidgetToggles();
-    };
-  }
+
 
   TodayScreen.after(function () {
     applyTodayWidgetToggles();
@@ -4787,16 +4629,7 @@
     renderTodayReminders();
   }, 550);
 
-  // ---------- UNIFIED VIEW SWITCH (HINTS + TODAY DATE + SCROLL TOP) ----------
-  const _origSwitchView = window.switchView;
-  window.switchView = function (viewId, navEl) {
-    if (typeof _origSwitchView === "function") _origSwitchView(viewId, navEl);
-    renderHintForTab(viewId);
-    updateTodayDateBadge();
-    window.scrollTo(0, 0);
-    document.documentElement.scrollTop = 0;
-    document.body.scrollTop = 0;
-  };
+
 
   // ---------- 3. CLEAN TODAY PLAN HEADER ----------
   function fixTodayPlanHeader() {
@@ -4854,7 +4687,7 @@
 
 
   function syncSettingsGearUI() {
-    const chk = document.getElementById("v2105-chk-farm");
+    const chk = document.getElementById("chk-farm-module");
     if (chk) chk.checked = isFarmEnabled();
   }
 
@@ -4872,18 +4705,7 @@
 
 
   // ---------- ИНТЕГРАЦИЯ НАСТРОЕК, ФИНАНСОВ, МОДАЛОК И ЗАПУСКА ----------
-  const _origSaveSettingsUx = window.saveSettings;
-  window.saveSettings = function () {
-    const dobEl = document.getElementById("prof-dob");
-    if (dobEl && dobEl.value && typeof window.calcAgeFromDob === "function") {
-      state.profile.dob = dobEl.value;
-      state.profile.age = window.calcAgeFromDob(dobEl.value, state.profile.age);
-    }
-    if (typeof _origSaveSettingsUx === "function") _origSaveSettingsUx();
-    if (typeof window.ensureHelperVisibleInHeader === "function") window.ensureHelperVisibleInHeader();
-    scrubPointsUI();
-    if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
-  };
+
 
   if (window.TodayScreen && typeof TodayScreen.after === "function") {
     TodayScreen.after(function () {
@@ -4892,18 +4714,9 @@
     });
   }
 
-  const _origRenderFinanceUx = window.renderFinance;
-  window.renderFinance = function () {
-    if (typeof _origRenderFinanceUx === "function") _origRenderFinanceUx();
-    const chartBox = document.getElementById("fin-chart-bars");
-    if (chartBox && typeof curSym === "function" && curSym() !== "₽") {
-      chartBox.innerHTML = chartBox.innerHTML.replace(/₽/g, curSym());
-    }
-    scrubPointsUI();
-  };
 
-  const _origOpenModalUx = window.openModal;
-  window.openModal = function (id) {
+
+  window.onBeforeOpenModal = function (id) {
     if (id === "modal-settings" || id === "modal-app-settings") {
       if (typeof window.syncDobInProfile === "function") window.syncDobInProfile();
       syncEnergySettingsUI();
@@ -4914,13 +4727,13 @@
     } else if (id === "modal-butler-chat") {
       if (typeof window.enhanceHelperChatModal === "function") window.enhanceHelperChatModal();
     }
-    if (typeof _origOpenModalUx === "function") _origOpenModalUx(id);
-    scrubPointsUI();
   };
+  window.renderHintForTab = renderHintForTab;
+  window.applyTodayWidgetToggles = applyTodayWidgetToggles;
 
   window.isFarmEnabled = isFarmEnabled;
   window.scrubPointsUI = scrubPointsUI;
-  window.syncModuleVisibilityV2102 = syncModuleVisibilityV2102;
+  window.syncModuleVisibility = syncModuleVisibility;
   window.updateTodayDateBadge = updateTodayDateBadge;
   window.syncEnergySettingsUI = syncEnergySettingsUI;
 
@@ -4928,9 +4741,9 @@
     fixTodayPlanHeader();
     if (typeof window.ensureHelperVisibleInHeader === "function") window.ensureHelperVisibleInHeader();
     scrubPointsUI();
-    syncModuleVisibilityV2102();
+    syncModuleVisibility();
     updateTodayDateBadge();
-    if (typeof window.enhanceSummaryCalendarV2102 === "function") window.enhanceSummaryCalendarV2102();
+    if (typeof window.enhanceSummaryCalendar === "function") window.enhanceSummaryCalendar();
     renderHintForTab("today");
     setTimeout(() => window.checkMorningEnergyPrompt(), 800);
     setTimeout(() => {

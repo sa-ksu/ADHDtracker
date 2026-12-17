@@ -42,6 +42,40 @@ function renderRecurringList() {
       </div>
     </div>
   `).join("");
+  const repTasks = (state.tasks || []).filter(t => t.repeat && t.repeat !== "none");
+  const seen = new Set();
+  const uniqRep = [];
+  repTasks.forEach(t => {
+    const key = `${t.name}|${t.repeat}`;
+    if (!seen.has(key)) { seen.add(key); uniqRep.push(t); }
+  });
+  const badge = document.getElementById("rec-count-badge");
+  if (badge) badge.textContent = (state.recurring || []).length + uniqRep.length;
+  if (uniqRep.length && el) {
+    const repLbls = { daily: "Каждый день", weekly: "Каждую неделю", monthly: "Каждый месяц" };
+    const sec = document.createElement("div");
+    sec.style.marginTop = "8px";
+    sec.innerHTML = `<div style="font-size:11px; font-weight:700; color:var(--text-muted); margin-bottom:5px;">Повторяющиеся задачи из плана:</div>` +
+      uniqRep.map(t => `
+        <div class="sub-card" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <div style="min-width:0; flex:1;">
+            <div style="font-weight:700; font-size:12.5px;">${escapeHtml(t.name)}</div>
+            <div style="font-size:11px; color:var(--text-muted);">${repLbls[t.repeat] || t.repeat}</div>
+          </div>
+          <button type="button" class="mini-icon" title="Удалить серию повторов" onclick="deleteRepeatingTaskSeries('${escapeAttr(t.name)}')">✕</button>
+        </div>
+      `).join("");
+    el.appendChild(sec);
+  }
+}
+
+async function deleteRepeatingTaskSeries(name) {
+  if (!await uiConfirm(`Удалить все повторы задачи «${name}»?`)) return;
+  (state.tasks || []).filter(t => t.name === name && ((t.repeat && t.repeat !== "none") || t.repKey || !t.done)).forEach(t => SyncPolicy.noteDeleted(state, "tasks", t.id));
+  state.tasks = (state.tasks || []).filter(t => !(t.name === name && ((t.repeat && t.repeat !== "none") || t.repKey || !t.done)));
+  saveState();
+  if (typeof renderAll === "function") renderAll();
+  showToast(`Повторы «${name}» удалены`);
 }
 
 function openRecurringModal(editId = null) {
@@ -140,123 +174,51 @@ function saveRecurring() {
   const pts = parseFloat(document.getElementById("rec-pts").value) || 3;
   if (!name) return uiAlert("Укажи название дела.");
 
+  const td = todayStr();
+  const dow = new Date().getDay();
   if (editId) {
-    const r = state.recurring.find(x => String(x.id) === String(editId));
-    if (r) { r.name = name; r.pts = pts; r.days = days; }
+    const rec = state.recurring.find(x => String(x.id) === String(editId));
+    if (rec) {
+      rec.name = name;
+      rec.pts = pts;
+      rec.days = days;
+      const activeToday = Array.isArray(rec.days) && rec.days.includes(dow);
+      if (!activeToday) {
+        state.tasks = (state.tasks || []).filter(t => !(t.date === td && String(t.recId) === String(rec.id) && !t.done));
+      } else {
+        let found = false;
+        (state.tasks || []).forEach(t => {
+          if (t.date === td && String(t.recId) === String(rec.id)) {
+            found = true;
+            if (!t.done) { t.name = rec.name; t.pts = rec.pts; }
+          }
+        });
+        if (!found) {
+          state.tasks.push({ id: Date.now() + Math.random(), recId: rec.id, name: rec.name, pts: rec.pts, done: false, date: td, time: "", highEnergy: false, postpones: 0 });
+        }
+      }
+    }
   } else {
     state.recurring.push({ id: Date.now(), name, pts, days });
+    checkNewDayRollover();
   }
-  checkNewDayRollover();
-  saveState(); closeModal("modal-recurring"); renderToday();
+  saveState();
+  closeModal("modal-recurring");
+  renderRecurringList();
+  renderToday();
+  renderProgressCalendar();
   showToast("Регулярное расписание сохранено");
 }
 
 function deleteRecurring(id) {
+  const td = todayStr();
   SyncPolicy.noteDeleted(state, "recurring", id);
-  state.recurring = state.recurring.filter(x => x.id !== id);
-  saveState(); renderRecurringList();
+  (state.tasks || []).filter(t => t.date === td && t.recId === id && !t.done).forEach(t => SyncPolicy.noteDeleted(state, "tasks", t.id));
+  state.recurring = (state.recurring || []).filter(x => x.id !== id);
+  state.tasks = (state.tasks || []).filter(t => !(t.date === td && t.recId === id && !t.done));
+  saveState();
+  renderRecurringList();
+  renderToday();
+  renderProgressCalendar();
+  showToast("Регулярное дело удалено из правил и сегодняшнего списка");
 }
-
-// --- Прямая синхронизация регулярных дел с планом на сегодня ---
-(function() {
-  // ---------- 1. DIRECT SYNC: RECURRING <-> TODAY PLAN ----------
-  window.deleteRecurring = function(id) {
-    const td = todayStr();
-    SyncPolicy.noteDeleted(state, "recurring", id);
-    (state.tasks || []).filter(t => t.date === td && t.recId === id && !t.done).forEach(t => SyncPolicy.noteDeleted(state, "tasks", t.id));
-    state.recurring = (state.recurring || []).filter(x => x.id !== id);
-    // Remove uncompleted today tasks linked to this recurring rule (keep past completed history intact)
-    state.tasks = (state.tasks || []).filter(t => !(t.date === td && t.recId === id && !t.done));
-    saveState();
-    renderRecurringList();
-    renderToday();
-    renderProgressCalendar();
-    showToast("Регулярное дело удалено из правил и сегодняшнего списка");
-  };
-
-  const _origSaveRecurringV8 = window.saveRecurring;
-  window.saveRecurring = function() {
-    const editId = document.getElementById("rec-edit-id").value;
-    _origSaveRecurringV8();
-    const td = todayStr();
-    const dow = new Date().getDay();
-    if (editId) {
-      const rec = (state.recurring || []).find(r => String(r.id) === String(editId));
-      if (rec) {
-        const activeToday = Array.isArray(rec.days) && rec.days.includes(dow);
-        if (!activeToday) {
-          // Day of week removed -> remove uncompleted task from today
-          state.tasks = (state.tasks || []).filter(t => !(t.date === td && String(t.recId) === String(rec.id) && !t.done));
-        } else {
-          // Sync name & points on uncompleted today task
-          let found = false;
-          (state.tasks || []).forEach(t => {
-            if (t.date === td && String(t.recId) === String(rec.id)) {
-              found = true;
-              if (!t.done) { t.name = rec.name; t.pts = rec.pts; }
-            }
-          });
-          if (!found) {
-            state.tasks.push({ id: Date.now() + Math.random(), recId: rec.id, name: rec.name, pts: rec.pts, done: false, date: td, time: "", highEnergy: false, postpones: 0 });
-          }
-        }
-      }
-    } else {
-      checkNewDayRollover();
-    }
-    saveState();
-    renderRecurringList();
-    renderToday();
-    renderProgressCalendar();
-  };
-
-})();
-
-// --- Отображение и удаление серий повторяющихся задач в «Регулярных делах» ---
-(function() {
-  // ---------- 4. SHOW REPEATING TASKS (t.repeat) INSIDE "РЕГУЛЯРНЫЕ ДЕЛА" ----------
-  const _origRenderRecV2103 = window.renderRecurringList;
-  if (typeof _origRenderRecV2103 === "function") {
-    window.renderRecurringList = function() {
-      _origRenderRecV2103();
-      const box = document.getElementById("recurring-list");
-      if (!box || !state) return;
-      const repTasks = (state.tasks || []).filter(t => t.repeat && t.repeat !== "none");
-      // Deduplicate by name+repeat
-      const seen = new Set();
-      const uniqRep = [];
-      repTasks.forEach(t => {
-        const key = `${t.name}|${t.repeat}`;
-        if (!seen.has(key)) { seen.add(key); uniqRep.push(t); }
-      });
-      const badge = document.getElementById("rec-count-badge");
-      if (badge) badge.textContent = (state.recurring || []).length + uniqRep.length;
-      if (!uniqRep.length) return;
-
-      const repLbls = { daily: "Каждый день", weekly: "Каждую неделю", monthly: "Каждый месяц" };
-      const sec = document.createElement("div");
-      sec.style.marginTop = "8px";
-      sec.innerHTML = `<div style="font-size:11px; font-weight:700; color:var(--text-muted); margin-bottom:5px;">Повторяющиеся задачи из плана:</div>` +
-        uniqRep.map(t => `
-          <div class="sub-card" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <div style="min-width:0; flex:1;">
-              <div style="font-weight:700; font-size:12.5px;">${escapeHtml(t.name)}</div>
-              <div style="font-size:11px; color:var(--text-muted);">${repLbls[t.repeat] || t.repeat}</div>
-            </div>
-            <button type="button" class="mini-icon" title="Удалить серию повторов" onclick="deleteRepeatingTaskSeries('${escapeAttr(t.name)}')">✕</button>
-          </div>
-        `).join("");
-      box.appendChild(sec);
-    };
-  }
-
-  window.deleteRepeatingTaskSeries = async function(name) {
-    if (!await uiConfirm(`Удалить все повторы задачи «${name}»?`)) return;
-    (state.tasks || []).filter(t => t.name === name && ((t.repeat && t.repeat !== "none") || t.repKey || !t.done)).forEach(t => SyncPolicy.noteDeleted(state, "tasks", t.id));
-    state.tasks = (state.tasks || []).filter(t => !(t.name === name && ((t.repeat && t.repeat !== "none") || t.repKey || !t.done)));
-    saveState();
-    if (typeof renderAll === "function") renderAll();
-    showToast(`Повторы «${name}» удалены`);
-  };
-
-})();

@@ -449,4 +449,13 @@ function checkNewDayRollover() {
       }
     }
   });
+  const medById = {};
+  (state.medications || []).forEach(m => { medById[String(m.id)] = m; });
+  (state.tasks || []).forEach(t => {
+    if (t.medKey) {
+      const mid = String(t.medKey).split("_")[0];
+      const m = medById[mid];
+      t.pts = (m && typeof m.pts === "number") ? m.pts : 0;
+    }
+  });
 }

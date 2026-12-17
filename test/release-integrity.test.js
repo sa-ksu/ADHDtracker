@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const vm = require("node:vm");
 
 const root = path.resolve(__dirname, "..");
 
@@ -62,5 +63,13 @@ test("Profile removes duplicate reminders tab and wires Helper, App Settings and
   assert.equal(html.includes('id="set-pane-reminders"'), false);
   for (const id of ["set-tab-helper", "set-pane-helper", "modal-app-settings", "modal-kbzhu", "modal-finance-budget", "modal-farm-bonus"]) {
     assert.ok(html.includes(`id="${id}"`), `missing ${id} in www/index.html`);
+  }
+});
+
+test("all 4 built bundles parse cleanly as valid JavaScript without syntax errors", () => {
+  for (const name of ["services.js", "bundled.js", "core.js", "app-services.js"]) {
+    const code = fs.readFileSync(path.join(root, "www/js", name), "utf8");
+    new vm.Script(code, { filename: name });
+    assert.equal(code.includes("window._window"), false, `malformed window._window in ${name}`);
   }
 });

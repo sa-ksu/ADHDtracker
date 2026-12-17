@@ -339,6 +339,7 @@
 
   // Override loadBookFile to use the new universal parser
   window.loadBookFile = async function(input) {
+    if (typeof window.ensureReaderCategoryFolders === "function") window.ensureReaderCategoryFolders();
     const file = input && input.files && input.files[0];
     if (!file) return;
     try {
@@ -363,7 +364,8 @@
       if (!Array.isArray(state.readerBooks)) state.readerBooks = [];
       state.readerBooks.unshift(newBook);
       saveState();
-      if (typeof renderReaderLibrary === "function") renderReaderLibrary();
+      if (typeof window.onBookFileLoadedForeignMeta === "function") window.onBookFileLoadedForeignMeta(newBook);
+      else if (typeof renderReaderLibrary === "function") renderReaderLibrary();
       showToast(`Книга «${newBook.title}» загружена (${chapters.length} гл.)`);
     } catch (e) {
       uiAlert("Не удалось разобрать файл: " + (e && e.message ? e.message : String(e)));

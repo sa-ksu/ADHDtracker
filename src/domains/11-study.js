@@ -1,6 +1,6 @@
 // ==================== 11. MODULAR SECTION CONFIGS & STUDY NAVIGATION ====================
 let activeConfigSection = "study";
-function openSectionConfig(sec) {
+function renderBaseSectionConfig(sec) {
   activeConfigSection = sec;
   const titles = { study: "Модули раздела «Учёба»", body: "Модули раздела «Тело»", finance: "Модули раздела «Финансы»" };
   document.getElementById("sc-modal-title").textContent = titles[sec] || "Настройка раздела";
@@ -118,9 +118,19 @@ function applySectionVisibility() {
     const el = document.getElementById("fin-mod-" + k);
     if (el) el.style.display = fc[k] !== false ? "block" : "none";
   });
+  if (typeof window.syncModuleVisibility === "function") window.syncModuleVisibility();
 }
 
 function switchStudyTab(tabId, skipNavRender = false) {
+  if (tabId && tabId.startsWith("ct:")) {
+    activeStudyTab = tabId;
+    if (!skipNavRender) renderStudyNav();
+    document.querySelectorAll("#view-study > .subview").forEach(v => v.classList.remove("active"));
+    activeCustomTrackerId = tabId.split(":")[1];
+    document.getElementById("st-custom-tracker").classList.add("active");
+    if (typeof renderCustomTrackerView === "function") renderCustomTrackerView();
+    return;
+  }
   activeStudyTab = tabId;
   if (!skipNavRender) renderStudyNav();
 
@@ -198,15 +208,12 @@ function switchLangMainTab(sub) {
     showToast(v.notes ? "Заметка по предмету сохранена" : "Заметка очищена");
   };
 
-  const _origRenderVuzV14 = window.renderVuz;
-  window.renderVuz = function() {
-    const openIds = new Set();
-    document.querySelectorAll('[id^="vuz-card-"].open').forEach(el => openIds.add(el.id));
-    _origRenderVuzV14();
+  window.enhanceVuzNotesUI = function(openIds) {
+
     (state.vuz || []).forEach(v => {
       const card = document.getElementById("vuz-card-" + v.id);
       if (!card) return;
-      if (openIds.has(card.id)) card.classList.add("open");
+      if (openIds && openIds.has(card.id)) card.classList.add("open");
       const drawer = card.querySelector(".drawer-body");
       if (!drawer) return;
       const oldTa = drawer.querySelector("textarea");

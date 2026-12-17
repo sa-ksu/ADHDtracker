@@ -156,7 +156,7 @@
   });
 
   // ---------- 1. SYNC FINANCE (BUDGET) & FARM (POINTS) VISIBILITY ----------
-  function syncModuleVisibilityV2102() {
+  function syncModuleVisibility() {
     if (!state || !state.sectionConfig) return;
     const nav = state.sectionConfig.nav || {};
     const farmOn = nav.farm !== false;
@@ -197,11 +197,7 @@
     }
   }
 
-  const _origApplySecVis = window.applySectionVisibility;
-  window.applySectionVisibility = function() {
-    if (typeof _origApplySecVis === "function") _origApplySecVis();
-    syncModuleVisibilityV2102();
-  };
+
 
   // ---------- 2. TODAY'S DATE ON HEADER + "СЕГОДНЯ" BUTTON IN SUMMARY CALENDAR ----------
   function updateTodayDateBadge() {
@@ -399,13 +395,7 @@
 
 
   // ---------- 7. HOOK GLOBAL NAVIGATION, RENDERALL & MODALS ----------
-  const _origSyncGlobalNav = window.syncGlobalNavigation;
-  if (typeof _origSyncGlobalNav === "function") {
-    window.syncGlobalNavigation = function() {
-      _origSyncGlobalNav();
-      applyTodayWidgetToggles();
-    };
-  }
+
 
   TodayScreen.after(function () {
     applyTodayWidgetToggles();
@@ -426,16 +416,7 @@
     renderTodayReminders();
   }, 550);
 
-  // ---------- UNIFIED VIEW SWITCH (HINTS + TODAY DATE + SCROLL TOP) ----------
-  const _origSwitchView = window.switchView;
-  window.switchView = function (viewId, navEl) {
-    if (typeof _origSwitchView === "function") _origSwitchView(viewId, navEl);
-    renderHintForTab(viewId);
-    updateTodayDateBadge();
-    window.scrollTo(0, 0);
-    document.documentElement.scrollTop = 0;
-    document.body.scrollTop = 0;
-  };
+
 
   // ---------- 3. CLEAN TODAY PLAN HEADER ----------
   function fixTodayPlanHeader() {
@@ -493,7 +474,7 @@
 
 
   function syncSettingsGearUI() {
-    const chk = document.getElementById("v2105-chk-farm");
+    const chk = document.getElementById("chk-farm-module");
     if (chk) chk.checked = isFarmEnabled();
   }
 
@@ -511,18 +492,7 @@
 
 
   // ---------- ИНТЕГРАЦИЯ НАСТРОЕК, ФИНАНСОВ, МОДАЛОК И ЗАПУСКА ----------
-  const _origSaveSettingsUx = window.saveSettings;
-  window.saveSettings = function () {
-    const dobEl = document.getElementById("prof-dob");
-    if (dobEl && dobEl.value && typeof window.calcAgeFromDob === "function") {
-      state.profile.dob = dobEl.value;
-      state.profile.age = window.calcAgeFromDob(dobEl.value, state.profile.age);
-    }
-    if (typeof _origSaveSettingsUx === "function") _origSaveSettingsUx();
-    if (typeof window.ensureHelperVisibleInHeader === "function") window.ensureHelperVisibleInHeader();
-    scrubPointsUI();
-    if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
-  };
+
 
   if (window.TodayScreen && typeof TodayScreen.after === "function") {
     TodayScreen.after(function () {
@@ -531,18 +501,9 @@
     });
   }
 
-  const _origRenderFinanceUx = window.renderFinance;
-  window.renderFinance = function () {
-    if (typeof _origRenderFinanceUx === "function") _origRenderFinanceUx();
-    const chartBox = document.getElementById("fin-chart-bars");
-    if (chartBox && typeof curSym === "function" && curSym() !== "₽") {
-      chartBox.innerHTML = chartBox.innerHTML.replace(/₽/g, curSym());
-    }
-    scrubPointsUI();
-  };
 
-  const _origOpenModalUx = window.openModal;
-  window.openModal = function (id) {
+
+  window.onBeforeOpenModal = function (id) {
     if (id === "modal-settings" || id === "modal-app-settings") {
       if (typeof window.syncDobInProfile === "function") window.syncDobInProfile();
       syncEnergySettingsUI();
@@ -553,13 +514,13 @@
     } else if (id === "modal-butler-chat") {
       if (typeof window.enhanceHelperChatModal === "function") window.enhanceHelperChatModal();
     }
-    if (typeof _origOpenModalUx === "function") _origOpenModalUx(id);
-    scrubPointsUI();
   };
+  window.renderHintForTab = renderHintForTab;
+  window.applyTodayWidgetToggles = applyTodayWidgetToggles;
 
   window.isFarmEnabled = isFarmEnabled;
   window.scrubPointsUI = scrubPointsUI;
-  window.syncModuleVisibilityV2102 = syncModuleVisibilityV2102;
+  window.syncModuleVisibility = syncModuleVisibility;
   window.updateTodayDateBadge = updateTodayDateBadge;
   window.syncEnergySettingsUI = syncEnergySettingsUI;
 
@@ -567,9 +528,9 @@
     fixTodayPlanHeader();
     if (typeof window.ensureHelperVisibleInHeader === "function") window.ensureHelperVisibleInHeader();
     scrubPointsUI();
-    syncModuleVisibilityV2102();
+    syncModuleVisibility();
     updateTodayDateBadge();
-    if (typeof window.enhanceSummaryCalendarV2102 === "function") window.enhanceSummaryCalendarV2102();
+    if (typeof window.enhanceSummaryCalendar === "function") window.enhanceSummaryCalendar();
     renderHintForTab("today");
     setTimeout(() => window.checkMorningEnergyPrompt(), 800);
     setTimeout(() => {
