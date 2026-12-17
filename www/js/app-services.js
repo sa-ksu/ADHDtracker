@@ -323,7 +323,7 @@
   };
 
   window.openPedometerModal = function() {
-    window._window._pedSelectedDate = todayStr();
+    window._pedSelectedDate = todayStr();
     const dEl = document.getElementById("ped-man-date");
     const vEl = document.getElementById("ped-man-val");
     if (dEl) dEl.value = todayStr();
@@ -509,7 +509,7 @@
 // --- Кликабельные дни на графике 7/30 дней и объединение хранилищ шагов ---
 (function() {
   // ---------- 2. CLICKABLE DAYS IN PEDOMETER CHART (7D & 30D) ----------
-  window._window._pedSelectedDate = null;
+  window._pedSelectedDate = null;
 
   window.selectPedometerDay = function(ds) {
     window._pedSelectedDate = ds;

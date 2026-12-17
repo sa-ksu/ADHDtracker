@@ -2615,7 +2615,7 @@ function renderRecurringList() {
   });
   const badge = document.getElementById("rec-count-badge");
   if (badge) badge.textContent = (state.recurring || []).length + uniqRep.length;
-  if (uniqRep.length && box) {
+  if (uniqRep.length && el) {
     const repLbls = { daily: "Каждый день", weekly: "Каждую неделю", monthly: "Каждый месяц" };
     const sec = document.createElement("div");
     sec.style.marginTop = "8px";
@@ -2629,7 +2629,7 @@ function renderRecurringList() {
           <button type="button" class="mini-icon" title="Удалить серию повторов" onclick="deleteRepeatingTaskSeries('${escapeAttr(t.name)}')">✕</button>
         </div>
       `).join("");
-    box.appendChild(sec);
+    el.appendChild(sec);
   }
 }
 
@@ -4590,7 +4590,7 @@ function gradeVerb(id, mode) {
 // --- Четырёхэтапный тренажёр слов и перемешанная колода русского словаря ---
 (function() {
   // ---------- 12. REWORD 4-STAGE WORD TRAINER (EXACT SCHEMA MATCH) ----------
-  window._window._rwSession = {
+  window._rwSession = {
     langId: null,
     freeCram: false,
     stage: "screen",

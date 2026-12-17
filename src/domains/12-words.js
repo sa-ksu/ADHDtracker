@@ -646,7 +646,7 @@ function gradeVerb(id, mode) {
 // --- Четырёхэтапный тренажёр слов и перемешанная колода русского словаря ---
 (function() {
   // ---------- 12. REWORD 4-STAGE WORD TRAINER (EXACT SCHEMA MATCH) ----------
-  window._window._rwSession = {
+  window._rwSession = {
     langId: null,
     freeCram: false,
     stage: "screen",

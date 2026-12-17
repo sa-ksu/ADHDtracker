@@ -51,7 +51,7 @@ function renderRecurringList() {
   });
   const badge = document.getElementById("rec-count-badge");
   if (badge) badge.textContent = (state.recurring || []).length + uniqRep.length;
-  if (uniqRep.length && box) {
+  if (uniqRep.length && el) {
     const repLbls = { daily: "Каждый день", weekly: "Каждую неделю", monthly: "Каждый месяц" };
     const sec = document.createElement("div");
     sec.style.marginTop = "8px";
@@ -65,7 +65,7 @@ function renderRecurringList() {
           <button type="button" class="mini-icon" title="Удалить серию повторов" onclick="deleteRepeatingTaskSeries('${escapeAttr(t.name)}')">✕</button>
         </div>
       `).join("");
-    box.appendChild(sec);
+    el.appendChild(sec);
   }
 }
 
