@@ -144,7 +144,6 @@
       diag.lastError = e && e.message ? e.message : String(e);
     }
     renderNativeDiag();
-    if (typeof window.enhancePedometerClickableChart === "function") window.enhancePedometerClickableChart();
   };
 
   window.restartPedometerSensor = async function() {
@@ -195,7 +194,6 @@
   };
 
   window.openPedometerModal = function() {
-    window._window._pedSelectedDate = todayStr();
     const dEl = document.getElementById("ped-man-date");
     const vEl = document.getElementById("ped-man-val");
     if (dEl) dEl.value = todayStr();
@@ -360,7 +358,9 @@
   };
 
 
-  window.onAfterRenderBodyPedometer = function() {
+  const _origRenderBodyPed = window.renderBody;
+  window.renderBody = function() {
+    if (typeof _origRenderBodyPed === "function") _origRenderBodyPed();
     updatePedPauseButtonsUI();
     renderStepsCardV14();
   };
@@ -381,10 +381,10 @@
 // --- Кликабельные дни на графике 7/30 дней и объединение хранилищ шагов ---
 (function() {
   // ---------- 2. CLICKABLE DAYS IN PEDOMETER CHART (7D & 30D) ----------
-  window._window._pedSelectedDate = null;
+  let pedSelectedDate = null;
 
   window.selectPedometerDay = function(ds) {
-    window._pedSelectedDate = ds;
+    pedSelectedDate = ds;
     if (typeof window.renderPedometerModal === "function") {
       window.renderPedometerModal();
     }
@@ -398,10 +398,12 @@
     return parts.length === 3 ? `${parts[2]}.${parts[1]}` : ds;
   }
 
-  window.enhancePedometerClickableChart = function() {
+  const _origRenderPedModalV207 = window.renderPedometerModal;
+  window.renderPedometerModal = function() {
+    if (typeof _origRenderPedModalV207 === "function") _origRenderPedModalV207();
     if (!state || !state.body) return;
     const td = todayStr();
-    if (!window._pedSelectedDate) window._pedSelectedDate = td;
+    if (!pedSelectedDate) pedSelectedDate = td;
 
     const log = state.body.stepsLog || {};
     const legacy = state.stepsHistory || {};
@@ -414,7 +416,7 @@
       return 0;
     }
 
-    const selSteps = getStepsForDate(window._pedSelectedDate);
+    const selSteps = getStepsForDate(pedSelectedDate);
     const weightKg = parseFloat(state.body.weight) || 62;
     const heightCm = parseFloat(state.profile && state.profile.height) || 168;
     const strideM = (heightCm * 0.415) / 100;
@@ -427,7 +429,7 @@
     if (elToday) {
       elToday.textContent = selSteps.toLocaleString("ru-RU");
       const lbl = elToday.nextElementSibling;
-      if (lbl) lbl.textContent = `Шагов (${formatShortRuDate(window._pedSelectedDate)})`;
+      if (lbl) lbl.textContent = `Шагов (${formatShortRuDate(pedSelectedDate)})`;
     }
     if (elKcal) elKcal.textContent = `${kcal} ккал`;
     if (elKm) elKm.textContent = `${km.toFixed(2)} км`;
@@ -450,7 +452,7 @@
         const bh = it.v > 0 ? Math.max(10, Math.round(((H - padB - padT) * it.v) / maxV)) : 3;
         const x = Math.round(8 + idx * stepX + (stepX - barW) / 2);
         const y = H - padB - bh;
-        const isSel = it.ds === window._pedSelectedDate;
+        const isSel = it.ds === pedSelectedDate;
         const fill = isSel ? "var(--accent-btn)" : (it.ds === td ? "var(--accent-main)" : "var(--accent-soft)");
         const showLbl = data.length <= 7 || idx % 5 === 0 || idx === data.length - 1;
         return `
@@ -464,7 +466,11 @@
     }
   };
 
-
+  const _origOpenPedV207 = window.openPedometerModal;
+  window.openPedometerModal = function() {
+    pedSelectedDate = todayStr();
+    if (typeof _origOpenPedV207 === "function") _origOpenPedV207();
+  };
 
 
   function unifyStepsStores() {

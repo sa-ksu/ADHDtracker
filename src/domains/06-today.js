@@ -183,17 +183,6 @@ function tTouchEnd(e, id) {
 function toggleTask(id) {
   const t = state.tasks.find(x => x.id === id);
   if (!t) return;
-  if (!t.done && (!t.pts || t.pts <= 0)) {
-    t.done = true;
-    recordHistoryDay(0, 1);
-    saveState(); renderAll();
-    const td = todayStr();
-    const left = state.tasks.filter(x => x.date === td && !x.done).length;
-    if (left === 0 && typeof window.triggerButlerEvent === "function") window.triggerButlerEvent("day_complete");
-    else showToast(`Выполнено: ${t.name}`);
-    return;
-  }
-  const _wasDone = t.done;
   if (!t.done) {
     t.done = true;
     if (t.doctorLink) {
@@ -216,11 +205,6 @@ function toggleTask(id) {
     state.points = formatPts(Math.max(0, state.points - t.pts));
     recordHistoryDay(-t.pts, -1);
     saveState(); renderAll();
-  }
-  if (!_wasDone && typeof window.triggerButlerEvent === "function") {
-    const td = todayStr();
-    const left = state.tasks.filter(x => x.date === td && !x.done).length;
-    if (left === 0) window.triggerButlerEvent("day_complete");
   }
 }
 
@@ -255,8 +239,6 @@ function postponeTask(id) {
   t.date = addDaysToStr(t.date || todayStr(), 1);
   saveState(); renderToday();
   showToast(`Перенесено на завтра (награда ${t.pts} б.)`);
-  const _pt = state.tasks.find(x => x.id === id);
-  if (_pt && typeof window.triggerButlerEvent === "function") window.triggerButlerEvent("task_postponed", { name: _pt.name, targetDate: _pt.date });
 }
 
 function openTaskModal(editId = null, presetName = "", presetPts = 5, presetMeta = null, presetDate = null) {
@@ -312,7 +294,6 @@ function saveTask() {
   }
   saveState(); closeModal("modal-task"); renderToday();
   showToast(date ? `Запланировано на ${date}${time ? " в " + time : ""}` : "Добавлено в общий список");
-  if (window._returnToEnergyModal) { window._returnToEnergyModal = false; openBacklogAndTemplates("energy"); }
 }
 
 function selectMorningMode(mode) {
@@ -619,7 +600,7 @@ function claimBudgetBonus() {
 
 
   // ---------- 4. CALORIE PROGRESS BAR (REPLACING INTERACTIVE RANGE SLIDER) ----------
-  function updateTodayKcalBar() {
+  function updateTodayKcalBarV12() {
     const bar = document.getElementById("kcal-day-bar");
     if (!bar || typeof getKbzhuTargets !== "function") return;
     const td = todayStr();
@@ -634,9 +615,15 @@ function claimBudgetBonus() {
       : "linear-gradient(90deg, var(--accent-btn), var(--accent-mid))";
   }
 
-
-  TodayScreen.after(updateTodayKcalBar);
-  setTimeout(updateTodayKcalBar, 300);
+  if (typeof window.renderTodayKcalWidget === "function") {
+    const _origKcalW = window.renderTodayKcalWidget;
+    window.renderTodayKcalWidget = function() {
+      _origKcalW();
+      updateTodayKcalBarV12();
+    };
+  }
+  TodayScreen.after(updateTodayKcalBarV12);
+  setTimeout(updateTodayKcalBarV12, 300);
 })();
 
 // --- Пул ресурсных задач (высокая энергия) и быстрое удаление из бэклога ---
@@ -661,7 +648,7 @@ function claimBudgetBonus() {
             <div style="min-width:0; flex:1;">
               <div style="font-weight:700; font-size:13px;">${escapeHtml(t.name)}</div>
               <div style="font-size:11px; color:var(--text-muted);">
-                ${isInPlan ? `В плане: ${formatShortDateRu(t.date)}` : "В запасе (для активного дня)"}
+                ${isInPlan ? `В плане: ${formatShortDateRu(t.date)}` : "В запасе (для режима «Турбо»)"}
               </div>
             </div>
             <div style="display:flex; gap:5px; flex-shrink:0;">
@@ -688,10 +675,10 @@ function claimBudgetBonus() {
 
 
   // ---------- 5. HIGH-ENERGY / RESOURCE TASKS FIX (NO KICKOUT + INSTANT DELETE) ----------
-  window._returnToEnergyModal = false;
+  let _returnToEnergyModal = false;
 
   window.openNewHighEnergyTask = function () {
-    window._returnToEnergyModal = true;
+    _returnToEnergyModal = true;
     closeModal("modal-backlog");
     if (typeof openTaskModal === "function") {
       openTaskModal(null, "", 5, null, "");
@@ -700,7 +687,14 @@ function claimBudgetBonus() {
     }
   };
 
-
+  const _origSaveTask = window.saveTask;
+  window.saveTask = function () {
+    if (typeof _origSaveTask === "function") _origSaveTask();
+    if (_returnToEnergyModal) {
+      _returnToEnergyModal = false;
+      openBacklogAndTemplates("energy");
+    }
+  };
 
   window.deleteBacklogItem = function (id) {
     if (window.SyncPolicy) SyncPolicy.noteDeleted(state, "tasks", id);

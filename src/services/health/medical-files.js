@@ -606,7 +606,13 @@
     showToast("Файл удалён");
   };
 
-
+  const _origRenderDocsMed = window.renderDoctorsAndMeds;
+  if (typeof _origRenderDocsMed === "function") {
+    window.renderDoctorsAndMeds = function() {
+      _origRenderDocsMed();
+      if (typeof window.renderMedicalFilesList === "function") window.renderMedicalFilesList();
+    };
+  }
 
   setTimeout(() => {
     if (typeof window.renderMedicalFilesList === "function") window.renderMedicalFilesList();

@@ -186,34 +186,14 @@ function hideButler() {
   document.getElementById("butler-dock").classList.remove("visible");
 }
 
-function appendButlerChatBubble(role, text) {
-  const log = document.getElementById("bc-chat-log");
-  if (!log) return null;
-  const div = document.createElement("div");
-  div.className = "bc-msg " + (role === "user" ? "bc-msg-user" : "bc-msg-bot");
-  div.textContent = text;
-  log.appendChild(div);
-  log.scrollTop = log.scrollHeight;
-  return div;
-}
-
 function openButlerChat() {
   const h = getActiveHelper();
-  const titleEl = document.getElementById("bc-title");
-  if (titleEl) titleEl.textContent = h.name;
-  const avEl = document.getElementById("bc-avatar");
-  if (avEl) avEl.src = h.avatar || BUNDLED_DATA.assets.alfred;
-  const log = document.getElementById("bc-chat-log");
-  if (log) {
-    log.innerHTML = "";
-    const greeting = typeof window.buildContextualHelperPhrase === "function"
-      ? window.buildContextualHelperPhrase(h)
-      : "Чем помочь сегодня?";
-    const b = appendButlerChatBubble("bot", greeting);
-    if (b) b.id = "bc-reply-box";
-  }
-  const inp = document.getElementById("bc-user-msg");
-  if (inp) inp.value = "";
+  document.getElementById("bc-title").textContent = h.name;
+  document.getElementById("helper-switcher-pills").innerHTML = state.helpers.map(item => `
+    <button class="seg-pill ${item.id === state.activeHelperId ? 'active' : ''}" onclick="switchActiveHelper('${item.id}')">${escapeHtml(item.name)}</button>
+  `).join("");
+  document.getElementById("bc-reply-box").textContent = buildContextualHelperPhrase(h);
+  document.getElementById("bc-user-msg").value = "";
   openModal("modal-butler-chat");
 }
 
@@ -222,18 +202,13 @@ function switchActiveHelper(id) {
   saveState();
   syncCornerWidgets();
   const h = getActiveHelper();
-  const titleEl = document.getElementById("bc-title");
-  if (titleEl) titleEl.textContent = h.name;
-  const avEl = document.getElementById("bc-avatar");
-  if (avEl) avEl.src = h.avatar || BUNDLED_DATA.assets.alfred;
-  const msg = typeof window.buildContextualHelperPhrase === "function"
-    ? window.buildContextualHelperPhrase(h)
-    : "";
-  const replyEl = document.getElementById("bc-reply-box");
-  if (replyEl && msg) replyEl.textContent = msg;
-  if (typeof window.scheduleNativeHelperNotifications === "function") {
-    window.scheduleNativeHelperNotifications();
-  }
+  document.getElementById("bc-title").textContent = h.name;
+  document.getElementById("helper-switcher-pills").innerHTML = state.helpers.map(item => `
+    <button class="seg-pill ${item.id === state.activeHelperId ? 'active' : ''}" onclick="switchActiveHelper('${item.id}')">${escapeHtml(item.name)}</button>
+  `).join("");
+  const msg = buildContextualHelperPhrase(h);
+  document.getElementById("bc-reply-box").textContent = msg;
+  summonButler(msg);
 }
 
 function openHelperEditor(isNew = false) {
@@ -256,8 +231,6 @@ function openHelperEditor(isNew = false) {
     window._pendingHelperAvatar = h.avatar;
   }
   openModal("modal-butler-settings");
-  const ua = document.getElementById("bt-user-addr");
-  if (ua) ua.value = (state.profile && state.profile.addressForm) || "";
 }
 
 async function uploadButlerAvatar(input) {
@@ -268,8 +241,6 @@ async function uploadButlerAvatar(input) {
 }
 
 function saveButlerSettings() {
-  const ua = document.getElementById("bt-user-addr");
-  if (ua) state.profile.addressForm = ua.value.trim();
   const isNew = document.getElementById("he-is-new").value === "1";
   const name = document.getElementById("bt-name").value.trim() || "Помощник";
   const persona = document.getElementById("bt-persona").value;
@@ -302,7 +273,7 @@ async function deleteCurrentHelper() {
   closeModal("modal-butler-settings");
 }
 
-function processButlerInputOffline() {
+function processButlerInput() {
   const raw = document.getElementById("bc-user-msg").value.trim();
   if (!raw) return;
   const low = raw.toLowerCase().replace(/ё/g, "е");
@@ -357,7 +328,7 @@ function processButlerInputOffline() {
     ? `Зафиксировано, ${addr}: ${labels.join(", ")}. Итого +${formatPts(totalPts)} б.`
     : `Записано, ${addr}, но совпадений с пунктами фарма не нашлось. Попробуй назвать действие короче (например: «зал», «посуда», «мусор», «зубы»).`;
 
-  const rb = document.getElementById("bc-reply-box"); if (rb) rb.textContent = reply; else appendButlerChatBubble("bot", reply);
+  document.getElementById("bc-reply-box").textContent = reply;
   document.getElementById("bc-user-msg").value = "";
   saveState(); renderAll();
   summonButler(reply);
@@ -403,8 +374,22 @@ function requestPhoneNotifications() {
     return n || "друг";
   }
 
-
-
+  const _origOpenHelperEditor = window.openHelperEditor;
+  window.openHelperEditor = function(isNew = false) {
+    if (_origOpenHelperEditor) _origOpenHelperEditor(isNew);
+    const addrInp = document.getElementById("bt-user-addr");
+    if (addrInp) addrInp.value = (state.profile && state.profile.addressForm) || "";
+  };
+  const _origSaveButlerSettings = window.saveButlerSettings;
+  window.saveButlerSettings = function() {
+    const addrInp = document.getElementById("bt-user-addr");
+    if (addrInp && addrInp.value.trim()) {
+      state.profile.addressForm = addrInp.value.trim();
+      const profAddr = document.getElementById("prof-addr");
+      if (profAddr) profAddr.value = state.profile.addressForm;
+    }
+    if (_origSaveButlerSettings) _origSaveButlerSettings();
+  };
 
   function composeButlerPhrase(eventType, payload = {}) {
     const h = getActiveHelper();
@@ -485,7 +470,9 @@ function requestPhoneNotifications() {
     return `${addr}, на данный момент все дела на сегодня закрыты.`;
   }
 
-
+  window.buildContextualHelperPhrase = function() {
+    return composeButlerPhrase("manual_summary");
+  };
 
   window.triggerButlerEvent = function(eventType, payload = {}) {
     if (!state.uiPrefs || !state.uiPrefs.showHelperFab) return;
@@ -502,9 +489,26 @@ function requestPhoneNotifications() {
     }
   };
 
+  const _origPostpone = window.postponeTask;
+  window.postponeTask = function(id) {
+    const t = state.tasks.find(x => x.id === id);
+    const name = t ? t.name : "";
+    _origPostpone(id);
+    if (t) triggerButlerEvent("task_postponed", { name, targetDate: t.date });
+  };
 
-
-
+  const _origSaveTx = window.saveTx;
+  window.saveTx = function() {
+    const td = todayStr();
+    const budgetCats = new Set((state.finCategories.expense || []).filter(c => c.countsBudget !== false).map(c => c.name));
+    const prevExp = state.transactions.filter(t => t.date === td && t.type === "expense" && budgetCats.has(t.cat)).reduce((s, t) => s + t.amount, 0);
+    _origSaveTx();
+    const newExp = state.transactions.filter(t => t.date === td && t.type === "expense" && budgetCats.has(t.cat)).reduce((s, t) => s + t.amount, 0);
+    const lim = state.dailyBudget || 300;
+    if (newExp > lim && newExp > prevExp) {
+      triggerButlerEvent("budget_over", { over: newExp - lim });
+    }
+  };
 
   const firedRemindersToday = new Set();
   function checkScheduledButlerReminders() {

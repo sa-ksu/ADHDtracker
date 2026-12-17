@@ -9,11 +9,6 @@ function switchView(viewId, navEl) {
   if (viewId === "study") renderStudyNav();
   if (viewId === "body") applySectionVisibility();
   if (viewId === "finance") applySectionVisibility();
-  if (typeof window.renderHintForTab === "function") window.renderHintForTab(viewId);
-  if (typeof window.updateTodayDateBadge === "function") window.updateTodayDateBadge();
-  window.scrollTo(0, 0);
-  document.documentElement.scrollTop = 0;
-  document.body.scrollTop = 0;
 }
 
 function openOrientirsView() {
@@ -21,12 +16,7 @@ function openOrientirsView() {
 }
 
 function toggleAccordion(id) { document.getElementById(id).classList.toggle("acc-collapsed"); }
-function openModal(id) {
-  if (typeof window.onBeforeOpenModal === "function") window.onBeforeOpenModal(id);
-  const el = document.getElementById(id);
-  if (el) el.classList.add("show");
-  if (typeof window.scrubPointsUI === "function") window.scrubPointsUI();
-}
+function openModal(id) { document.getElementById(id).classList.add("show"); }
 function closeModal(id) { document.getElementById(id).classList.remove("show"); }
 
 function openSettingsModal(tab = "general") {
@@ -76,9 +66,6 @@ function switchSettingsTab(tab) {
   if (target === "themes" && typeof window.syncInputsFromComputedTheme === "function") {
     window.syncInputsFromComputedTheme();
   }
-  if (target === "vault" && typeof window.renderVaultSecurityUI === "function") {
-    window.renderVaultSecurityUI();
-  }
   if (target === "data" && typeof renderSnapshotsList === "function") {
     renderSnapshotsList();
   }
@@ -89,10 +76,6 @@ function renderProfileHelperTab() {
   if (chk) chk.checked = state.uiPrefs.showHelperFab !== false;
   const addr = document.getElementById("prof-addr");
   if (addr) addr.value = state.profile.addressForm || "";
-  const notifChk = document.getElementById("chk-helper-evening-notif");
-  const notifHr = document.getElementById("sel-helper-notif-hour");
-  if (notifChk) notifChk.checked = state.uiPrefs.helperEveningNotif !== false;
-  if (notifHr) notifHr.value = String(state.uiPrefs.helperNotifHour || 19);
 
   const box = document.getElementById("helper-tab-cards");
   if (!box) return;
@@ -136,19 +119,6 @@ function saveHelperAddressFromTab() {
   showToast("Обращение сохранено");
 }
 
-function saveHelperNotifPrefs() {
-  if (!state.uiPrefs) state.uiPrefs = {};
-  const chk = document.getElementById("chk-helper-evening-notif");
-  const hr = document.getElementById("sel-helper-notif-hour");
-  if (chk) state.uiPrefs.helperEveningNotif = !!chk.checked;
-  if (hr) state.uiPrefs.helperNotifHour = parseInt(hr.value, 10) || 19;
-  saveState();
-  if (typeof window.scheduleNativeHelperNotifications === "function") {
-    window.scheduleNativeHelperNotifications();
-  }
-  showToast("Настройки уведомлений сохранены");
-}
-
 function openAppSettingsModal() {
   if (typeof window.syncEnergySettingsUI === "function") window.syncEnergySettingsUI();
   if (typeof window.syncTodayWidgetsUI === "function") window.syncTodayWidgetsUI();
@@ -156,7 +126,7 @@ function openAppSettingsModal() {
   if (chkCal) chkCal.checked = !(state.sectionConfig && state.sectionConfig.calories === false);
   const chkNotes = document.getElementById("chk-show-notes");
   if (chkNotes) chkNotes.checked = state.uiPrefs.showNotesFab !== false;
-  const chkFarm = document.getElementById("chk-farm-module");
+  const chkFarm = document.getElementById("v2105-chk-farm");
   if (chkFarm) chkFarm.checked = !(state.sectionConfig && state.sectionConfig.nav && state.sectionConfig.nav.farm === false);
   closeModal("modal-settings");
   openModal("modal-app-settings");
@@ -218,9 +188,6 @@ function saveSettings() {
   renderAll();
   if (typeof window.applyCalorieVisibility === "function") window.applyCalorieVisibility();
   if (typeof window.syncMaleCycleVisibility === "function") window.syncMaleCycleVisibility();
-  if (typeof window.ensureHelperVisibleInHeader === "function") window.ensureHelperVisibleInHeader();
-  if (typeof window.scrubPointsUI === "function") window.scrubPointsUI();
-  if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
   showToast("Профиль сохранён");
 }
 
@@ -243,12 +210,11 @@ function toggleVaultBioEdit(editing) {
   }
 }
 
-async function saveVaultBio() {
+function saveVaultBio() {
   state.profile.bio = document.getElementById("vault-bio-text").value.trim();
   saveState();
   toggleVaultBioEdit(false);
   showToast("Анкета о себе сохранена");
-  if (typeof window.syncVaultEncryptionIfUnlocked === "function") await window.syncVaultEncryptionIfUnlocked();
 }
 
 function renderVaultItems() {
@@ -314,7 +280,7 @@ function openVaultItemModal(editId = null) {
   openModal("modal-vault-item");
 }
 
-async function saveVaultItem() {
+function saveVaultItem() {
   const editId = document.getElementById("vi-edit-id").value;
   const cat = document.getElementById("vi-cat").value;
   const title = document.getElementById("vi-title").value.trim();
@@ -329,14 +295,12 @@ async function saveVaultItem() {
   }
   saveState(); closeModal("modal-vault-item"); renderVaultItems();
   showToast("Сохранено в личный сейф");
-  if (typeof window.syncVaultEncryptionIfUnlocked === "function") await window.syncVaultEncryptionIfUnlocked();
 }
 
 async function deleteVaultItem(id) {
   if (!await uiConfirm("Удалить запись из сейфа?")) return;
   state.vaultItems = state.vaultItems.filter(x => x.id !== id);
   saveState(); renderVaultItems();
-  if (typeof window.syncVaultEncryptionIfUnlocked === "function") await window.syncVaultEncryptionIfUnlocked();
 }
 
 function updateBackupStatusUI() {
@@ -431,18 +395,6 @@ function importBackupFile(input) {
   reader.onload = async (e) => {
     try {
       const parsed = JSON.parse(e.target.result);
-      if (parsed && parsed.isTemplatePack) {
-        if (!await uiConfirm("Это шаблон сборки от друга. Заменить текущие привычки, награды и категории на этот шаблон (баллы, задачи и финансы сохранятся)?")) return;
-        if (Array.isArray(parsed.habits)) state.habits = parsed.habits;
-        if (Array.isArray(parsed.bundles)) state.bundles = parsed.bundles;
-        if (parsed.finCategories) state.finCategories = parsed.finCategories;
-        if (Array.isArray(parsed.wishCategories)) state.wishCategories = parsed.wishCategories;
-        if (Array.isArray(parsed.orientirs)) state.orientirs = parsed.orientirs;
-        if (parsed.theme) applyTheme(parsed.theme);
-        saveState(); closeModal("modal-settings"); renderAll();
-        showToast("Шаблон сборки применён");
-        return;
-      }
       if (!parsed || typeof parsed.points !== "number") return uiAlert("Неверный формат файла.");
       _pendingBackupState = mergeWithDefaults(parsed);
       const tCnt = (_pendingBackupState.tasks || []).length;
