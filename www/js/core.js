@@ -1329,8 +1329,16 @@ function dismissCornerWidget(which) {
 function syncCornerWidgets() {
   const nWrap = document.getElementById("corner-notes-wrap");
   const hWrap = document.getElementById("corner-helper-wrap");
-  if (nWrap) nWrap.classList.toggle("dismissed", !state.uiPrefs.showNotesFab);
-  if (hWrap) hWrap.classList.toggle("dismissed", !state.uiPrefs.showHelperFab);
+  const showNotes = state.uiPrefs.showNotesFab !== false;
+  const showHelper = state.uiPrefs.showHelperFab !== false;
+  if (nWrap) {
+    nWrap.classList.toggle("dismissed", !showNotes);
+    nWrap.style.display = showNotes ? "inline-flex" : "none";
+  }
+  if (hWrap) {
+    hWrap.classList.toggle("dismissed", !showHelper);
+    hWrap.style.display = showHelper ? "inline-flex" : "none";
+  }
   const h = getActiveHelper();
   const hBtn = document.getElementById("corner-helper-btn");
   if (hBtn && h) hBtn.innerHTML = `<img src="${h.avatar || BUNDLED_DATA.assets.alfred}" alt="${escapeAttr(h.name)}">`;
@@ -1786,7 +1794,11 @@ function requestPhoneNotifications() {
 
   window.onCornerHelperTap = function() {
     haptic(15);
-    triggerButlerEvent("manual_summary");
+    if (typeof openButlerChat === "function") {
+      openButlerChat();
+    } else {
+      triggerButlerEvent("manual_summary");
+    }
   };
 
   const _origPostpone = window.postponeTask;
@@ -3693,6 +3705,23 @@ function applyConvert(dir) {
   closeModal("modal-converter");
   if (dir === "earn") earnAction(pts, `Конвертер: ${note}`);
   else spendAction(pts, `Конвертер: ${note}`);
+}
+
+
+// --- Настройка бонуса за 100% дня (внутри раздела «Фарм») ---
+function openFarmBonusModal() {
+  const el = document.getElementById("farm-cfg-daily-bonus");
+  if (el) el.value = state.dailyBonus !== undefined ? state.dailyBonus : 15;
+  openModal("modal-farm-bonus");
+}
+
+function saveFarmBonusModal() {
+  const val = parseFloat(document.getElementById("farm-cfg-daily-bonus")?.value);
+  if (!isNaN(val) && val >= 0) state.dailyBonus = val;
+  saveState();
+  closeModal("modal-farm-bonus");
+  renderAll();
+  showToast("Бонус дня сохранён");
 }
 
 // ==================== 11. MODULAR SECTION CONFIGS & STUDY NAVIGATION ====================
@@ -7484,11 +7513,6 @@ function openBodyModal() {
   document.getElementById("bm-height").value = state.profile.height || 168;
   document.getElementById("bm-weight").value = b.weight;
   document.getElementById("bm-goal").value = b.goal;
-  document.getElementById("bm-mode").value = b.goalMode || "lose";
-  document.getElementById("bm-deficit-pct").value = (typeof b.deficitPct === "number") ? b.deficitPct : 15;
-  document.getElementById("bm-steps-avg").value = b.customAvgSteps || 0;
-  document.getElementById("bm-gym-days").value = b.gymDaysPerWeek !== undefined ? b.gymDaysPerWeek : 3;
-  document.getElementById("bm-gym-min").value = b.gymDurationMin || 60;
   document.getElementById("bm-fat").value = b.fat;
   document.getElementById("bm-chest").value = b.chest;
   document.getElementById("bm-waist").value = b.waist;
@@ -7512,13 +7536,6 @@ function saveBody() {
     b.history.sort((a, c) => a.date.localeCompare(c.date));
   }
   b.goal = parseFloat(document.getElementById("bm-goal").value) || b.goal;
-  b.goalMode = document.getElementById("bm-mode").value || "lose";
-  const bDef = parseFloat(document.getElementById("bm-deficit-pct").value);
-  if (!isNaN(bDef) && bDef >= 0) b.deficitPct = bDef;
-  b.customAvgSteps = parseInt(document.getElementById("bm-steps-avg").value, 10) || 0;
-  b.gymDaysPerWeek = parseFloat(document.getElementById("bm-gym-days").value);
-  if (isNaN(b.gymDaysPerWeek)) b.gymDaysPerWeek = 3;
-  b.gymDurationMin = parseInt(document.getElementById("bm-gym-min").value, 10) || 60;
   b.fat = parseFloat(document.getElementById("bm-fat").value) || b.fat;
   b.chest = parseFloat(document.getElementById("bm-chest").value) || b.chest;
   b.waist = parseFloat(document.getElementById("bm-waist").value) || b.waist;
@@ -7526,8 +7543,7 @@ function saveBody() {
   b.arm = parseFloat(document.getElementById("bm-arm").value) || b.arm;
   b.hips = parseFloat(document.getElementById("bm-hips").value) || b.hips;
   saveState(); closeModal("modal-body"); renderBody(); renderTodayCalorieWidget(todayStr());
-  const tgt = getKbzhuTargets(todayStr());
-  showToast(`Норма: ${tgt.tdee} ккал · Цель: ${tgt.targetKcal} ккал`);
+  showToast("Замер сохранён");
 }
 
 function openWeightHistoryModal() {
@@ -8479,6 +8495,86 @@ async function deleteDoctor(id) {
   };
 
 })();
+
+
+// --- Отдельное окно «Расчёт КБЖУ» внутри раздела «Тело» ---
+function openKbzhuModal() {
+  const b = state.body || {};
+  const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  setV("kb-height", state.profile.height || 168);
+  setV("kb-weight", b.weight || 62);
+  setV("kb-goal", b.goal || 58);
+  setV("kb-mode", b.goalMode || "lose");
+  setV("kb-deficit", (typeof b.deficitPct === "number") ? b.deficitPct : 15);
+  setV("kb-steps", b.customAvgSteps || 0);
+  setV("kb-gym-days", b.gymDaysPerWeek !== undefined ? b.gymDaysPerWeek : 3);
+  setV("kb-gym-min", b.gymDurationMin || 60);
+  updateKbzhuModalPreview();
+  openModal("modal-kbzhu");
+}
+
+function updateKbzhuModalPreview() {
+  const h = parseFloat(document.getElementById("kb-height")?.value) || parseFloat(state.profile.height) || 168;
+  const w = parseFloat(document.getElementById("kb-weight")?.value) || parseFloat(state.body.weight) || 62;
+  const age = parseInt(state.profile.age, 10) || 26;
+  const gender = (state.profile && state.profile.gender) || "female";
+  const bmr = gender === "male"
+    ? (10 * w + 6.25 * h - 5 * age + 5)
+    : (10 * w + 6.25 * h - 5 * age - 161);
+
+  const customSteps = parseInt(document.getElementById("kb-steps")?.value, 10) || 0;
+  const stepHistVals = Object.values(state.stepsHistory || {}).filter(v => typeof v === "number" && v > 0);
+  const avgSteps = customSteps > 0
+    ? customSteps
+    : (stepHistVals.length ? Math.round(stepHistVals.reduce((a, b) => a + b, 0) / stepHistVals.length) : (state.body.steps || 7500));
+
+  const gymDays = parseFloat(document.getElementById("kb-gym-days")?.value) || 0;
+  const gymMin = parseFloat(document.getElementById("kb-gym-min")?.value) || 60;
+  const tdee = Math.round(bmr + (avgSteps / 1000) * 35 + ((gymDays * gymMin) / 7) * 6.5);
+
+  const mode = document.getElementById("kb-mode")?.value || "lose";
+  const pct = parseFloat(document.getElementById("kb-deficit")?.value);
+  const pctVal = !isNaN(pct) && pct >= 0 ? pct : 15;
+  let target = tdee;
+  if (mode === "lose") target = Math.round(tdee * Math.max(0.5, 1 - pctVal / 100));
+  else if (mode === "gain") target = Math.round(tdee * (1 + pctVal / 100));
+
+  const pG = Math.round(w * 1.8);
+  const fG = Math.round(w * 0.9);
+  const cG = Math.max(40, Math.round((target - pG * 4 - fG * 9) / 4));
+
+  const tdeeEl = document.getElementById("kb-preview-tdee");
+  const tgtEl = document.getElementById("kb-preview-target");
+  const macEl = document.getElementById("kb-preview-macros");
+  if (tdeeEl) tdeeEl.textContent = `${tdee} ккал`;
+  if (tgtEl) tgtEl.textContent = `${target} ккал`;
+  if (macEl) macEl.textContent = `Б: ${pG}г · Ж: ${fG}г · У: ${cG}г`;
+}
+
+function saveKbzhuModal() {
+  const h = parseInt(document.getElementById("kb-height")?.value, 10);
+  const w = parseFloat(document.getElementById("kb-weight")?.value);
+  const g = parseFloat(document.getElementById("kb-goal")?.value);
+  const mode = document.getElementById("kb-mode")?.value || "lose";
+  const def = parseFloat(document.getElementById("kb-deficit")?.value);
+  const steps = parseInt(document.getElementById("kb-steps")?.value, 10);
+  const gd = parseFloat(document.getElementById("kb-gym-days")?.value);
+  const gm = parseInt(document.getElementById("kb-gym-min")?.value, 10);
+
+  if (!isNaN(h) && h > 50) state.profile.height = h;
+  if (!isNaN(w) && w > 20) state.body.weight = w;
+  if (!isNaN(g) && g > 20) state.body.goal = g;
+  state.body.goalMode = mode;
+  if (!isNaN(def) && def >= 0) state.body.deficitPct = def;
+  state.body.customAvgSteps = !isNaN(steps) && steps >= 0 ? steps : 0;
+  if (!isNaN(gd) && gd >= 0) state.body.gymDaysPerWeek = gd;
+  if (!isNaN(gm) && gm > 0) state.body.gymDurationMin = gm;
+
+  saveState();
+  closeModal("modal-kbzhu");
+  renderAll();
+  showToast("Расчёт КБЖУ сохранён");
+}
 
 // ==================== 17. FINANCE (LIVE WALLET 1500 ₽, SHIFT-BASED WEEKLY & BONUS FORECAST CALENDAR, WISHLISTS, CATEGORIES) ====================
 function shiftFinMonth(delta) {
@@ -9795,6 +9891,30 @@ function deleteFinPlan() {
   };
 })();
 
+
+// --- Настройки остатка на карте и дневного бюджета (внутри раздела «Финансы») ---
+function openFinanceBudgetModal() {
+  const wEl = document.getElementById("fin-cfg-wallet");
+  const dEl = document.getElementById("fin-cfg-daily-budget");
+  if (wEl) wEl.value = Math.round(getLiveWalletBalance());
+  if (dEl) dEl.value = state.dailyBudget || 300;
+  openModal("modal-finance-budget");
+}
+
+function saveFinanceBudgetModal() {
+  const wVal = parseFloat(document.getElementById("fin-cfg-wallet")?.value);
+  if (!isNaN(wVal)) {
+    const curWallet = getLiveWalletBalance();
+    state.initialBalance = ((typeof state.initialBalance === "number") ? state.initialBalance : 0) + (wVal - curWallet);
+  }
+  const dVal = parseInt(document.getElementById("fin-cfg-daily-budget")?.value, 10);
+  if (!isNaN(dVal) && dVal >= 0) state.dailyBudget = dVal;
+  saveState();
+  closeModal("modal-finance-budget");
+  renderAll();
+  showToast("Настройки бюджета сохранены");
+}
+
 // ==================== 18. COMPASS & PRIORITY FOCUS BIG GOALS (DEADLINE CALENDAR, ADD TASK, FARM PICKER) ====================
 function toggleQuestExpand(id) {
   expandedQuests[id] = !expandedQuests[id];
@@ -10121,82 +10241,175 @@ function openModal(id) { document.getElementById(id).classList.add("show"); }
 function closeModal(id) { document.getElementById(id).classList.remove("show"); }
 
 function openSettingsModal(tab = "general") {
-  document.getElementById("prof-name").value = state.profile.name || "Друг";
-  document.getElementById("prof-age").value = state.profile.age || 26;
-  document.getElementById("prof-addr").value = state.profile.addressForm || "мисс";
-  document.getElementById("set-init-bal").value = Math.round(getLiveWalletBalance());
-  document.getElementById("prof-height").value = state.profile.height || 168;
-  document.getElementById("prof-weight").value = state.body.weight || 62;
-  document.getElementById("prof-goal-w").value = state.body.goal || 58;
-  document.getElementById("prof-kbzhu-mode").value = state.body.goalMode || "lose";
-  document.getElementById("prof-deficit-pct").value = (typeof state.body.deficitPct === "number") ? state.body.deficitPct : 15;
-  document.getElementById("prof-steps-avg").value = state.body.customAvgSteps || 0;
-  document.getElementById("prof-gym-days").value = state.body.gymDaysPerWeek !== undefined ? state.body.gymDaysPerWeek : 3;
-  document.getElementById("prof-gym-min").value = state.body.gymDurationMin || 60;
-  document.getElementById("prof-aspirations").value = state.profile.aspirations || "";
-  document.getElementById("set-daily-budget").value = state.dailyBudget;
-  document.getElementById("set-daily-bonus").value = state.dailyBonus;
-  document.getElementById("chk-show-notes").checked = state.uiPrefs.showNotesFab !== false;
-  document.getElementById("chk-show-helper").checked = state.uiPrefs.showHelperFab !== false;
-  document.getElementById("vault-bio-text").value = state.profile.bio || "";
+  const safeVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+  const safeChk = (id, val) => { const el = document.getElementById(id); if (el) el.checked = !!val; };
+
+  safeVal("prof-name", state.profile.name || "");
+  safeVal("prof-age", state.profile.age || "");
+  safeVal("prof-dob", state.profile.dob || "");
+  safeVal("prof-addr", state.profile.addressForm || "");
+  safeVal("prof-gender", state.profile.gender || "female");
+  safeVal("prof-currency", state.profile.currency || "₽");
+
+  const pc = state.profile.partnerCycle || {};
+  safeChk("prof-partner-mode", !!pc.enabled);
+  safeVal("prof-partner-name", pc.partnerName || "");
+  safeVal("prof-partner-len", state.cycle.length || 28);
+  safeVal("prof-partner-pms", pc.pmsHint || "");
+  if (typeof onProfileGenderChange === "function") onProfileGenderChange();
+  if (typeof toggleProfilePartnerFields === "function") toggleProfilePartnerFields();
+
+  safeChk("chk-show-notes", state.uiPrefs.showNotesFab !== false);
+  safeChk("chk-show-helper", state.uiPrefs.showHelperFab !== false);
+  safeVal("vault-bio-text", state.profile.bio || "");
   toggleVaultBioEdit(!(state.profile.bio && state.profile.bio.trim().length > 0));
+
   updateBackupStatusUI();
   renderThemeGallery();
+  renderProfileHelperTab();
   switchSettingsTab(tab);
   renderSnapshotsList();
-  renderRemindersList();
   renderVaultItems();
   openModal("modal-settings");
 }
 
 function switchSettingsTab(tab) {
-  ["general", "reminders", "themes", "vault", "data"].forEach(k => {
+  const target = (tab === "reminders") ? "helper" : tab;
+  ["general", "helper", "themes", "vault", "data"].forEach(k => {
     const p = document.getElementById("set-tab-" + k);
     const pane = document.getElementById("set-pane-" + k);
-    if (p) p.classList.toggle("active", k === tab);
-    if (pane) pane.style.display = k === tab ? "block" : "none";
+    if (p) p.classList.toggle("active", k === target);
+    if (pane) pane.style.display = k === target ? "block" : "none";
   });
-  const activePane = document.getElementById("set-pane-" + tab);
+  const activePane = document.getElementById("set-pane-" + target);
   if (activePane) activePane.scrollTop = 0;
-  if (tab === "themes" && typeof window.syncInputsFromComputedTheme === "function") {
+  if (target === "helper") renderProfileHelperTab();
+  if (target === "themes" && typeof window.syncInputsFromComputedTheme === "function") {
     window.syncInputsFromComputedTheme();
   }
-  if (tab === "data" && typeof renderSnapshotsList === "function") {
+  if (target === "data" && typeof renderSnapshotsList === "function") {
     renderSnapshotsList();
   }
 }
 
-function saveSettings() {
-  state.profile.name = document.getElementById("prof-name").value.trim() || "Друг";
-  state.profile.age = parseInt(document.getElementById("prof-age").value, 10) || 26;
-  state.profile.addressForm = document.getElementById("prof-addr").value.trim() || "мисс";
+function renderProfileHelperTab() {
+  const chk = document.getElementById("chk-show-helper");
+  if (chk) chk.checked = state.uiPrefs.showHelperFab !== false;
+  const addr = document.getElementById("prof-addr");
+  if (addr) addr.value = state.profile.addressForm || "";
 
-  const desiredWallet = parseFloat(document.getElementById("set-init-bal").value);
-  if (!isNaN(desiredWallet)) {
-    const curWallet = getLiveWalletBalance();
-    state.initialBalance = ((typeof state.initialBalance === "number") ? state.initialBalance : 0) + (desiredWallet - curWallet);
+  const box = document.getElementById("helper-tab-cards");
+  if (!box) return;
+  const list = Array.isArray(state.helpers) ? state.helpers : [];
+  const activeId = state.activeHelperId;
+  box.innerHTML = list.map(h => `
+    <div class="helper-pick-card ${h.id === activeId ? "active" : ""}" onclick="selectHelperFromProfileTab('${escapeAttr(h.id)}')">
+      <img class="helper-pick-avatar" src="${h.avatar || BUNDLED_DATA.assets.cat192}" alt="${escapeAttr(h.name)}">
+      <div style="min-width:0; flex:1;">
+        <div style="font-weight:700; font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(h.name)}</div>
+        <div style="font-size:10.5px; color:var(--text-muted);">${h.id === activeId ? "Выбран" : "Нажмите, чтобы выбрать"}</div>
+      </div>
+    </div>
+  `).join("");
+}
+
+function selectHelperFromProfileTab(id) {
+  if (typeof switchActiveHelper === "function") {
+    switchActiveHelper(id);
+  } else {
+    state.activeHelperId = id;
+    saveState();
+    syncCornerWidgets();
+  }
+  renderProfileHelperTab();
+}
+
+function toggleHelperVisibilityFromTab(on) {
+  if (!state.uiPrefs) state.uiPrefs = {};
+  state.uiPrefs.showHelperFab = !!on;
+  saveState();
+  syncCornerWidgets();
+  if (typeof window.ensureHelperVisibleInHeader === "function") window.ensureHelperVisibleInHeader();
+  showToast(on ? "Помощник включён" : "Помощник скрыт с главного экрана");
+}
+
+function saveHelperAddressFromTab() {
+  const el = document.getElementById("prof-addr");
+  state.profile.addressForm = (el && el.value ? el.value.trim() : "") || "";
+  saveState();
+  showToast("Обращение сохранено");
+}
+
+function openAppSettingsModal() {
+  if (typeof window.syncEnergySettingsUI === "function") window.syncEnergySettingsUI();
+  if (typeof window.syncTodayWidgetsUI === "function") window.syncTodayWidgetsUI();
+  const chkCal = document.getElementById("chk-show-calories");
+  if (chkCal) chkCal.checked = !(state.sectionConfig && state.sectionConfig.calories === false);
+  const chkNotes = document.getElementById("chk-show-notes");
+  if (chkNotes) chkNotes.checked = state.uiPrefs.showNotesFab !== false;
+  const chkFarm = document.getElementById("v2105-chk-farm");
+  if (chkFarm) chkFarm.checked = !(state.sectionConfig && state.sectionConfig.nav && state.sectionConfig.nav.farm === false);
+  closeModal("modal-settings");
+  openModal("modal-app-settings");
+}
+
+function closeAppSettingsToProfile() {
+  closeModal("modal-app-settings");
+  openModal("modal-settings");
+}
+
+function toggleNotesFabFromSettings(on) {
+  if (!state.uiPrefs) state.uiPrefs = {};
+  state.uiPrefs.showNotesFab = !!on;
+  saveState();
+  syncCornerWidgets();
+}
+
+function saveSettings() {
+  const nameEl = document.getElementById("prof-name");
+  const dobEl = document.getElementById("prof-dob");
+  const ageEl = document.getElementById("prof-age");
+  const addrEl = document.getElementById("prof-addr");
+  const genderEl = document.getElementById("prof-gender");
+  const curEl = document.getElementById("prof-currency");
+  const pModeEl = document.getElementById("prof-partner-mode");
+
+  if (nameEl) state.profile.name = nameEl.value.trim() || "Друг";
+  if (dobEl && dobEl.value) {
+    state.profile.dob = dobEl.value;
+    if (typeof window.calcAgeFromDob === "function") {
+      state.profile.age = window.calcAgeFromDob(dobEl.value, state.profile.age);
+    }
+  } else if (ageEl && ageEl.value) {
+    state.profile.age = parseInt(ageEl.value, 10) || state.profile.age || 26;
+  }
+  if (addrEl) state.profile.addressForm = addrEl.value.trim();
+  if (genderEl) state.profile.gender = genderEl.value || "female";
+  if (curEl) state.profile.currency = curEl.value || "₽";
+
+  if (pModeEl) {
+    const pEnabled = state.profile.gender === "male" && pModeEl.checked;
+    state.profile.partnerCycle = {
+      enabled: pEnabled,
+      partnerName: (document.getElementById("prof-partner-name")?.value || "").trim() || "Партнёрша",
+      pmsHint: (document.getElementById("prof-partner-pms")?.value || "").trim() || "Проявить заботу"
+    };
+    if (pEnabled) {
+      state.cycle.length = parseInt(document.getElementById("prof-partner-len")?.value, 10) || 28;
+      if (state.sectionConfig && state.sectionConfig.body) state.sectionConfig.body.cycle = true;
+    } else if (state.profile.gender === "male" && state.sectionConfig && state.sectionConfig.body) {
+      state.sectionConfig.body.cycle = false;
+    }
   }
 
-  state.profile.height = parseInt(document.getElementById("prof-height").value, 10) || 168;
-  const nw = parseFloat(document.getElementById("prof-weight").value);
-  if (!isNaN(nw) && nw > 20) state.body.weight = nw;
-  const ng = parseFloat(document.getElementById("prof-goal-w").value);
-  if (!isNaN(ng) && ng > 20) state.body.goal = ng;
-  state.body.goalMode = document.getElementById("prof-kbzhu-mode").value || "lose";
-  const pDef = parseFloat(document.getElementById("prof-deficit-pct").value);
-  if (!isNaN(pDef) && pDef >= 0) state.body.deficitPct = pDef;
-  state.body.customAvgSteps = parseInt(document.getElementById("prof-steps-avg").value, 10) || 0;
-  const gd = parseFloat(document.getElementById("prof-gym-days").value);
-  if (!isNaN(gd)) state.body.gymDaysPerWeek = gd;
-  state.body.gymDurationMin = parseInt(document.getElementById("prof-gym-min").value, 10) || 60;
-
-  state.profile.aspirations = document.getElementById("prof-aspirations").value.trim();
-  state.dailyBudget = parseInt(document.getElementById("set-daily-budget").value, 10) || 300;
-  state.dailyBonus = parseFloat(document.getElementById("set-daily-bonus").value) || 15;
-  state.uiPrefs.showNotesFab = document.getElementById("chk-show-notes").checked;
-  state.uiPrefs.showHelperFab = document.getElementById("chk-show-helper").checked;
-  saveState(); syncCornerWidgets(); closeModal("modal-settings"); renderAll();
-  showToast("Профиль и расчёт КБЖУ сохранены");
+  state.onboardingCompleted = true;
+  saveState();
+  syncCornerWidgets();
+  closeModal("modal-settings");
+  renderAll();
+  if (typeof window.applyCalorieVisibility === "function") window.applyCalorieVisibility();
+  if (typeof window.syncMaleCycleVisibility === "function") window.syncMaleCycleVisibility();
+  showToast("Профиль сохранён");
 }
 
 let revealedVaultIds = {};
@@ -10930,37 +11143,11 @@ function renderMoviesList() {
   `).join("");
 }
 
-function addReminder() {
-  const title = document.getElementById("rem-title").value.trim();
-  const freq = document.getElementById("rem-freq").value;
-  const when = document.getElementById("rem-when").value.trim();
-  if (!title || !when) return uiAlert("Заполни текст напоминания и число/день/дату.");
-  if (!Array.isArray(state.reminders)) state.reminders = [];
-  state.reminders.push({ id: Date.now(), title, freq, when });
-  document.getElementById("rem-title").value = "";
-  document.getElementById("rem-when").value = "";
-  checkNewDayRollover();
-  saveState(); renderRemindersList(); renderToday();
-  showToast("Напоминание добавлено");
-}
-
 function deleteReminder(id) {
   SyncPolicy.noteDeleted(state, "reminders", id);
   state.reminders = (state.reminders || []).filter(x => x.id !== id);
-  saveState(); renderRemindersList();
-}
-
-function renderRemindersList() {
-  const box = document.getElementById("reminders-list");
-  if (!box) return;
-  const list = state.reminders || [];
-  box.innerHTML = list.length ? list.map(r => {
-    const fLbl = r.freq === "monthly" ? `Ежемесячно (${r.when}-е)` : r.freq === "weekly" ? `Еженедельно (день ${r.when})` : `Дата ${r.when}`;
-    return `<div class="sub-card" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-      <div><strong style="font-size:12.5px;">${escapeHtml(r.title)}</strong><div style="font-size:11px; color:var(--text-muted);">${fLbl}</div></div>
-      <button class="mini-icon" onclick="deleteReminder(${r.id})">✕</button>
-    </div>`;
-  }).join("") : `<div style="font-size:11.5px; color:var(--text-muted);">Напоминаний пока нет.</div>`;
+  saveState();
+  if (typeof window.renderTodayReminders === "function") window.renderTodayReminders();
 }
 
 function onTaskRepeatSelectChange() {
@@ -10996,8 +11183,16 @@ window.addEventListener("DOMContentLoaded", () => bootstrapApp());
 let obSelectedGender = "female";
 let obSelectedPreset = "starter";
 
+function closeOnboardingSafe() {
+  if (state) {
+    state.onboardingCompleted = true;
+    saveState();
+  }
+  closeModal("modal-onboarding");
+}
+
 function openOnboardingWizard(isReopen = false) {
-  document.getElementById("ob-close-btn").style.display = isReopen ? "inline-flex" : "none";
+  const cb = document.getElementById("ob-close-btn"); if (cb) cb.style.display = "inline-flex";
   document.getElementById("ob-name").value = state.profile.name || "";
   document.getElementById("ob-currency").value = state.profile.currency || "₽";
   setObGender(state.profile.gender || "female");
@@ -11199,53 +11394,7 @@ function toggleProfilePartnerFields() {
   document.getElementById("prof-partner-fields").style.display = on ? "block" : "none";
 }
 
-const _origOpenSettingsModal = openSettingsModal;
-openSettingsModal = function(tab = "general") {
-  _origOpenSettingsModal(tab);
-  document.getElementById("prof-name").value = state.profile.name || "";
-  document.getElementById("prof-age").value = state.profile.age || "";
-  document.getElementById("prof-addr").value = state.profile.addressForm || "";
-  document.getElementById("prof-height").value = state.profile.height || "";
-  document.getElementById("prof-weight").value = state.body.weight || "";
-  document.getElementById("prof-goal-w").value = state.body.goal || "";
-  document.getElementById("prof-gender").value = state.profile.gender || "female";
-  document.getElementById("prof-currency").value = state.profile.currency || "₽";
-  const pc = state.profile.partnerCycle || {};
-  document.getElementById("prof-partner-mode").checked = !!pc.enabled;
-  document.getElementById("prof-partner-name").value = pc.partnerName || "";
-  document.getElementById("prof-partner-len").value = state.cycle.length || 28;
-  document.getElementById("prof-partner-pms").value = pc.pmsHint || "";
-  onProfileGenderChange();
-  toggleProfilePartnerFields();
-};
 
-const _origSaveSettings = saveSettings;
-saveSettings = function() {
-  state.profile.gender = document.getElementById("prof-gender").value || "female";
-  state.profile.currency = document.getElementById("prof-currency").value || "₽";
-  const pEnabled = state.profile.gender === "male" && document.getElementById("prof-partner-mode").checked;
-  state.profile.partnerCycle = {
-    enabled: pEnabled,
-    partnerName: document.getElementById("prof-partner-name").value.trim() || "Партнёрша",
-    pmsHint: document.getElementById("prof-partner-pms").value.trim() || "Купить шоколадок и проявить заботу"
-  };
-  if (pEnabled) {
-    state.cycle.length = parseInt(document.getElementById("prof-partner-len").value, 10) || 28;
-    state.sectionConfig.body.cycle = true;
-  }
-  _origSaveSettings();
-  if (!document.getElementById("prof-name").value.trim()) state.profile.name = "Друг";
-  if (!document.getElementById("prof-height").value) state.profile.height = 0;
-  if (!document.getElementById("prof-weight").value) state.body.weight = 0;
-  if (!document.getElementById("prof-goal-w").value) state.body.goal = 0;
-  state.onboardingCompleted = true;
-  if (state.sectionConfig && state.sectionConfig.body && state.profile.gender === "male") {
-    state.sectionConfig.body.cycle = pEnabled;
-  }
-  saveState(); renderAll();
-  if (typeof window.applyCalorieVisibility === "function") window.applyCalorieVisibility();
-  if (typeof window.syncMaleCycleVisibility === "function") window.syncMaleCycleVisibility();
-};
 
 // Dynamic Navigation & Section Config (including global top-level tabs + custom tracker tabs)
 function syncGlobalNavigation() {
@@ -11705,9 +11854,11 @@ bootstrapApp = async function() {
   checkNewDayRollover();
   saveState();
   renderAll();
-  if (!state.onboardingCompleted) {
-    openOnboardingWizard(false);
-  } else {
+  if (!state.onboardingCompleted && typeof SyncPolicy !== "undefined" && SyncPolicy.hasMeaningfulLocalData(state)) {
+    state.onboardingCompleted = true;
+    saveState();
+  }
+  if (state.onboardingCompleted) {
     checkPartnerPmsNotice();
     if (state.uiPrefs.showHelperFab) setTimeout(() => { summonButler(); }, 900);
   }

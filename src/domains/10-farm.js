@@ -297,3 +297,20 @@ function applyConvert(dir) {
   if (dir === "earn") earnAction(pts, `Конвертер: ${note}`);
   else spendAction(pts, `Конвертер: ${note}`);
 }
+
+
+// --- Настройка бонуса за 100% дня (внутри раздела «Фарм») ---
+function openFarmBonusModal() {
+  const el = document.getElementById("farm-cfg-daily-bonus");
+  if (el) el.value = state.dailyBonus !== undefined ? state.dailyBonus : 15;
+  openModal("modal-farm-bonus");
+}
+
+function saveFarmBonusModal() {
+  const val = parseFloat(document.getElementById("farm-cfg-daily-bonus")?.value);
+  if (!isNaN(val) && val >= 0) state.dailyBonus = val;
+  saveState();
+  closeModal("modal-farm-bonus");
+  renderAll();
+  showToast("Бонус дня сохранён");
+}

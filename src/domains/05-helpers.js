@@ -17,8 +17,16 @@ function dismissCornerWidget(which) {
 function syncCornerWidgets() {
   const nWrap = document.getElementById("corner-notes-wrap");
   const hWrap = document.getElementById("corner-helper-wrap");
-  if (nWrap) nWrap.classList.toggle("dismissed", !state.uiPrefs.showNotesFab);
-  if (hWrap) hWrap.classList.toggle("dismissed", !state.uiPrefs.showHelperFab);
+  const showNotes = state.uiPrefs.showNotesFab !== false;
+  const showHelper = state.uiPrefs.showHelperFab !== false;
+  if (nWrap) {
+    nWrap.classList.toggle("dismissed", !showNotes);
+    nWrap.style.display = showNotes ? "inline-flex" : "none";
+  }
+  if (hWrap) {
+    hWrap.classList.toggle("dismissed", !showHelper);
+    hWrap.style.display = showHelper ? "inline-flex" : "none";
+  }
   const h = getActiveHelper();
   const hBtn = document.getElementById("corner-helper-btn");
   if (hBtn && h) hBtn.innerHTML = `<img src="${h.avatar || BUNDLED_DATA.assets.alfred}" alt="${escapeAttr(h.name)}">`;
@@ -474,7 +482,11 @@ function requestPhoneNotifications() {
 
   window.onCornerHelperTap = function() {
     haptic(15);
-    triggerButlerEvent("manual_summary");
+    if (typeof openButlerChat === "function") {
+      openButlerChat();
+    } else {
+      triggerButlerEvent("manual_summary");
+    }
   };
 
   const _origPostpone = window.postponeTask;

@@ -7,8 +7,16 @@
 let obSelectedGender = "female";
 let obSelectedPreset = "starter";
 
+function closeOnboardingSafe() {
+  if (state) {
+    state.onboardingCompleted = true;
+    saveState();
+  }
+  closeModal("modal-onboarding");
+}
+
 function openOnboardingWizard(isReopen = false) {
-  document.getElementById("ob-close-btn").style.display = isReopen ? "inline-flex" : "none";
+  const cb = document.getElementById("ob-close-btn"); if (cb) cb.style.display = "inline-flex";
   document.getElementById("ob-name").value = state.profile.name || "";
   document.getElementById("ob-currency").value = state.profile.currency || "₽";
   setObGender(state.profile.gender || "female");
@@ -210,53 +218,7 @@ function toggleProfilePartnerFields() {
   document.getElementById("prof-partner-fields").style.display = on ? "block" : "none";
 }
 
-const _origOpenSettingsModal = openSettingsModal;
-openSettingsModal = function(tab = "general") {
-  _origOpenSettingsModal(tab);
-  document.getElementById("prof-name").value = state.profile.name || "";
-  document.getElementById("prof-age").value = state.profile.age || "";
-  document.getElementById("prof-addr").value = state.profile.addressForm || "";
-  document.getElementById("prof-height").value = state.profile.height || "";
-  document.getElementById("prof-weight").value = state.body.weight || "";
-  document.getElementById("prof-goal-w").value = state.body.goal || "";
-  document.getElementById("prof-gender").value = state.profile.gender || "female";
-  document.getElementById("prof-currency").value = state.profile.currency || "₽";
-  const pc = state.profile.partnerCycle || {};
-  document.getElementById("prof-partner-mode").checked = !!pc.enabled;
-  document.getElementById("prof-partner-name").value = pc.partnerName || "";
-  document.getElementById("prof-partner-len").value = state.cycle.length || 28;
-  document.getElementById("prof-partner-pms").value = pc.pmsHint || "";
-  onProfileGenderChange();
-  toggleProfilePartnerFields();
-};
 
-const _origSaveSettings = saveSettings;
-saveSettings = function() {
-  state.profile.gender = document.getElementById("prof-gender").value || "female";
-  state.profile.currency = document.getElementById("prof-currency").value || "₽";
-  const pEnabled = state.profile.gender === "male" && document.getElementById("prof-partner-mode").checked;
-  state.profile.partnerCycle = {
-    enabled: pEnabled,
-    partnerName: document.getElementById("prof-partner-name").value.trim() || "Партнёрша",
-    pmsHint: document.getElementById("prof-partner-pms").value.trim() || "Купить шоколадок и проявить заботу"
-  };
-  if (pEnabled) {
-    state.cycle.length = parseInt(document.getElementById("prof-partner-len").value, 10) || 28;
-    state.sectionConfig.body.cycle = true;
-  }
-  _origSaveSettings();
-  if (!document.getElementById("prof-name").value.trim()) state.profile.name = "Друг";
-  if (!document.getElementById("prof-height").value) state.profile.height = 0;
-  if (!document.getElementById("prof-weight").value) state.body.weight = 0;
-  if (!document.getElementById("prof-goal-w").value) state.body.goal = 0;
-  state.onboardingCompleted = true;
-  if (state.sectionConfig && state.sectionConfig.body && state.profile.gender === "male") {
-    state.sectionConfig.body.cycle = pEnabled;
-  }
-  saveState(); renderAll();
-  if (typeof window.applyCalorieVisibility === "function") window.applyCalorieVisibility();
-  if (typeof window.syncMaleCycleVisibility === "function") window.syncMaleCycleVisibility();
-};
 
 // Dynamic Navigation & Section Config (including global top-level tabs + custom tracker tabs)
 function syncGlobalNavigation() {
@@ -716,9 +678,11 @@ bootstrapApp = async function() {
   checkNewDayRollover();
   saveState();
   renderAll();
-  if (!state.onboardingCompleted) {
-    openOnboardingWizard(false);
-  } else {
+  if (!state.onboardingCompleted && typeof SyncPolicy !== "undefined" && SyncPolicy.hasMeaningfulLocalData(state)) {
+    state.onboardingCompleted = true;
+    saveState();
+  }
+  if (state.onboardingCompleted) {
     checkPartnerPmsNotice();
     if (state.uiPrefs.showHelperFab) setTimeout(() => { summonButler(); }, 900);
   }

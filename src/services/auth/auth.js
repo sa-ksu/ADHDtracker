@@ -6,6 +6,7 @@
 
   let authSb = null;
   function getAuthSb() {
+    if (window.__t2000Supabase) return window.__t2000Supabase;
     if (authSb) return authSb;
     if (window.supabase && typeof window.supabase.createClient === "function") {
       authSb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -16,6 +17,7 @@
           storage: window.localStorage,
         },
       });
+      window.__t2000Supabase = authSb;
     }
     return authSb;
   }
