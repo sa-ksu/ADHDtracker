@@ -1,8 +1,6 @@
 /**
- * Мост Capacitor: шагомер, файлы и «поделиться», плюс полоска прогресса калорий.
+ * Мост Capacitor 7: доступ к нативным плагинам, экспорт и отправка резервных копий на Android.
  */
-// ===== EXTRACTED: v12-native-bridge-patch =====
-// ==================== 26. V12: CAPACITOR 7 REGISTERPLUGIN (PEDOMETER + FILESYSTEM + SHARE) & CALORIE PROGRESS BAR ====================
 (function() {
   // ---------- 1. HELPER TO GET CAPACITOR 7 NATIVE PLUGINS WITHOUT BUNDLER ----------
   const _registeredPlugins = {};
@@ -126,29 +124,4 @@
     await saveOrShareFileNative(fileName, jsonStr, "Поделиться копией Трекер2000");
   };
 
-  // ---------- 4. CALORIE PROGRESS BAR (REPLACING INTERACTIVE RANGE SLIDER) ----------
-  function updateTodayKcalBarV12() {
-    const bar = document.getElementById("kcal-day-bar");
-    if (!bar || typeof getKbzhuTargets !== "function") return;
-    const td = todayStr();
-    const tgt = getKbzhuTargets(td);
-    const list = (state.foodLog || []).filter(e => e.date === td);
-    const eatenK = list.reduce((s, it) => s + (it.kcal || 0), 0);
-    const targetK = Math.max(1, tgt.targetKcal || 1500);
-    const pct = Math.min(100, Math.max(0, Math.round((eatenK / targetK) * 100)));
-    bar.style.width = pct + "%";
-    bar.style.background = eatenK > targetK * 1.05
-      ? "var(--danger)"
-      : "linear-gradient(90deg, var(--accent-btn), var(--accent-mid))";
-  }
-
-  if (typeof window.renderTodayKcalWidget === "function") {
-    const _origKcalW = window.renderTodayKcalWidget;
-    window.renderTodayKcalWidget = function() {
-      _origKcalW();
-      updateTodayKcalBarV12();
-    };
-  }
-  TodayScreen.after(updateTodayKcalBarV12);
-  setTimeout(updateTodayKcalBarV12, 300);
 })();

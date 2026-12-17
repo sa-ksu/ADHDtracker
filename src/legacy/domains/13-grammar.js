@@ -306,3 +306,25 @@ function advanceGramQuestion() {
   gramErrorPickedIdx = null;
   renderGramArena();
 }
+
+// --- Пустое состояние каталога грамматики ---
+(function() {
+  // ---------- 13. GRAMMAR EMPTY STATE + QUICK "+ ЯЗЫК" ----------
+  const _origRenderGramCatalog = window.renderGramCatalog;
+  window.renderGramCatalog = function() {
+    _origRenderGramCatalog();
+    const topics = getGrammarTopicsForLang(activeLangId);
+    if (!topics.length) {
+      const box = document.getElementById("gram-topics-list");
+      if (box) {
+        box.innerHTML = `
+          <div class="sub-card" style="text-align:center; padding:18px;">
+            <div style="font-weight:700; margin-bottom:6px;">Для этого языка встроенных тем грамматики нет</div>
+            <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Английская грамматика сюда больше не подмешивается. Для зубрёжки терминов и списков (например, по латыни) используй вкладку «Изучение слов» и режим «Свободный прогон».</div>
+            <button class="btn btn-sm" onclick="switchLangMainTab('words')">Перейти к словам и импорту</button>
+          </div>`;
+      }
+    }
+  };
+
+})();

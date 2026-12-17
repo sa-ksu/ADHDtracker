@@ -13,28 +13,25 @@ function write(rel, text) {
   fs.writeFileSync(dest, text);
 }
 
-const layers = [
-  "v07-patch.js",
-  "v08-patch.js",
-  "v09-sync.js",
-  "v10-fixes.js",
-  "v11-pedometer.js",
-  "v12-native-bridge.js",
-  "v13-native-step.js",
-  "v14-ux.js"
-];
-
 write("www/js/services.js", [
   read("src/services/state/store.js"),
   read("src/services/state/persist.js"),
   read("src/services/sync/policy.js"),
-  read("src/services/today/screen.js")
+  read("src/services/today/screen.js"),
+  read("src/services/ui/dialogs.js")
 ].join("\n"));
-write("www/js/bundled.js", read("src/data/bundled.js"));
+
+write("www/js/bundled.js", [
+  read("src/data/bundled.js"),
+  read("src/data/grammar-db.js"),
+  read("src/data/curated-movies.js")
+].join("\n"));
+
 write("www/js/core.js", [
   "00-utils.js",
   "01-themes.js",
   "03-state.js",
+  "02-themes-engine.js",
   "04-points.js",
   "05-helpers.js",
   "06-today.js",
@@ -53,8 +50,14 @@ write("www/js/core.js", [
   "19-profile.js",
   "20-extras.js"
 ].map((name) => read("src/legacy/domains/" + name)).join("\n"));
+
 write("www/js/onboarding.js", read("src/legacy/onboarding.js"));
-write("www/js/legacy-patches.js", layers.map((name) => read("src/legacy/layers/" + name)).join("\n"));
+
+write("www/js/app-services.js", [
+  read("src/services/native/bridge.js"),
+  read("src/services/pedometer/pedometer.js"),
+  read("src/services/sync/cloud-sync.js")
+].join("\n"));
 
 const copies = [
   ["src/legacy/v207-core.js", "www/js/v207-core.js"],

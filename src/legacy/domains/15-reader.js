@@ -762,3 +762,32 @@ async function loadBookFile(input) {
   openReaderBookDetail(newBook.id);
   showToast(`Книга «${bookTitle}» добавлена (${chapters.length} гл.)`);
 }
+
+// --- Очистка метаданных при разборе книг ---
+(function() {
+  // ---------- 11. BOOK METADATA CLEANUP REGEX ----------
+  window.cleanBookMetadata = function(rawText) {
+    if (!rawText) return "";
+    let s = String(rawText);
+    s = s.replace(/<binary[\s\S]*?<\/binary>/gi, "");
+    s = s.replace(/<(script|style|description|title-info|document-info|publish-info)[\s\S]*?<\/\1>/gi, "");
+    s = s.replace(/<[^>]+>/g, " ");
+    s = s.replace(/^\s*(Title|Author|Release Date|Language|Encoding|ISBN|ISSN|Translator|Publisher|Produced by|Project Gutenberg|EBook|Credits|Copyright|©|Все права защищены|Скачано с|Электронная библиотека).*$/gim, "");
+    s = s.replace(/\r\n/g, "\n").replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+    return s;
+  };
+
+  const _origSplitPlain = window.splitPlainTextToChapters;
+  window.splitPlainTextToChapters = function(text) {
+    return _origSplitPlain(cleanBookMetadata(text));
+  };
+  const _origParseFb2 = window.parseFb2XmlToChapters;
+  window.parseFb2XmlToChapters = function(xmlText, fallbackTitle) {
+    const res = _origParseFb2(xmlText, fallbackTitle);
+    if (res && Array.isArray(res.chapters)) {
+      res.chapters = res.chapters.map(c => ({ ...c, text: cleanBookMetadata(c.text) })).filter(c => c.text.length > 10);
+    }
+    return res;
+  };
+
+})();
