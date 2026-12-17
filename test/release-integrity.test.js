@@ -37,3 +37,10 @@ test("www/index.html loads the 4 clean bundles only", () => {
   }
   assert.equal(/js\/v2\d+/.test(html), false);
 });
+
+test("www/index.html preserves all core modal dialogs", () => {
+  const html = fs.readFileSync(path.join(root, "www/index.html"), "utf8");
+  for (const id of ["modal-settings", "modal-onboarding", "modal-vault-item", "modal-med-file-view", "modal-butler-chat"]) {
+    assert.ok(html.includes(`id="${id}"`), `missing ${id} in www/index.html`);
+  }
+});
