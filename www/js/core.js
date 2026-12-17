@@ -45,7 +45,7 @@ function haptic(ms = 18) {
     const hrefClean = window.location.href.split('#')[0].split('?')[0];
     const scopeUrl = hrefClean.substring(0, hrefClean.lastIndexOf('/') + 1) || hrefClean;
     const manifest = {
-      name: "Система баллов", short_name: "Баллы",
+      name: "Трекер2000", short_name: "Трекер2000",
       description: "Личный трекер баллов, задач, учёбы, здоровья и финансов",
       start_url: hrefClean, scope: scopeUrl, display: "standalone", orientation: "portrait",
       background_color: "#FAF9F6", theme_color: "#FAF9F6",
@@ -144,24 +144,24 @@ const DEFAULT_HELPERS = [
     persona: "alfred",
     avatar: BUNDLED_DATA.assets.alfred,
     phrases: [
-      "Смею напомнить: порядок в мелочах освобождает голову для настоящих свершений.",
-      "Сначала закрываем обязательный минимум, остальное — строго по самочувствию и расчёту.",
-      "Весьма достойная выдержка. Ещё пара шагов — и день можно считать образцовым.",
-      "Если голова перегружена, выберите одно дело на две минуты. Дисциплина начинается с малого.",
-      "Соблюдение дневного бюджета воспитывает характер куда надёжнее любых нотаций."
+      "Порядок в мелочах освобождает голову для важных дел.",
+      "Сначала закрываем обязательный минимум, остальное — по силам.",
+      "Хороший темп. Ещё пара шагов — и основной план на сегодня закрыт.",
+      "Если задач слишком много, выберите одну на пару минут и начните с неё.",
+      "Дневной бюджет под контролем."
     ]
   },
   {
     id: "h_akakiy",
-    name: "Прислужник Акакий",
+    name: "Акакий",
     persona: "akakiy",
     avatar: BUNDLED_DATA.assets.akakiy,
     phrases: [
-      "Акакий всё-всё приберёг, все баллы пересчитал, ни один не пропал...",
-      "Тссс, не тратим лишних монеток сверх лимита, бережём заначку, {addr}!",
-      "Одно маленькое дельце сделаем, совсем крошечное, и сразу балл в копилочку прыгнет!",
-      "Если сил совсем нет — жмите «Выживание», {addr}, Акакий никому не скажет и штраф не запишет!",
-      "Акакий тихонько напоминает: лучше закрыть одно дело сейчас, чем копить хвосты на ночь глядя..."
+      "Все записи и баллы на месте.",
+      "Проверьте дневной бюджет, чтобы не выйти за лимит.",
+      "Можно закрыть одну короткую задачу и отметить её в плане.",
+      "Если сил мало — включите «Лёгкий» режим и оставьте только основное.",
+      "Лучше закрыть один пункт сейчас, чем переносить его на вечер."
     ]
   },
   {
@@ -170,11 +170,11 @@ const DEFAULT_HELPERS = [
     persona: "jarvis",
     avatar: BUNDLED_DATA.assets.jarvis,
     phrases: [
-      "Все модули синхронизированы. Приоритет №1 удерживается в верхнем регистре.",
-      "Финансовый контур стабилен. Соблюдение дневного лимита повышает индекс автономии.",
-      "При высоком когнитивном шуме рекомендую активировать режим «1 дело».",
-      "Темп закрытия задач в пределах нормы. Продолжаем движение по графику.",
-      "Напоминание: регулярная фиксация прогресса снимает лишнее напряжение и экономит силы."
+      "Данные синхронизированы. Главная задача на сегодня открыта.",
+      "Финансовый план в норме, лимит на день соблюдён.",
+      "При высокой нагрузке можно переключиться в режим одного дела.",
+      "Темп выполнения задач в пределах плана.",
+      "Короткая отметка прогресса помогает держать фокус."
     ]
   }
 ];
@@ -723,23 +723,39 @@ function checkNewDayRollover() {
  * Конструктор тем, множественные пользовательские темы, скрытие встроенных тем и палитры.
  */
 (function() {
-  // ---------- 2. CUSTOM THEME BUILDER ----------
-  const CUSTOM_THEME_PRESETS = {
-    sand:  { bg: "#FAF9F6", card: "#F4F1EA", input: "#E6DAC8", btn: "#7d6750", shift: "#CBB9A4", text: "#2d251d" },
-    slate: { bg: "#101720", card: "#182330", input: "#0c121a", btn: "#466a8f", shift: "#6f96bd", text: "#eef4f8" },
-    sage:  { bg: "#f3f6f2", card: "#e8eee6", input: "#dae3d7", btn: "#4f6d55", shift: "#9cb5a0", text: "#1f2a21" },
-    plum:  { bg: "#18101c", card: "#261a2d", input: "#120c16", btn: "#7c4d8a", shift: "#b58bc2", text: "#f5eff7" }
+  const LS_HIDDEN_THEMES_KEY = "lt_hidden_builtin_themes_v1";
+
+  const CURATED_PRESETS = {
+    graphite:  { name: "Графит",        bg: "#121316", card: "#1b1d22", input: "#0d0e11", btn: "#6e7b8f", shift: "#8f9eb3", text: "#eceef2" },
+    linen:     { name: "Тёплый лён",    bg: "#f7f4ee", card: "#efeae0", input: "#e5ded1", btn: "#7a6652", shift: "#b69f88", text: "#2b241d" },
+    dustyrose: { name: "Пыльная роза",  bg: "#161114", card: "#221a1f", input: "#100c0e", btn: "#a86f7c", shift: "#cfa0ab", text: "#f2eaec" },
+    pine:      { name: "Хвойный туман", bg: "#0f1715", card: "#182421", input: "#0a100f", btn: "#5a8274", shift: "#8ab3a4", text: "#e7efec" },
+    indigo:    { name: "Ночной индиго", bg: "#0f1220", card: "#191e33", input: "#0a0c17", btn: "#6776b8", shift: "#9aa7df", text: "#eaeef9" },
+    cocoa:     { name: "Какао",         bg: "#171311", card: "#241e1b", input: "#110e0c", btn: "#9c765c", shift: "#c4a088", text: "#f2ebe6" },
+    sand:      { name: "Песок",         bg: "#FAF9F6", card: "#F4F1EA", input: "#E6DAC8", btn: "#7d6750", shift: "#CBB9A4", text: "#2d251d" },
+    slate:     { name: "Сланец",        bg: "#101720", card: "#182330", input: "#0c121a", btn: "#466a8f", shift: "#6f96bd", text: "#eef4f8" },
+    sage:      { name: "Шалфей",        bg: "#f3f6f2", card: "#e8eee6", input: "#dae3d7", btn: "#4f6d55", shift: "#9cb5a0", text: "#1f2a21" },
+    plum:      { name: "Слива",         bg: "#18101c", card: "#261a2d", input: "#120c16", btn: "#7c4d8a", shift: "#b58bc2", text: "#f5eff7" }
   };
+
+  const CUSTOM_VAR_KEYS = [
+    "--bg-primary", "--bg-glow", "--bg-secondary", "--bg-card", "--bg-card-solid", "--bg-input",
+    "--nav-bg", "--border-color", "--border-strong", "--accent-soft", "--accent-main", "--accent-btn",
+    "--accent-btn-text", "--pill-active-bg", "--pill-active-text", "--banner-bg", "--text-primary",
+    "--text-muted", "--shift-bg", "--shift-border", "--shift-text"
+  ];
 
   function _hexToRgb(hex) {
     const h = (hex || "#FAF9F6").replace("#", "");
     const n = parseInt(h.length === 3 ? h.split("").map(c => c + c).join("") : h, 16);
     return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
   }
+
   function _isLightHex(hex) {
     const { r, g, b } = _hexToRgb(hex);
     return (0.299 * r + 0.587 * g + 0.114 * b) > 150;
   }
+
   function _applyCustomCssVars(cfg) {
     if (!cfg) return;
     const root = document.documentElement;
@@ -774,38 +790,139 @@ function checkNewDayRollover() {
     const meta = document.getElementById("meta-theme-color");
     if (meta) meta.setAttribute("content", cfg.bg);
   }
+
   function _clearCustomCssVars() {
     const root = document.documentElement;
-    [
-      "--bg-primary","--bg-glow","--bg-secondary","--bg-card","--bg-card-solid","--bg-input",
-      "--nav-bg","--border-color","--border-strong","--accent-soft","--accent-main","--accent-btn",
-      "--accent-btn-text","--pill-active-bg","--pill-active-text","--banner-bg","--text-primary",
-      "--text-muted","--shift-bg","--shift-border","--shift-text"
-    ].forEach(k => root.style.removeProperty(k));
+    CUSTOM_VAR_KEYS.forEach(k => root.style.removeProperty(k));
   }
 
-  const _origApplyThemeV7 = window.applyTheme;
+  function getHiddenBuiltins() {
+    try {
+      const raw = localStorage.getItem(LS_HIDDEN_THEMES_KEY);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return arr;
+      }
+    } catch (e) {}
+    return [];
+  }
+
+  function setHiddenBuiltins(arr) {
+    try { localStorage.setItem(LS_HIDDEN_THEMES_KEY, JSON.stringify(arr)); } catch (e) {}
+  }
+
+  function ensureCustomThemesArray() {
+    if (!Array.isArray(state.customThemes)) state.customThemes = [];
+    if (state.customTheme && !state.customThemes.length && state.theme === "custom") {
+      const migrated = { id: "ct_legacy", name: "Моя тема", ...state.customTheme };
+      state.customThemes.push(migrated);
+      state.theme = migrated.id;
+    }
+    return state.customThemes;
+  }
+
+  function cssColorToHex(col, fallback) {
+    if (!col) return fallback;
+    const s = col.trim();
+    if (s.startsWith("#")) {
+      if (s.length === 4) return "#" + s[1] + s[1] + s[2] + s[2] + s[3] + s[3];
+      return s.slice(0, 7).toLowerCase();
+    }
+    const m = s.match(/rgba?\s*\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+    if (m) {
+      const h = (v) => Math.max(0, Math.min(255, parseInt(v, 10))).toString(16).padStart(2, "0");
+      return "#" + h(m[1]) + h(m[2]) + h(m[3]);
+    }
+    return fallback;
+  }
+
+  function readComputedThemeHexes() {
+    const cs = getComputedStyle(document.documentElement);
+    return {
+      bg:    cssColorToHex(cs.getPropertyValue("--bg-primary"), "#121316"),
+      card:  cssColorToHex(cs.getPropertyValue("--bg-card-solid") || cs.getPropertyValue("--bg-card"), "#1b1d22"),
+      input: cssColorToHex(cs.getPropertyValue("--bg-input"), "#0d0e11"),
+      btn:   cssColorToHex(cs.getPropertyValue("--accent-btn"), "#6e7b8f"),
+      shift: cssColorToHex(cs.getPropertyValue("--accent-main") || cs.getPropertyValue("--shift-border"), "#8f9eb3"),
+      text:  cssColorToHex(cs.getPropertyValue("--text-primary"), "#eceef2")
+    };
+  }
+
+  function setColorInputVal(id, hex) {
+    const el = document.getElementById(id);
+    if (el && /^#[0-9a-f]{6}$/i.test(hex)) {
+      el.value = hex.toLowerCase();
+    }
+  }
+
+  function syncInputsFromComputedTheme() {
+    const cur = readComputedThemeHexes();
+    setColorInputVal("cth-bg", cur.bg);
+    setColorInputVal("cth-card", cur.card);
+    setColorInputVal("cth-input", cur.input);
+    setColorInputVal("cth-btn", cur.btn);
+    setColorInputVal("cth-shift", cur.shift);
+    setColorInputVal("cth-text", cur.text);
+
+    const nameInp = document.getElementById("cth-name");
+    if (nameInp) {
+      const customs = (state && Array.isArray(state.customThemes)) ? state.customThemes : [];
+      const activeCustom = customs.find(c => c.id === state.theme);
+      if (activeCustom) {
+        nameInp.value = activeCustom.name || "";
+      } else {
+        const meta = (typeof THEMES_META !== "undefined") ? THEMES_META.find(t => t.id === state.theme) : null;
+        nameInp.value = meta ? (meta.name + " (моя)") : "";
+      }
+    }
+  }
+
+  const _baseApplyTheme = window.applyTheme;
   window.applyTheme = function(t) {
+    const customs = ensureCustomThemesArray();
+    const foundCustom = customs.find(c => c.id === t);
+    if (foundCustom) {
+      state.theme = foundCustom.id;
+      state.customTheme = {
+        bg: foundCustom.bg, card: foundCustom.card, input: foundCustom.input,
+        btn: foundCustom.btn, shift: foundCustom.shift, text: foundCustom.text
+      };
+      document.documentElement.setAttribute("theme", "custom");
+      _applyCustomCssVars(foundCustom);
+      const nameInp = document.getElementById("cth-name");
+      if (nameInp) nameInp.value = foundCustom.name || "";
+      window.syncCustomThemeInputs();
+      saveState();
+      window.renderThemeGallery();
+      setTimeout(syncInputsFromComputedTheme, 40);
+      return;
+    }
     if (t === "custom") {
       state.theme = "custom";
-      if (!state.customTheme) state.customTheme = { ...CUSTOM_THEME_PRESETS.sand };
+      if (!state.customTheme) state.customTheme = { ...CURATED_PRESETS.sand };
       document.documentElement.setAttribute("theme", "custom");
       _applyCustomCssVars(state.customTheme);
       saveState();
-      renderThemeGallery();
-      syncCustomThemeInputs();
+      window.renderThemeGallery();
+      window.syncCustomThemeInputs();
+      setTimeout(syncInputsFromComputedTheme, 40);
       return;
     }
     _clearCustomCssVars();
-    _origApplyThemeV7(t);
+    if (typeof _baseApplyTheme === "function") _baseApplyTheme(t);
+    setTimeout(syncInputsFromComputedTheme, 40);
   };
 
   window.syncCustomThemeInputs = function() {
-    const cfg = (state && state.customTheme) || CUSTOM_THEME_PRESETS.sand;
-    const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
-    setV("cth-bg", cfg.bg); setV("cth-card", cfg.card); setV("cth-input", cfg.input);
-    setV("cth-btn", cfg.btn); setV("cth-shift", cfg.shift); setV("cth-text", cfg.text);
+    const cfg = (state && state.customTheme) || CURATED_PRESETS.sand;
+    setColorInputVal("cth-bg", cfg.bg);
+    setColorInputVal("cth-card", cfg.card);
+    setColorInputVal("cth-input", cfg.input);
+    setColorInputVal("cth-btn", cfg.btn);
+    setColorInputVal("cth-shift", cfg.shift);
+    setColorInputVal("cth-text", cfg.text);
   };
+
   window.previewCustomTheme = function() {
     const cfg = {
       bg: document.getElementById("cth-bg").value,
@@ -819,125 +936,6 @@ function checkNewDayRollover() {
     document.documentElement.setAttribute("theme", "custom");
     _applyCustomCssVars(cfg);
   };
-  window.saveAndApplyCustomTheme = function() {
-    previewCustomTheme();
-    state.theme = "custom";
-    saveState();
-    renderThemeGallery();
-    showToast("Своя тема сохранена и применена");
-  };
-  window.applyCustomThemePreset = function(key) {
-    const p = CUSTOM_THEME_PRESETS[key];
-    if (!p) return;
-    state.customTheme = { ...p };
-    syncCustomThemeInputs();
-    saveAndApplyCustomTheme();
-  };
-  window.resetCustomThemeDefaults = function() {
-    applyCustomThemePreset("sand");
-  };
-
-
-  const LS_HIDDEN_THEMES_KEY = "lt_hidden_builtin_themes_v1";
-
-  // ---------- 2. MULTIPLE CUSTOM THEMES + LOCAL HIDE/RESTORE FOR BUILT-IN THEMES ----------
-  function getHiddenBuiltins() {
-    try {
-      const raw = localStorage.getItem(LS_HIDDEN_THEMES_KEY);
-      if (raw) {
-        const arr = JSON.parse(raw);
-        if (Array.isArray(arr)) return arr;
-      }
-    } catch (e) {}
-    return Array.isArray(state.hiddenBuiltinThemes) ? state.hiddenBuiltinThemes : [];
-  }
-  function setHiddenBuiltins(arr) {
-    state.hiddenBuiltinThemes = arr;
-    try { localStorage.setItem(LS_HIDDEN_THEMES_KEY, JSON.stringify(arr)); } catch (e) {}
-  }
-  function ensureCustomThemesArray() {
-    if (!Array.isArray(state.customThemes)) state.customThemes = [];
-    // Migrate legacy single state.customTheme if present and array empty
-    if (state.customTheme && !state.customThemes.length && state.theme === "custom") {
-      const id = "ct_legacy";
-      state.customThemes.push({ id, name: "Моя тема", ...state.customTheme });
-      state.theme = id;
-    }
-    return state.customThemes;
-  }
-
-  function _hexToRgbV8(hex) {
-    const h = (hex || "#FAF9F6").replace("#", "");
-    const n = parseInt(h.length === 3 ? h.split("").map(c => c + c).join("") : h, 16);
-    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
-  }
-  function _isLightHexV8(hex) {
-    const { r, g, b } = _hexToRgbV8(hex);
-    return (0.299 * r + 0.587 * g + 0.114 * b) > 150;
-  }
-  function _applyVarsV8(cfg) {
-    if (!cfg) return;
-    const root = document.documentElement;
-    const light = _isLightHexV8(cfg.bg);
-    const shRgb = _hexToRgbV8(cfg.shift || cfg.btn);
-    const btnLight = _isLightHexV8(cfg.btn);
-    const txtRgb = _hexToRgbV8(cfg.text);
-    const vars = {
-      "--bg-primary": cfg.bg,
-      "--bg-glow": `rgba(${shRgb.r},${shRgb.g},${shRgb.b},0.22)`,
-      "--bg-secondary": cfg.card,
-      "--bg-card": cfg.card,
-      "--bg-card-solid": cfg.card,
-      "--bg-input": cfg.input,
-      "--nav-bg": cfg.bg,
-      "--border-color": `rgba(${txtRgb.r},${txtRgb.g},${txtRgb.b},${light ? 0.16 : 0.14})`,
-      "--border-strong": cfg.shift,
-      "--accent-soft": light ? cfg.btn : cfg.shift,
-      "--accent-main": cfg.shift,
-      "--accent-btn": cfg.btn,
-      "--accent-btn-text": btnLight ? "#1a1a1a" : "#ffffff",
-      "--pill-active-bg": cfg.btn,
-      "--pill-active-text": btnLight ? "#1a1a1a" : "#ffffff",
-      "--banner-bg": `rgba(${shRgb.r},${shRgb.g},${shRgb.b},0.16)`,
-      "--text-primary": cfg.text,
-      "--text-muted": `rgba(${txtRgb.r},${txtRgb.g},${txtRgb.b},0.65)`,
-      "--shift-bg": `rgba(${shRgb.r},${shRgb.g},${shRgb.b},0.22)`,
-      "--shift-border": cfg.shift,
-      "--shift-text": cfg.text
-    };
-    Object.entries(vars).forEach(([k, v]) => root.style.setProperty(k, v));
-    const meta = document.getElementById("meta-theme-color");
-    if (meta) meta.setAttribute("content", cfg.bg);
-  }
-  function _clearVarsV8() {
-    const root = document.documentElement;
-    [
-      "--bg-primary","--bg-glow","--bg-secondary","--bg-card","--bg-card-solid","--bg-input",
-      "--nav-bg","--border-color","--border-strong","--accent-soft","--accent-main","--accent-btn",
-      "--accent-btn-text","--pill-active-bg","--pill-active-text","--banner-bg","--text-primary",
-      "--text-muted","--shift-bg","--shift-border","--shift-text"
-    ].forEach(k => root.style.removeProperty(k));
-  }
-
-  const _origApplyThemeV8 = window.applyTheme;
-  window.applyTheme = function(t) {
-    const customs = ensureCustomThemesArray();
-    const foundCustom = customs.find(c => c.id === t);
-    if (foundCustom) {
-      state.theme = foundCustom.id;
-      state.customTheme = { bg: foundCustom.bg, card: foundCustom.card, input: foundCustom.input, btn: foundCustom.btn, shift: foundCustom.shift, text: foundCustom.text };
-      document.documentElement.setAttribute("theme", "custom");
-      _applyVarsV8(foundCustom);
-      const nameInp = document.getElementById("cth-name");
-      if (nameInp) nameInp.value = foundCustom.name || "";
-      if (window.syncCustomThemeInputs) syncCustomThemeInputs();
-      saveState();
-      renderThemeGallery();
-      return;
-    }
-    _clearVarsV8();
-    _origApplyThemeV8(t);
-  };
 
   window.renderThemeGallery = function() {
     const grid = document.getElementById("theme-gallery-grid");
@@ -948,12 +946,13 @@ function checkNewDayRollover() {
 
     const builtinCards = visibleBuiltins.map(t => `
       <div class="theme-preview-card ${state.theme === t.id ? "active" : ""}" style="position:relative; background:${t.bg}; color:${t.light ? '#2d251d' : '#f4f5f7'};" onclick="applyTheme('${t.id}')">
+        <button type="button" class="btn-edit-builtin-theme" onclick="event.stopPropagation(); editBuiltinThemeInBuilder('${t.id}')" title="Редактировать цвета этой темы" style="position:absolute; top:6px; right:30px; width:20px; height:20px; border-radius:50%; border:none; background:rgba(128,128,128,0.22); color:inherit; font-size:10px; cursor:pointer; display:flex; align-items:center; justify-content:center;">✎</button>
         <button type="button" onclick="event.stopPropagation(); hideBuiltinThemeLocal('${t.id}')" title="Скрыть на этом устройстве" style="position:absolute; top:6px; right:6px; width:20px; height:20px; border-radius:50%; border:none; background:rgba(128,128,128,0.22); color:inherit; font-size:10px; cursor:pointer; display:flex; align-items:center; justify-content:center;">✕</button>
         <div style="display:flex; gap:5px; margin-bottom:7px;">
           <span style="width:16px; height:16px; border-radius:50%; background:${t.card}; border:1px solid rgba(128,128,128,0.35);"></span>
           <span style="width:16px; height:16px; border-radius:50%; background:${t.acc};"></span>
         </div>
-        <div style="font-size:12.5px; font-weight:700; padding-right:18px;">${t.name}</div>
+        <div style="font-size:12.5px; font-weight:700; padding-right:42px;">${t.name}</div>
         <div style="font-size:10px; opacity:0.75; margin-top:2px;">${t.sub}</div>
       </div>
     `).join("");
@@ -975,43 +974,40 @@ function checkNewDayRollover() {
 
     const restWrap = document.getElementById("hidden-themes-restore-wrap");
     if (restWrap) {
-      if (hidden.size > 0) {
-        restWrap.innerHTML = `<button class="btn btn-ghost btn-pill" style="width:100%;" onclick="restoreHiddenBuiltinThemes()">Вернуть скрытые встроенные темы (${hidden.size})</button>`;
-      } else {
-        restWrap.innerHTML = "";
-      }
+      restWrap.innerHTML = hidden.size > 0
+        ? `<button class="btn btn-ghost btn-pill" style="width:100%;" onclick="restoreHiddenBuiltinThemes()">Вернуть скрытые встроенные темы (${hidden.size})</button>`
+        : "";
     }
   };
 
   window.hideBuiltinThemeLocal = async function(id) {
     const hidden = new Set(getHiddenBuiltins());
-    const customs = ensureCustomThemesArray();
-    const totalLeft = THEMES_META.filter(t => !hidden.has(t.id)).length + customs.length;
-    if (totalLeft <= 1) return uiAlert("Нельзя скрыть последнюю оставшуюся тему.");
-    const meta = THEMES_META.find(t => t.id === id);
-    if (!await uiConfirm(`Скрыть тему «${meta ? meta.name : id}» на этом устройстве? Её всегда можно будет вернуть кнопкой ниже.`)) return;
+    const remaining = THEMES_META.filter(t => !hidden.has(t.id) && t.id !== id);
+    if (!remaining.length && !ensureCustomThemesArray().length) {
+      return uiAlert("Нельзя скрыть последнюю доступную тему.");
+    }
+    if (!await uiConfirm("Скрыть эту встроенную тему на этом устройстве? Её можно вернуть в любой момент.", "Скрыть тему")) return;
     hidden.add(id);
     setHiddenBuiltins([...hidden]);
     if (state.theme === id) {
-      const nextB = THEMES_META.find(t => !hidden.has(t.id));
-      applyTheme(nextB ? nextB.id : customs[0].id);
+      const fallback = remaining[0] ? remaining[0].id : ensureCustomThemesArray()[0].id;
+      applyTheme(fallback);
     } else {
-      saveState();
       renderThemeGallery();
     }
+    showToast("Тема скрыта на этом устройстве");
   };
 
   window.restoreHiddenBuiltinThemes = function() {
     setHiddenBuiltins([]);
-    saveState();
     renderThemeGallery();
-    showToast("Все встроенные темы возвращены");
+    showToast("Все встроенные темы восстановлены");
   };
 
   window.createAndApplyNamedTheme = function() {
     const customs = ensureCustomThemesArray();
     const rawName = (document.getElementById("cth-name")?.value || "").trim();
-    const name = rawName || `Моя тема #${customs.length + 1}`;
+    const name = rawName || `Моя тема ${customs.length + 1}`;
     const cfg = {
       id: "ct_" + Date.now(),
       name,
@@ -1023,176 +1019,76 @@ function checkNewDayRollover() {
       text: document.getElementById("cth-text").value
     };
     customs.push(cfg);
-    document.getElementById("cth-name").value = "";
     applyTheme(cfg.id);
-    showToast(`Тема «${name}» создана`);
+    showToast(`Тема «${name}» сохранена и применена`);
   };
 
   window.saveAndApplyCustomTheme = function() {
     const customs = ensureCustomThemesArray();
-    const cur = customs.find(c => c.id === state.theme);
-    if (!cur) {
-      createAndApplyNamedTheme();
-      return;
+    const existing = customs.find(c => c.id === state.theme);
+    const nameVal = (document.getElementById("cth-name")?.value || "").trim();
+    if (existing) {
+      existing.name = nameVal || existing.name;
+      existing.bg = document.getElementById("cth-bg").value;
+      existing.card = document.getElementById("cth-card").value;
+      existing.input = document.getElementById("cth-input").value;
+      existing.btn = document.getElementById("cth-btn").value;
+      existing.shift = document.getElementById("cth-shift").value;
+      existing.text = document.getElementById("cth-text").value;
+      applyTheme(existing.id);
+      showToast(`Тема «${existing.name}» обновлена`);
+    } else {
+      window.createAndApplyNamedTheme();
     }
-    const rawName = (document.getElementById("cth-name")?.value || "").trim();
-    if (rawName) cur.name = rawName;
-    cur.bg = document.getElementById("cth-bg").value;
-    cur.card = document.getElementById("cth-card").value;
-    cur.input = document.getElementById("cth-input").value;
-    cur.btn = document.getElementById("cth-btn").value;
-    cur.shift = document.getElementById("cth-shift").value;
-    cur.text = document.getElementById("cth-text").value;
-    applyTheme(cur.id);
-    showToast(`Тема «${cur.name}» обновлена`);
   };
 
   window.deleteCustomThemeById = async function(id) {
     const customs = ensureCustomThemesArray();
     const target = customs.find(c => c.id === id);
     if (!target) return;
-    if (!await uiConfirm(`Удалить свою тему «${target.name}»?`)) return;
+    if (!await uiConfirm(`Удалить свою тему «${target.name}»?`, "Удалить тему")) return;
     state.customThemes = customs.filter(c => c.id !== id);
     if (state.theme === id) {
       const hidden = new Set(getHiddenBuiltins());
-      const fallback = THEMES_META.find(t => !hidden.has(t.id)) || THEMES_META[0];
-      applyTheme(fallback.id);
+      const firstBuiltin = THEMES_META.find(t => !hidden.has(t.id)) || THEMES_META[0];
+      applyTheme(firstBuiltin.id);
     } else {
       saveState();
       renderThemeGallery();
     }
-    showToast(`Тема «${target.name}» удалена`);
+    showToast("Своя тема удалена");
   };
-
-
-  // ---------- 5. THEMES: EDIT BUILT-IN THEMES, PRESERVE COLOR ON REOPEN, CURATED PALETTES ----------
-  const CURATED_PRESETS_V14 = {
-    graphite:  { name: "Графит",        bg: "#121316", card: "#1b1d22", input: "#0d0e11", btn: "#6e7b8f", shift: "#8f9eb3", text: "#eceef2" },
-    linen:     { name: "Тёплый лён",    bg: "#f7f4ee", card: "#efeae0", input: "#e5ded1", btn: "#7a6652", shift: "#b69f88", text: "#2b241d" },
-    dustyrose: { name: "Пыльная роза",  bg: "#161114", card: "#221a1f", input: "#100c0e", btn: "#a86f7c", shift: "#cfa0ab", text: "#f2eaec" },
-    pine:      { name: "Хвойный туман", bg: "#0f1715", card: "#182421", input: "#0a100f", btn: "#5a8274", shift: "#8ab3a4", text: "#e7efec" },
-    indigo:    { name: "Ночной индиго", bg: "#0f1220", card: "#191e33", input: "#0a0c17", btn: "#6776b8", shift: "#9aa7df", text: "#eaeef9" },
-    cocoa:     { name: "Какао",         bg: "#171311", card: "#241e1b", input: "#110e0c", btn: "#9c765c", shift: "#c4a088", text: "#f2ebe6" }
-  };
-
-  function cssColorToHex(col, fallback) {
-    if (!col) return fallback;
-    const s = col.trim();
-    if (/^#[0-9a-f]{6}$/i.test(s)) return s.toLowerCase();
-    if (/^#[0-9a-f]{3}$/i.test(s)) {
-      return "#" + s.slice(1).split("").map(c => c + c).join("").toLowerCase();
-    }
-    const m = s.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
-    if (m) {
-      return "#" + [m[1], m[2], m[3]].map(n => Math.min(255, Math.max(0, parseInt(n, 10))).toString(16).padStart(2, "0")).join("");
-    }
-    return fallback;
-  }
-
-  function readComputedThemeHexes() {
-    const cs = getComputedStyle(document.documentElement);
-    return {
-      bg:    cssColorToHex(cs.getPropertyValue("--bg-main"), "#121316"),
-      card:  cssColorToHex(cs.getPropertyValue("--bg-card-solid"), "#1b1d22"),
-      input: cssColorToHex(cs.getPropertyValue("--bg-input"), "#0d0e11"),
-      btn:   cssColorToHex(cs.getPropertyValue("--accent-btn"), "#6e7b8f"),
-      shift: cssColorToHex(cs.getPropertyValue("--shift-border") || cs.getPropertyValue("--accent-soft"), "#8f9eb3"),
-      text:  cssColorToHex(cs.getPropertyValue("--text-primary"), "#eceef2")
-    };
-  }
-
-  function setColorInputVal(id, hex) {
-    const el = document.getElementById(id);
-    if (!el || !hex) return;
-    el.value = hex;
-    el.setAttribute("value", hex);
-  }
-
-  function syncInputsFromComputedTheme() {
-    const cur = readComputedThemeHexes();
-    setColorInputVal("cth-bg", cur.bg);
-    setColorInputVal("cth-card", cur.card);
-    setColorInputVal("cth-input", cur.input);
-    setColorInputVal("cth-btn", cur.btn);
-    setColorInputVal("cth-shift", cur.shift);
-    setColorInputVal("cth-text", cur.text);
-  }
-
-  // Keep input value attribute synced on change too so Android color picker never resets to old value
-  ["cth-bg", "cth-card", "cth-input", "cth-btn", "cth-shift", "cth-text"].forEach(id => {
-    const el = document.getElementById(id);
-    if (!el) return;
-    const keepSync = () => {
-      el.setAttribute("value", el.value);
-      if (typeof window.previewCustomTheme === "function") window.previewCustomTheme();
-    };
-    el.addEventListener("input", keepSync);
-    el.addEventListener("change", keepSync);
-  });
 
   window.editBuiltinThemeInBuilder = function(id) {
     applyTheme(id);
     setTimeout(() => {
-      const cols = readComputedThemeHexes();
-      state.customTheme = { ...cols };
       syncInputsFromComputedTheme();
-      const meta = (typeof THEMES_META !== "undefined") ? THEMES_META.find(x => x.id === id) : null;
-      const nameEl = document.getElementById("cth-name");
-      if (nameEl) nameEl.value = meta ? (meta.name + " (моя)") : "Моя тема";
-      if (nameEl) nameEl.scrollIntoView({ behavior: "smooth", block: "center" });
-      showToast("Цвета темы загружены в конструктор — можно править оттенки");
+      const box = document.getElementById("cth-name");
+      if (box) {
+        box.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      showToast("Цвета темы загружены в конструктор — поменяй нужные и нажми «Сохранить»");
     }, 60);
   };
 
   window.applyCustomThemePreset = function(key) {
-    const p = CURATED_PRESETS_V14[key] || CURATED_PRESETS_V14.graphite;
-    state.customTheme = { bg: p.bg, card: p.card, input: p.input, btn: p.btn, shift: p.shift, text: p.text };
-    const nameEl = document.getElementById("cth-name");
-    if (nameEl && !nameEl.value.trim()) nameEl.value = p.name;
+    const p = CURATED_PRESETS[key];
+    if (!p) return;
     setColorInputVal("cth-bg", p.bg);
     setColorInputVal("cth-card", p.card);
     setColorInputVal("cth-input", p.input);
     setColorInputVal("cth-btn", p.btn);
     setColorInputVal("cth-shift", p.shift);
     setColorInputVal("cth-text", p.text);
-    if (typeof window.previewCustomTheme === "function") window.previewCustomTheme();
-    showToast(`Палитра «${p.name}» загружена (нажми «+ Сохранить как тему»)`);
+    const nameInp = document.getElementById("cth-name");
+    if (nameInp) nameInp.value = p.name;
+    if (typeof previewCustomTheme === "function") previewCustomTheme();
+    showToast(`Палитра «${p.name}» — нажми «Сохранить», чтобы закрепить`);
   };
 
   window.resetCustomThemeDefaults = function() {
     window.applyCustomThemePreset("graphite");
   };
-
-  const _origRenderThemeGalleryV14 = window.renderThemeGallery;
-  window.renderThemeGallery = function() {
-    _origRenderThemeGalleryV14();
-    const grid = document.getElementById("theme-gallery-grid");
-    if (!grid) return;
-    // Add an edit (✎) button on every built-in theme card next to the hide (✕) button
-    grid.querySelectorAll(".theme-preview-card").forEach(card => {
-      const oc = card.getAttribute("onclick") || "";
-      const m = oc.match(/applyTheme\('([^']+)'\)/);
-      if (!m) return;
-      const tid = m[1];
-      if (tid.startsWith("ct_")) return; // custom themes already editable
-      if (card.querySelector(".btn-edit-builtin-theme")) return;
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "btn-edit-builtin-theme";
-      btn.title = "Редактировать цвета этой темы";
-      btn.textContent = "✎";
-      btn.style.cssText = "position:absolute; top:6px; right:30px; width:20px; height:20px; border-radius:50%; border:none; background:rgba(128,128,128,0.22); color:inherit; font-size:10px; cursor:pointer; display:flex; align-items:center; justify-content:center;";
-      btn.onclick = (e) => { e.stopPropagation(); window.editBuiltinThemeInBuilder(tid); };
-      card.appendChild(btn);
-    });
-  };
-
-  const _origApplyThemeV14 = window.applyTheme;
-  window.applyTheme = function(t) {
-    _origApplyThemeV14(t);
-    setTimeout(syncInputsFromComputedTheme, 40);
-  };
-
 
   window.syncInputsFromComputedTheme = syncInputsFromComputedTheme;
 
@@ -1201,14 +1097,14 @@ function checkNewDayRollover() {
       document.documentElement.setAttribute("theme", "custom");
       _applyCustomCssVars(state.customTheme);
     }
-    syncCustomThemeInputs();
+    window.syncCustomThemeInputs();
     const customs = ensureCustomThemesArray();
     const activeCustom = customs.find(c => c.id === state.theme);
     if (activeCustom) {
       document.documentElement.setAttribute("theme", "custom");
-      _applyVarsV8(activeCustom);
+      _applyCustomCssVars(activeCustom);
     }
-    renderThemeGallery();
+    window.renderThemeGallery();
   };
 })();
 
@@ -1484,28 +1380,28 @@ function buildContextualHelperPhrase(h) {
 
   if (h.persona === "akakiy") {
     pool.push(
-      `Акакий всё запер на ключ, даже те крошки, что закатились под плинтус, пусть лежат до часа икс.`,
-      `Ещё один маленький шаг — и в сундучке звякнет, Акакий сам слышал, как оно звякнуло.`,
+      `Все записи сохранены.`,
+      `Остался один шаг до выполнения цели.`,
       `Каждый сэкономленный рубль и каждое дожатое до конца дело — всё в копилку, всё к нам.`,
-      `Акакий посчитал по пальцам и по бумажкам: не хватает совсем чуть-чуть, а потом можно выдохнуть.`,
+      `До завершения плана осталось немного.`,
       `Не надо геройств на пустой желудок, ${addr}, тихонько дотянем до нормы и разойдёмся по углам.`,
-      `Акакий видел, как вы смотрели на лишнее — не надо, оно кусается, у нас своё есть.`,
-      `Один крошечный пункт вычеркнем — и на душе станет посвободнее, Акакий проверял.`,
-      `Всё до копейки, всё до единого очка — Акакий никому чужому не отдаст ни крошки.`,
-      `Чуть-чуть потерпите, ${addr}, ещё полшага, и Акакий выдаст вам заслуженную награду.`
+      `Лучше удержаться в рамках дневного бюджета.`,
+      `Можно закрыть один короткий пункт из списка.`,
+      `Учёт расходов и задач актуален.`,
+      `Осталось немного до закрытия дневного плана.`
     );
     if (remBudget <= 80) pool.push(`Шёпотом, чтобы никто не сглазил: лимит почти у самого дна (осталось ${Math.max(0, remBudget)} ₽), не тяните руку за добавкой.`);
     if (state.dayMode === "survival" || hr >= 22 || hr < 5) {
       pool.push(
-        `Руки не поднимаются, глаза слипаются? Включайте «Выживание», Акакий прикроет тылы и никому ни полслова.`,
+        `Если сил мало, можно включить «Лёгкий» режим и оставить только важное.`,
         `Вы сегодня устали, ${addr}? Надо себя беречь, иначе кто будет заботиться о бедном Акакие?`
       );
     }
     if (pending.length > 0) {
       pool.push(
-        `Акакий скребётся в дверь: одно маленькое дело сейчас избавит от большого воя к полуночи.`,
-        `Если день пошёл наперекосяк, Акакий всё равно соберёт по нитке то, что уцелело.`,
-        `Акакий притих в углу и ждёт знака: делаем ещё капельку или закругляем лавочку на сегодня?`
+        `Лучше закрыть одну задачу сейчас, чтобы не оставлять на вечер.`,
+        `Если день тяжёлый, оставьте только обязательные дела.`,
+        `Продолжаем по плану или завершаем дела на сегодня?`
       );
     }
   } else if (h.persona === "jarvis") {
@@ -1837,7 +1733,7 @@ function requestPhoneNotifications() {
       const sym = curSym();
       if (p === "alfred") return `${addr}, мы вышли за дневной бюджет на ${over} ${sym}. Предлагаю придержать траты до завтра.`;
       if (p === "jarvis") return `Внимание, ${addr}: превышение дневного лимита на ${over} ${sym}.`;
-      if (p === "akakiy") return `${addr}! Вышли за бюджет на целых ${over} ${sym}, Акакий всё подсчитал!`;
+      if (p === "akakiy") return `Превышение дневного бюджета на ${over} ${sym}.`;
       return `Бюджет дня превышен на ${over} ${sym}.`;
     }
     if (eventType === "day_complete") {
@@ -1931,73 +1827,6 @@ function requestPhoneNotifications() {
     }
   }
   setInterval(checkScheduledButlerReminders, 30000);
-
-
-  // ---------- 3. TIME-AWARE, MEDICATION & DOCTOR AWARE HELPERS (ALFRED & OTHERS) ----------
-  window.buildContextualHelperPhrase = function() {
-    const now = new Date();
-    const hr = now.getHours();
-    const minsNow = hr * 60 + now.getMinutes();
-    const td = todayStr();
-
-    // 1. Time-of-day greeting
-    let greet = "Добрый день";
-    if (hr >= 6 && hr < 12) greet = "Доброе утро";
-    else if (hr >= 18 && hr < 23) greet = "Добрый вечер";
-    else if (hr >= 23 || hr < 6) greet = "Уже поздно";
-
-    // 2. Priority check: due / overdue medication today
-    const dueMedTasks = (state.tasks || []).filter(t => !t.done && t.date === td && (t.isMed || t.cat === "Лекарства" || (t.title || "").toLowerCase().includes("приём:")));
-    if (dueMedTasks.length) {
-      const overdue = dueMedTasks.find(t => {
-        if (!t.time) return true;
-        const [mh, mm] = t.time.split(":").map(Number);
-        return (mh * 60 + (mm || 0)) <= minsNow + 30;
-      });
-      if (overdue) {
-        return `${greet}. Напоминаю про лекарство: «${overdue.title}»${overdue.time ? ` (${overdue.time})` : ""}. Не забудь отметить приём.`;
-      }
-    }
-
-    // 3. Open doctor items / appointments
-    const openDocs = (state.doctors || []).filter(d => (d.groups || []).some(g => (g.items && g.items.length) ? g.items.some(i => !i.done) : !g.done));
-    const openTasks = (state.tasks || []).filter(t => !t.done && (!t.date || t.date === td) && !t.isMed);
-
-    // 4. Late night: gentle wind-down
-    if (hr >= 23 || hr < 6) {
-      if (openTasks.length) return `${greet}. Осталось дел: ${openTasks.length}, но сейчас лучше отдохнуть — перенесём на утро.`;
-      return `${greet}. На сегодня всё закрыто, пора отдыхать.`;
-    }
-
-    // 5. Morning (06:00 - 11:59)
-    if (hr >= 6 && hr < 12) {
-      if (openTasks.length) {
-        const first = openTasks[0].title;
-        return `${greet}! На сегодня запланировано дел: ${openTasks.length}. Можно начать с «${first}».`;
-      }
-      if (openDocs.length) {
-        return `${greet}! Список дел пока пуст, но есть незакрытые пункты у врача: ${openDocs[0].name}.`;
-      }
-      return `${greet}! План на сегодня пока свободен — добавь пару главных задач на день.`;
-    }
-
-    // 6. Evening (18:00 - 22:59)
-    if (hr >= 18 && hr < 23) {
-      if (openTasks.length) {
-        return `${greet}. До конца дня осталось ${openTasks.length} дел(а), например «${openTasks[0].title}». Закроем хотя бы одно?`;
-      }
-      return `${greet}. Все сегодняшние дела закрыты — отличный результат, можно спокойно выдохнуть.`;
-    }
-
-    // 7. Daytime (12:00 - 17:59)
-    if (openTasks.length) {
-      return `${greet}. В плане на сегодня ещё ${openTasks.length} дел(а). Следующее по списку: «${openTasks[0].title}».`;
-    }
-    if (openDocs.length) {
-      return `${greet}. Основные дела сделаны. Напоминаю, что у врача «${openDocs[0].name}» ещё есть открытые пункты.`;
-    }
-    return `${greet}. На сегодня всё выполнено, идём строго по графику.`;
-  };
 })();
 
 // ==================== 6. MICRO-HINTS & TODAY ====================
@@ -2052,7 +1881,7 @@ function openMorningCheckin() {
   const tdInfo = getCycleDayAndPhase(todayStr());
   const hintEl = document.getElementById("morning-cycle-hint");
   if (tdInfo.isPeriod || tdInfo.isPms) {
-    hintEl.textContent = `Сегодня ${tdInfo.day}-й день цикла (${tdInfo.phase}). Можно включить режим «Выживание» и сократить норму новых слов вдвое.`;
+    hintEl.textContent = `Сегодня ${tdInfo.day}-й день цикла (${tdInfo.phase}). Можно включить «Лёгкий» режим и сократить норму новых слов вдвое.`;
   } else {
     hintEl.textContent = `Сегодня ${tdInfo.day}-й день цикла (${tdInfo.phase}). Выбери темп по текущему запасу энергии:`;
   }
@@ -2065,7 +1894,7 @@ function renderToday() {
     ? `${focusQuest.title} (${Math.round((focusQuest.cur / Math.max(1, focusQuest.target)) * 100)}%)`
     : "Выбрать цель в разделе «Ориентиры»";
 
-  const modeLabels = { survival: "Выживание", normal: "Обычный", turbo: "Турбо" };
+  const modeLabels = { survival: "Лёгкий", normal: "Обычный", turbo: "Активный" };
   document.getElementById("mode-pill-btn").textContent = modeLabels[state.dayMode] || "Обычный";
   document.getElementById("btn-adhd-focus").classList.toggle("active", singleFocusMode);
 
@@ -6408,11 +6237,24 @@ function deleteBookFromModal() {
 // ==================== 15. EMBEDDED + FULLSCREEN READER (SELECTION -> DICT / BOOK NOTES, CUSTOM TIMER, PASTE TEXT) ====================
 let readerPageCharLen = 1350;
 
+function hideReaderFsTopbar() {
+  const tb = document.getElementById("rdr-fs-topbar");
+  if (tb) tb.classList.remove("show");
+}
+
+function toggleReaderFsTopbar() {
+  const tb = document.getElementById("rdr-fs-topbar");
+  if (tb) tb.classList.toggle("show");
+}
+
 function toggleReaderFullscreen() {
   const box = document.getElementById("reader-workspace-box");
   if (!box) return;
   const nowFs = box.classList.toggle("is-fullscreen");
-  box.classList.toggle("scroll-mode", nowFs && readerFlowMode === "scroll");
+  box.classList.toggle("scroll-mode", readerFlowMode === "scroll");
+  hideReaderFsTopbar();
+  hideReaderSelectionBar();
+  applyActiveReaderTheme();
   if (activeReaderBookId && document.getElementById("rdr-screen-read").style.display !== "none") {
     requestAnimationFrame(() => renderReaderActiveChapter());
   }
@@ -6624,7 +6466,7 @@ function renderReaderActiveChapter() {
   document.getElementById("rdr-active-ch-title").textContent = ch.title;
   const area = document.getElementById("reader-text-area");
   const wsBox = document.getElementById("reader-workspace-box");
-  if (wsBox) wsBox.classList.toggle("scroll-mode", wsBox.classList.contains("is-fullscreen") && readerFlowMode === "scroll");
+  if (wsBox) wsBox.classList.toggle("scroll-mode", readerFlowMode === "scroll");
   area.style.fontSize = readerFontSize + "px";
   const text = ch.text || "";
   const totalLen = Math.max(1, text.length);
@@ -6685,17 +6527,36 @@ function handleReaderScroll() {
   window._rdrScrollSave = setTimeout(() => saveState(), 600);
 }
 
+let _rdrJustSwipedUntil = 0;
+let _rdrSwipeStartX = 0;
+let _rdrSwipeStartY = 0;
+let _rdrSwipeStartT = 0;
+let _rdrSelDebounce = null;
+
+function isSelectionInsideReader() {
+  const area = document.getElementById("reader-text-area");
+  if (!area || !window.getSelection) return false;
+  const s = window.getSelection();
+  if (!s || s.rangeCount === 0 || !s.toString().trim()) return false;
+  const anchor = s.anchorNode;
+  return !!(anchor && (area === anchor || area.contains(anchor)));
+}
+
 function checkReaderTextSelection() {
-  const sel = window.getSelection ? window.getSelection().toString().trim() : "";
   const bar = document.getElementById("reader-selection-bar");
   if (!bar) return;
-  if (sel && sel.length > 0) {
-    lastSelectedReaderText = sel;
-    document.getElementById("rdr-sel-preview").textContent = `«${sel.slice(0, 42)}${sel.length > 42 ? "…" : ""}»`;
-    bar.classList.add("show");
-  } else {
-    bar.classList.remove("show");
+  if (isSelectionInsideReader()) {
+    const sel = window.getSelection().toString().trim();
+    if (sel && sel.length > 0) {
+      lastSelectedReaderText = sel;
+      const prev = document.getElementById("rdr-sel-preview");
+      if (prev) prev.textContent = `«${sel.slice(0, 42)}${sel.length > 42 ? "…" : ""}»`;
+      hideReaderFsTopbar();
+      bar.classList.add("show");
+      return;
+    }
   }
+  bar.classList.remove("show");
 }
 
 function hideReaderSelectionBar() {
@@ -6703,16 +6564,132 @@ function hideReaderSelectionBar() {
   if (bar) bar.classList.remove("show");
 }
 
+function animateReaderCardSlide(dir) {
+  const area = document.getElementById("reader-text-area");
+  if (!area || readerFlowMode !== "pages") return;
+  area.classList.remove("rdr-slide-next", "rdr-slide-prev");
+  void area.offsetWidth;
+  area.classList.add(dir === "prev" ? "rdr-slide-prev" : "rdr-slide-next");
+}
+
 function handleReaderTap(e) {
+  if (Date.now() < _rdrJustSwipedUntil) return;
+  if (e && e.target && e.target.closest && e.target.closest(".rdr-word")) return;
   checkReaderTextSelection();
-  if (readerFlowMode !== "pages") return;
   const sel = window.getSelection ? window.getSelection().toString() : "";
   if (sel && sel.trim().length > 0) return;
+
   const rect = e.currentTarget.getBoundingClientRect();
-  const relX = (e.clientX - rect.left) / rect.width;
-  if (relX < 0.30) prevReaderPage();
-  else if (relX > 0.70) nextReaderPage();
+  const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+  const wsBox = document.getElementById("reader-workspace-box");
+  const isFs = !!(wsBox && wsBox.classList.contains("is-fullscreen"));
+
+  if (isFs && relX >= 0.25 && relX <= 0.75) {
+    toggleReaderFsTopbar();
+    return;
+  }
+
+  if (readerFlowMode !== "pages") return;
+  hideReaderFsTopbar();
+  if (relX < 0.25) {
+    prevReaderPage();
+    animateReaderCardSlide("prev");
+  } else if (relX > 0.75) {
+    nextReaderPage();
+    animateReaderCardSlide("next");
+  }
 }
+
+(function bindReaderGesturesAndSelection() {
+  function attach() {
+    const area = document.getElementById("reader-text-area");
+    if (!area || area.dataset.gesturesBound) return;
+    area.dataset.gesturesBound = "1";
+
+    let dragging = false;
+    let lockedHoriz = false;
+
+    area.addEventListener("touchstart", (e) => {
+      if (!e.touches || e.touches.length !== 1) return;
+      _rdrSwipeStartX = e.touches[0].clientX;
+      _rdrSwipeStartY = e.touches[0].clientY;
+      _rdrSwipeStartT = Date.now();
+      dragging = true;
+      lockedHoriz = false;
+      area.style.transition = "";
+    }, { passive: true });
+
+    area.addEventListener("touchmove", (e) => {
+      if (!dragging || readerFlowMode !== "pages" || !e.touches || e.touches.length !== 1) return;
+      const sel = window.getSelection ? window.getSelection().toString().trim() : "";
+      if (sel) {
+        dragging = false;
+        area.style.transform = "";
+        return;
+      }
+      const dx = e.touches[0].clientX - _rdrSwipeStartX;
+      const dy = e.touches[0].clientY - _rdrSwipeStartY;
+      if (!lockedHoriz) {
+        if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+          lockedHoriz = true;
+        } else if (Math.abs(dy) > 14) {
+          dragging = false;
+          return;
+        }
+      }
+      if (lockedHoriz) {
+        const clamped = Math.max(-72, Math.min(72, dx * 0.45));
+        area.style.transform = `translateX(${clamped}px)`;
+      }
+    }, { passive: true });
+
+    area.addEventListener("touchend", (e) => {
+      const wasLocked = lockedHoriz;
+      dragging = false;
+      lockedHoriz = false;
+      if (!e.changedTouches || !e.changedTouches.length) {
+        area.style.transform = "";
+        return;
+      }
+      const dx = e.changedTouches[0].clientX - _rdrSwipeStartX;
+      const dy = e.changedTouches[0].clientY - _rdrSwipeStartY;
+      const dt = Date.now() - _rdrSwipeStartT;
+      const sel = window.getSelection ? window.getSelection().toString().trim() : "";
+      if (sel) {
+        area.style.transform = "";
+        setTimeout(checkReaderTextSelection, 120);
+        return;
+      }
+      if (readerFlowMode === "pages" && dt < 750 && Math.abs(dx) >= 38 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+        _rdrJustSwipedUntil = Date.now() + 320;
+        area.style.transform = "";
+        hideReaderFsTopbar();
+        if (dx < 0) {
+          nextReaderPage();
+          animateReaderCardSlide("next");
+        } else {
+          prevReaderPage();
+          animateReaderCardSlide("prev");
+        }
+      } else if (wasLocked) {
+        area.style.transition = "transform 0.14s ease-out";
+        area.style.transform = "translateX(0)";
+        setTimeout(() => { area.style.transition = ""; area.style.transform = ""; }, 150);
+      }
+    }, { passive: true });
+
+    document.addEventListener("selectionchange", () => {
+      clearTimeout(_rdrSelDebounce);
+      _rdrSelDebounce = setTimeout(checkReaderTextSelection, 140);
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", attach);
+  } else {
+    setTimeout(attach, 100);
+  }
+})();
 
 function nextReaderPage() {
   hideReaderSelectionBar();
@@ -6804,10 +6781,95 @@ function changeReaderFont(delta) {
   renderReaderActiveChapter();
 }
 
-function setReaderPaper(style) {
+const READER_PAPER_CLASSES = [
+  "reader-paper-theme", "reader-paper-white", "reader-paper-paper",
+  "reader-paper-sepia", "reader-paper-darkgray", "reader-paper-oled", "reader-paper-custom"
+];
+
+function ensureReaderPrefs() {
+  if (!state.readerPrefs) {
+    state.readerPrefs = { globalTheme: "theme", applyAll: true, customBg: "#faf5e8", customText: "#2c241b" };
+  }
+  return state.readerPrefs;
+}
+
+function getActiveReaderThemeId() {
+  const prefs = ensureReaderPrefs();
+  if (prefs.applyAll) return prefs.globalTheme || "theme";
+  const b = (state.readerBooks || []).find(x => x.id === activeReaderBookId);
+  return (b && b.readerTheme) || prefs.globalTheme || "theme";
+}
+
+function applyActiveReaderTheme() {
+  const prefs = ensureReaderPrefs();
+  const style = getActiveReaderThemeId();
+  const root = document.documentElement;
+  root.style.setProperty("--rdr-custom-bg", prefs.customBg || "#faf5e8");
+  root.style.setProperty("--rdr-custom-text", prefs.customText || "#2c241b");
+
   const area = document.getElementById("reader-text-area");
-  area.classList.remove("reader-paper-theme", "reader-paper-sepia", "reader-paper-oled");
-  area.classList.add("reader-paper-" + style);
+  const wsBox = document.getElementById("reader-workspace-box");
+  if (area) {
+    area.classList.remove(...READER_PAPER_CLASSES);
+    area.classList.add("reader-paper-" + style);
+  }
+  if (wsBox) {
+    wsBox.classList.remove(...READER_PAPER_CLASSES);
+    if (wsBox.classList.contains("is-fullscreen")) {
+      wsBox.classList.add("reader-paper-" + style);
+    }
+  }
+  document.querySelectorAll("#rdr-theme-grid .rdr-theme-swatch").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.rdrTheme === style);
+  });
+}
+
+function openReaderThemeModal() {
+  const prefs = ensureReaderPrefs();
+  const chk = document.getElementById("rdr-theme-apply-all");
+  if (chk) chk.checked = !!prefs.applyAll;
+  const bgInp = document.getElementById("rdr-custom-bg");
+  const txInp = document.getElementById("rdr-custom-text");
+  if (bgInp) bgInp.value = prefs.customBg || "#faf5e8";
+  if (txInp) txInp.value = prefs.customText || "#2c241b";
+  applyActiveReaderTheme();
+  openModal("modal-reader-theme");
+}
+
+function setReaderPaper(style) {
+  const prefs = ensureReaderPrefs();
+  if (prefs.applyAll) {
+    prefs.globalTheme = style;
+    (state.readerBooks || []).forEach(b => { b.readerTheme = style; });
+  } else {
+    const b = (state.readerBooks || []).find(x => x.id === activeReaderBookId);
+    if (b) b.readerTheme = style;
+    else prefs.globalTheme = style;
+  }
+  saveState();
+  applyActiveReaderTheme();
+}
+
+function applyCustomReaderColors() {
+  const prefs = ensureReaderPrefs();
+  const bgInp = document.getElementById("rdr-custom-bg");
+  const txInp = document.getElementById("rdr-custom-text");
+  if (bgInp) prefs.customBg = bgInp.value;
+  if (txInp) prefs.customText = txInp.value;
+  setReaderPaper("custom");
+}
+
+function toggleReaderThemeApplyAll(on) {
+  const prefs = ensureReaderPrefs();
+  const curStyle = getActiveReaderThemeId();
+  prefs.applyAll = !!on;
+  if (prefs.applyAll) {
+    prefs.globalTheme = curStyle;
+    (state.readerBooks || []).forEach(b => { b.readerTheme = curStyle; });
+  }
+  saveState();
+  applyActiveReaderTheme();
+  showToast(prefs.applyAll ? "Тема применена ко всем книгам" : "Тема сохраняется для каждой книги отдельно");
 }
 
 // Custom Time-Timer (click numbers to input any minutes)
@@ -6898,6 +6960,7 @@ function commitBookQuote() {
   });
   saveState();
   closeModal("modal-book-quote");
+  if (window.getSelection) { try { window.getSelection().removeAllRanges(); } catch (e) {} }
   showToast("Сохранено в заметки по книге");
 }
 
@@ -6942,10 +7005,52 @@ function deleteBookQuote(idx) {
   document.getElementById("rdr-qt-cnt").textContent = b.quotes.length;
 }
 
+let _ildLastSuggestion = "";
+
+function populateInlineDictTargets(word) {
+  const sel = document.getElementById("ild-target-dict");
+  if (!sel) return;
+  const isCyr = /[а-яё]/i.test(word || "");
+  const book = (state.readerBooks || []).find(x => x.id === activeReaderBookId);
+  const bookLang = (book && book.bookLang && state.languages && state.languages[book.bookLang]) ? book.bookLang : "en";
+  const defaultTarget = isCyr ? "ru" : bookLang;
+
+  let opts = `<option value="ru"${defaultTarget === "ru" ? " selected" : ""}>Русский словарь терминов</option>`;
+  Object.values(state.languages || {}).forEach(lang => {
+    if (lang.enabled !== false) {
+      opts += `<option value="${escapeAttr(lang.id)}"${defaultTarget === lang.id ? " selected" : ""}>${escapeHtml(lang.name)}</option>`;
+    }
+  });
+  sel.innerHTML = opts;
+}
+
+function setInlineSuggestionUI(text, sourceLabel) {
+  const wrap = document.getElementById("ild-suggestion-wrap");
+  const card = document.getElementById("ild-suggestion-card");
+  const lbl = document.getElementById("ild-suggestion-label");
+  _ildLastSuggestion = text || "";
+  if (!wrap || !card) return;
+  if (text) {
+    if (lbl) lbl.textContent = sourceLabel ? `${sourceLabel} — нажмите, чтобы подставить` : "Найденный вариант — нажмите, чтобы подставить";
+    card.textContent = text;
+    wrap.style.display = "block";
+  } else {
+    wrap.style.display = "none";
+  }
+}
+
+function acceptInlineSuggestion() {
+  if (!_ildLastSuggestion) return;
+  const defEl = document.getElementById("ild-def");
+  if (defEl) defEl.value = _ildLastSuggestion;
+}
+
 function openInlineDictPopup(useSelection = true) {
   const sel = useSelection ? ((window.getSelection ? window.getSelection().toString().trim() : "") || lastSelectedReaderText) : "";
   document.getElementById("ild-word").value = sel;
   document.getElementById("ild-def").value = "";
+  setInlineSuggestionUI("", "");
+  populateInlineDictTargets(sel);
   hideReaderSelectionBar();
   openModal("modal-inline-dict");
   if (sel) lookupInlineWord();
@@ -6955,34 +7060,94 @@ async function lookupInlineWord() {
   const w = document.getElementById("ild-word").value.trim();
   if (!w) return;
   const btn = document.getElementById("btn-ild-lookup");
-  btn.textContent = "...";
+  if (btn) btn.textContent = "Поиск...";
+  setInlineSuggestionUI("", "");
   try {
     const isCyr = /[а-яё]/i.test(w);
-    const url = isCyr
-      ? `https://ru.wiktionary.org/api/rest_v1/page/summary/${encodeURIComponent(w.toLowerCase())}`
-      : `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(w.toLowerCase())}`;
-    const res = await fetch(url);
-    if (res.ok) {
-      const data = await res.json();
-      if (isCyr && data.extract) document.getElementById("ild-def").value = data.extract;
-      else if (!isCyr && Array.isArray(data) && data[0]?.meanings?.[0]?.definitions?.[0]?.definition) {
-        document.getElementById("ild-def").value = data[0].meanings[0].definitions[0].definition;
+    if (isCyr) {
+      let found = "";
+      let src = "";
+      try {
+        const r1 = await fetch(`https://ru.wiktionary.org/api/rest_v1/page/summary/${encodeURIComponent(w.toLowerCase())}`);
+        if (r1.ok) {
+          const d1 = await r1.json();
+          if (d1 && d1.extract && d1.extract.trim()) {
+            found = d1.extract.trim();
+            src = "Викисловарь";
+          }
+        }
+      } catch (e) {}
+      if (!found) {
+        try {
+          const r2 = await fetch(`https://ru.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(w)}`);
+          if (r2.ok) {
+            const d2 = await r2.json();
+            if (d2 && d2.extract && d2.extract.trim()) {
+              found = d2.extract.trim();
+              src = "Википедия";
+            }
+          }
+        } catch (e) {}
       }
+      if (found) setInlineSuggestionUI(found, src);
+    } else {
+      const targetEl = document.getElementById("ild-target-dict");
+      const langCode = (targetEl && targetEl.value && targetEl.value !== "ru" && targetEl.value.length <= 3) ? targetEl.value : "en";
+      let found = "";
+      let src = "";
+      try {
+        const rTr = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(w)}&langpair=${encodeURIComponent(langCode)}|ru`);
+        if (rTr.ok) {
+          const dTr = await rTr.json();
+          const tr = dTr && dTr.responseData && dTr.responseData.translatedText ? String(dTr.responseData.translatedText).trim() : "";
+          if (tr && tr.toLowerCase() !== w.toLowerCase()) {
+            found = tr;
+            src = "Перевод";
+          }
+        }
+      } catch (e) {}
+      if (!found && langCode === "en") {
+        try {
+          const rDict = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(w.toLowerCase())}`);
+          if (rDict.ok) {
+            const dDict = await rDict.json();
+            const def = Array.isArray(dDict) && dDict[0]?.meanings?.[0]?.definitions?.[0]?.definition;
+            if (def) {
+              found = def;
+              src = "Словарь EN";
+            }
+          }
+        } catch (e) {}
+      }
+      if (found) setInlineSuggestionUI(found, src);
     }
   } catch (e) {}
-  btn.textContent = "Найти";
+  if (btn) btn.textContent = "Найти";
 }
 
 function saveInlineWordAndReturn() {
   const w = document.getElementById("ild-word").value.trim();
-  const d = document.getElementById("ild-def").value.trim();
-  if (!w || !d) return uiAlert("Заполни слово и перевод/значение.");
-  if (/[а-яё]/i.test(w)) {
+  let d = document.getElementById("ild-def").value.trim();
+  if (!d && _ildLastSuggestion) d = _ildLastSuggestion;
+  if (!w || !d) return uiAlert("Заполните слово и значение или перевод.");
+  const target = (document.getElementById("ild-target-dict")?.value) || (/[а-яё]/i.test(w) ? "ru" : "en");
+  if (target === "ru") {
+    if (!Array.isArray(state.ruVocab)) state.ruVocab = [];
     state.ruVocab.unshift({ id: Date.now(), w, d });
   } else {
-    state.languages.en.words.unshift({ id: Date.now(), f: w, b: d, cat: "Из книг", lvl: "B2", ex: "", img: "", status: "NEW", exposuresCount: 0, stepIndex: 0, nextReviewAt: 0, lastReviewedAt: 0, mistakesCount: 0 });
+    const langObj = (state.languages && state.languages[target]) || state.languages.en;
+    if (langObj) {
+      if (!Array.isArray(langObj.words)) langObj.words = [];
+      langObj.words.unshift({
+        id: Date.now(), f: w, b: d, cat: "Из книг", lvl: "B2",
+        ex: "", img: "", status: "NEW", exposuresCount: 0, stepIndex: 0,
+        nextReviewAt: 0, lastReviewedAt: 0, mistakesCount: 0
+      });
+    }
   }
-  saveState(); closeModal("modal-inline-dict");
+  saveState();
+  closeModal("modal-inline-dict");
+  if (window.getSelection) { try { window.getSelection().removeAllRanges(); } catch (e) {} }
   showToast("Сохранено в словарь");
 }
 
@@ -7301,7 +7466,7 @@ function renderBody() {
       const bw = Math.min(28, Math.floor(260 / histEntries.length));
       svg.innerHTML = histEntries.map(([ds, cnt], i) => {
         const x = 25 + i * (300 / Math.max(1, histEntries.length));
-        const bh = Math.max(4, Math.round((cnt / maxS) * 42));
+        const bh = cnt > 0 ? Math.max(10, Math.round((cnt / maxS) * 42)) : 3;
         const y = 48 - bh;
         return `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="4" fill="var(--accent-main)"/>
                 <text x="${x + bw / 2}" y="60" text-anchor="middle" fill="var(--text-muted)" font-size="8.5">${ds.slice(5)}</text>`;
@@ -7631,7 +7796,7 @@ function renderCycleDayBar() {
   const isMarked = (state.cycle.periodDays || []).includes(ds);
   const log = state.cycle.logs[ds] || { symptoms: [], note: "" };
   const energyOnDay = state.energyLog[ds];
-  const energyMap = { survival: "Выживание", normal: "Обычный", turbo: "Турбо" };
+  const energyMap = { survival: "Лёгкий", normal: "Обычный", turbo: "Активный" };
 
   document.getElementById("cycle-selected-day-bar").innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px; flex-wrap:wrap;">
@@ -8227,10 +8392,20 @@ async function deleteDoctor(id) {
     _origOpenFoodItemV9(matchIdx);
     const name = (document.getElementById("fm-name")?.value || "").trim();
     const savedG = getSavedPortionGrams(name);
+    const hintEl = document.getElementById("fm-default-portion-hint");
+    const chkEl = document.getElementById("fm-save-default-portion");
     if (savedG) {
       const gEl = document.getElementById("fm-grams");
       if (gEl) gEl.value = String(savedG);
+      if (hintEl) {
+        hintEl.textContent = `Подставлена сохранённая порция: ${savedG} г`;
+        hintEl.style.display = "block";
+      }
+      if (chkEl) chkEl.checked = false;
       if (window.updateFoodCalcPreview) updateFoodCalcPreview();
+    } else {
+      if (hintEl) hintEl.style.display = "none";
+      if (chkEl) chkEl.checked = true;
     }
   };
 
@@ -8238,7 +8413,9 @@ async function deleteDoctor(id) {
   window.commitFoodEntry = function() {
     const name = (document.getElementById("fm-name")?.value || "").trim();
     const grams = parseFloat(document.getElementById("fm-grams")?.value);
-    if (name && !isNaN(grams) && grams > 0) {
+    const chkEl = document.getElementById("fm-save-default-portion");
+    const shouldSave = !chkEl || chkEl.checked || !getSavedPortionGrams(name);
+    if (shouldSave && name && !isNaN(grams) && grams > 0) {
       savePortionGrams(name, grams);
     }
     _origCommitFoodV9();
@@ -9973,12 +10150,20 @@ function openSettingsModal(tab = "general") {
 }
 
 function switchSettingsTab(tab) {
-  ["general", "reminders", "themes", "vault"].forEach(k => {
+  ["general", "reminders", "themes", "vault", "data"].forEach(k => {
     const p = document.getElementById("set-tab-" + k);
     const pane = document.getElementById("set-pane-" + k);
     if (p) p.classList.toggle("active", k === tab);
     if (pane) pane.style.display = k === tab ? "block" : "none";
   });
+  const activePane = document.getElementById("set-pane-" + tab);
+  if (activePane) activePane.scrollTop = 0;
+  if (tab === "themes" && typeof window.syncInputsFromComputedTheme === "function") {
+    window.syncInputsFromComputedTheme();
+  }
+  if (tab === "data" && typeof renderSnapshotsList === "function") {
+    renderSnapshotsList();
+  }
 }
 
 function saveSettings() {
@@ -10042,28 +10227,31 @@ function saveVaultBio() {
 
 function renderVaultItems() {
   const box = document.getElementById("vault-items-list");
-  if (!state.vaultItems.length) {
-    box.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:10px;">Сейф пуст. Добавь пароли, важные коды или личные заметки.</div>`;
+  if (!box) return;
+  if (!state.vaultItems || !state.vaultItems.length) {
+    box.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:14px;">Сейф пуст. Добавьте пароли, важные коды или личные заметки.</div>`;
     return;
   }
   box.innerHTML = state.vaultItems.map(item => {
     const isRev = !item.masked || !!revealedVaultIds[item.id];
     const displaySecret = isRev ? escapeHtml(item.secret) : "••••••••••••";
     return `
-      <div class="sub-card">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
-          <div>
-            <span class="tag-pill">${escapeHtml(item.cat)}</span>
+      <div class="sub-card" style="padding:10px 11px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
+          <div style="min-width:0;">
+            <span class="tag-pill">${escapeHtml(item.cat || "Запись")}</span>
             <strong style="font-size:13px; margin-left:4px;">${escapeHtml(item.title)}</strong>
           </div>
-          <div style="display:flex; gap:4px;">
-            ${item.masked ? `<button class="mini-icon" onclick="toggleVaultReveal(${item.id})" title="Показать/скрыть"></button>` : ""}
-            <button class="mini-icon" onclick="copyVaultSecret(${item.id})" title="Скопировать"></button>
-            <button class="mini-icon" onclick="openVaultItemModal(${item.id})">✎</button>
-            <button class="mini-icon" onclick="deleteVaultItem(${item.id})">✕</button>
+          <div style="display:flex; gap:4px; flex-shrink:0;">
+            <button class="mini-icon" onclick="openVaultItemModal(${item.id})" title="Редактировать">✎</button>
+            <button class="mini-icon" onclick="deleteVaultItem(${item.id})" title="Удалить">✕</button>
           </div>
         </div>
-        <div style="font-size:12.5px; white-space:pre-wrap; word-break:break-all; color:var(--accent-soft);">${displaySecret}</div>
+        <div style="font-size:13px; font-family:monospace; white-space:pre-wrap; word-break:break-all; background:rgba(128,128,128,0.06); padding:7px 9px; border-radius:8px; margin-bottom:8px;">${displaySecret}</div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          ${item.masked ? `<button class="vault-act-btn" onclick="toggleVaultReveal(${item.id})">${isRev ? "Скрыть" : "Показать"}</button>` : ""}
+          <button class="vault-act-btn" onclick="copyVaultSecret(${item.id})">Скопировать</button>
+        </div>
       </div>
     `;
   }).join("");
@@ -10243,53 +10431,6 @@ function confirmImportBackup() {
   saveState(); closeModal("modal-settings"); renderAll();
   showToast("Данные успешно восстановлены");
 }
-
-// --- Подписи кнопок Сейфа и сброс прокрутки вкладок профиля ---
-(function() {
-  // ---------- 3. VAULT: CLEAR TEXT LABELS ON PASSWORD BUTTONS ----------
-  const _origRenderVaultV14 = window.renderVaultItems;
-  window.renderVaultItems = function() {
-    const box = document.getElementById("vault-items-list");
-    if (!box) return;
-    if (!state.vaultItems || !state.vaultItems.length) {
-      box.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:14px;">Сейф пуст. Добавь пароли, важные коды или личные заметки.</div>`;
-      return;
-    }
-    box.innerHTML = state.vaultItems.map(item => {
-      const isRev = !item.masked || !!revealedVaultIds[item.id];
-      const displaySecret = isRev ? escapeHtml(item.secret) : "••••••••••••";
-      return `
-        <div class="sub-card" style="padding:10px 11px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
-            <div style="min-width:0;">
-              <span class="tag-pill">${escapeHtml(item.cat || "Запись")}</span>
-              <strong style="font-size:13px; margin-left:4px;">${escapeHtml(item.title)}</strong>
-            </div>
-            <div style="display:flex; gap:4px; flex-shrink:0;">
-              <button class="mini-icon" onclick="openVaultItemModal(${item.id})" title="Редактировать">✎</button>
-              <button class="mini-icon" onclick="deleteVaultItem(${item.id})" title="Удалить">✕</button>
-            </div>
-          </div>
-          <div style="font-size:13px; font-family:monospace; white-space:pre-wrap; word-break:break-all; background:rgba(128,128,128,0.06); padding:7px 9px; border-radius:8px; margin-bottom:8px;">${displaySecret}</div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            ${item.masked ? `<button class="vault-act-btn" onclick="toggleVaultReveal(${item.id})">${isRev ? "Скрыть" : "Показать"}</button>` : ""}
-            <button class="vault-act-btn" onclick="copyVaultSecret(${item.id})">Скопировать</button>
-          </div>
-        </div>
-      `;
-    }).join("");
-  };
-
-  // ---------- 4. PROFILE TABS: RESET SCROLL POSITION ON TAB SWITCH ----------
-  const _origSwitchSetTabV14 = window.switchSettingsTab;
-  window.switchSettingsTab = function(tab) {
-    _origSwitchSetTabV14(tab);
-    const pane = document.getElementById("set-pane-" + tab);
-    if (pane) pane.scrollTop = 0;
-    if (tab === "themes" && typeof window.syncInputsFromComputedTheme === "function") window.syncInputsFromComputedTheme();
-  };
-
-})();
 
 // ==================== V6 EXTRA CONTROLLERS: FOOD, PMS, SHIFTS, MOVIES, REMINDERS ====================
 function togglePmsNormMode() {
@@ -11132,35 +11273,47 @@ function syncGlobalNavigation() {
 }
 
 const _origOpenSectionConfig = openSectionConfig;
+function renderSectionConfigTabs(activeSec) {
+  const tabsEl = document.getElementById("sc-tabs-row");
+  if (!tabsEl) return;
+  const tabs = [
+    { id: "all", label: "Главные" },
+    { id: "study", label: "Учёба" },
+    { id: "body", label: "Тело" },
+    { id: "finance", label: "Финансы" }
+  ];
+  tabsEl.innerHTML = tabs.map(t =>
+    `<button type="button" class="seg-pill ${activeSec === t.id ? "active" : ""}" onclick="openSectionConfig('${t.id}')">${t.label}</button>`
+  ).join("");
+}
+
 openSectionConfig = function(sec) {
-  if (sec === "all") {
+  const targetSec = sec || "all";
+  renderSectionConfigTabs(targetSec);
+  if (targetSec === "all") {
     activeConfigSection = "all";
-    document.getElementById("sc-modal-title").textContent = "Главные разделы и модули";
+    document.getElementById("sc-modal-title").textContent = "Модули и вкладки";
     document.getElementById("sc-custom-lang-box").style.display = "none";
     const nav = state.sectionConfig.nav;
     const navItems = [
-      { key: "farm", label: "⭐ Система баллов (Фарм и магазин)" },
-      { key: "study", label: " Учёба, языки, читалка и проекты" },
-      { key: "body", label: "❤️ Тело, питание и цикл" },
-      { key: "finance", label: " Финансы, бюджет и вишлисты" }
+      { key: "farm", label: "Система баллов и магазин" },
+      { key: "study", label: "Учёба, языки, читалка и проекты" },
+      { key: "body", label: "Тело, питание и цикл" },
+      { key: "finance", label: "Финансы, бюджет и вишлисты" }
     ];
-    let html = navItems.map(it => `
+    const html = navItems.map(it => `
       <label class="sub-card" style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
         <span>${it.label}</span>
-        <input type="checkbox" ${nav[it.key] !== false ? "checked" : ""} onchange="state.sectionConfig.nav['${it.key}']=this.checked; saveState(); syncGlobalNavigation();">
+        <input type="checkbox" ${nav[it.key] !== false ? "checked" : ""} onchange="state.sectionConfig.nav['${it.key}']=this.checked; saveState(); syncGlobalNavigation(); if (typeof window.scrubPointsUI==='function') window.scrubPointsUI();">
       </label>
     `).join("");
-    html += `<div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; margin-top:10px;">
-      <button class="btn btn-ghost btn-sm" onclick="openSectionConfig('study')">⚙ Учёба</button>
-      <button class="btn btn-ghost btn-sm" onclick="openSectionConfig('body')">⚙ Тело</button>
-      <button class="btn btn-ghost btn-sm" onclick="openSectionConfig('finance')">⚙ Финансы</button>
-    </div>`;
     document.getElementById("sc-toggles-list").innerHTML = html;
     openModal("modal-section-config");
     return;
   }
 
-  _origOpenSectionConfig(sec);
+  _origOpenSectionConfig(targetSec);
+  document.getElementById("sc-modal-title").textContent = "Модули и вкладки";
   if (sec === "study") {
     const box = document.getElementById("sc-toggles-list");
     const customTrackersHtml = `

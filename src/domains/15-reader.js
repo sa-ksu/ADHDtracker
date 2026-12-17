@@ -1,11 +1,24 @@
 // ==================== 15. EMBEDDED + FULLSCREEN READER (SELECTION -> DICT / BOOK NOTES, CUSTOM TIMER, PASTE TEXT) ====================
 let readerPageCharLen = 1350;
 
+function hideReaderFsTopbar() {
+  const tb = document.getElementById("rdr-fs-topbar");
+  if (tb) tb.classList.remove("show");
+}
+
+function toggleReaderFsTopbar() {
+  const tb = document.getElementById("rdr-fs-topbar");
+  if (tb) tb.classList.toggle("show");
+}
+
 function toggleReaderFullscreen() {
   const box = document.getElementById("reader-workspace-box");
   if (!box) return;
   const nowFs = box.classList.toggle("is-fullscreen");
-  box.classList.toggle("scroll-mode", nowFs && readerFlowMode === "scroll");
+  box.classList.toggle("scroll-mode", readerFlowMode === "scroll");
+  hideReaderFsTopbar();
+  hideReaderSelectionBar();
+  applyActiveReaderTheme();
   if (activeReaderBookId && document.getElementById("rdr-screen-read").style.display !== "none") {
     requestAnimationFrame(() => renderReaderActiveChapter());
   }
@@ -217,7 +230,7 @@ function renderReaderActiveChapter() {
   document.getElementById("rdr-active-ch-title").textContent = ch.title;
   const area = document.getElementById("reader-text-area");
   const wsBox = document.getElementById("reader-workspace-box");
-  if (wsBox) wsBox.classList.toggle("scroll-mode", wsBox.classList.contains("is-fullscreen") && readerFlowMode === "scroll");
+  if (wsBox) wsBox.classList.toggle("scroll-mode", readerFlowMode === "scroll");
   area.style.fontSize = readerFontSize + "px";
   const text = ch.text || "";
   const totalLen = Math.max(1, text.length);
@@ -278,17 +291,36 @@ function handleReaderScroll() {
   window._rdrScrollSave = setTimeout(() => saveState(), 600);
 }
 
+let _rdrJustSwipedUntil = 0;
+let _rdrSwipeStartX = 0;
+let _rdrSwipeStartY = 0;
+let _rdrSwipeStartT = 0;
+let _rdrSelDebounce = null;
+
+function isSelectionInsideReader() {
+  const area = document.getElementById("reader-text-area");
+  if (!area || !window.getSelection) return false;
+  const s = window.getSelection();
+  if (!s || s.rangeCount === 0 || !s.toString().trim()) return false;
+  const anchor = s.anchorNode;
+  return !!(anchor && (area === anchor || area.contains(anchor)));
+}
+
 function checkReaderTextSelection() {
-  const sel = window.getSelection ? window.getSelection().toString().trim() : "";
   const bar = document.getElementById("reader-selection-bar");
   if (!bar) return;
-  if (sel && sel.length > 0) {
-    lastSelectedReaderText = sel;
-    document.getElementById("rdr-sel-preview").textContent = `«${sel.slice(0, 42)}${sel.length > 42 ? "…" : ""}»`;
-    bar.classList.add("show");
-  } else {
-    bar.classList.remove("show");
+  if (isSelectionInsideReader()) {
+    const sel = window.getSelection().toString().trim();
+    if (sel && sel.length > 0) {
+      lastSelectedReaderText = sel;
+      const prev = document.getElementById("rdr-sel-preview");
+      if (prev) prev.textContent = `«${sel.slice(0, 42)}${sel.length > 42 ? "…" : ""}»`;
+      hideReaderFsTopbar();
+      bar.classList.add("show");
+      return;
+    }
   }
+  bar.classList.remove("show");
 }
 
 function hideReaderSelectionBar() {
@@ -296,16 +328,132 @@ function hideReaderSelectionBar() {
   if (bar) bar.classList.remove("show");
 }
 
+function animateReaderCardSlide(dir) {
+  const area = document.getElementById("reader-text-area");
+  if (!area || readerFlowMode !== "pages") return;
+  area.classList.remove("rdr-slide-next", "rdr-slide-prev");
+  void area.offsetWidth;
+  area.classList.add(dir === "prev" ? "rdr-slide-prev" : "rdr-slide-next");
+}
+
 function handleReaderTap(e) {
+  if (Date.now() < _rdrJustSwipedUntil) return;
+  if (e && e.target && e.target.closest && e.target.closest(".rdr-word")) return;
   checkReaderTextSelection();
-  if (readerFlowMode !== "pages") return;
   const sel = window.getSelection ? window.getSelection().toString() : "";
   if (sel && sel.trim().length > 0) return;
+
   const rect = e.currentTarget.getBoundingClientRect();
-  const relX = (e.clientX - rect.left) / rect.width;
-  if (relX < 0.30) prevReaderPage();
-  else if (relX > 0.70) nextReaderPage();
+  const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+  const wsBox = document.getElementById("reader-workspace-box");
+  const isFs = !!(wsBox && wsBox.classList.contains("is-fullscreen"));
+
+  if (isFs && relX >= 0.25 && relX <= 0.75) {
+    toggleReaderFsTopbar();
+    return;
+  }
+
+  if (readerFlowMode !== "pages") return;
+  hideReaderFsTopbar();
+  if (relX < 0.25) {
+    prevReaderPage();
+    animateReaderCardSlide("prev");
+  } else if (relX > 0.75) {
+    nextReaderPage();
+    animateReaderCardSlide("next");
+  }
 }
+
+(function bindReaderGesturesAndSelection() {
+  function attach() {
+    const area = document.getElementById("reader-text-area");
+    if (!area || area.dataset.gesturesBound) return;
+    area.dataset.gesturesBound = "1";
+
+    let dragging = false;
+    let lockedHoriz = false;
+
+    area.addEventListener("touchstart", (e) => {
+      if (!e.touches || e.touches.length !== 1) return;
+      _rdrSwipeStartX = e.touches[0].clientX;
+      _rdrSwipeStartY = e.touches[0].clientY;
+      _rdrSwipeStartT = Date.now();
+      dragging = true;
+      lockedHoriz = false;
+      area.style.transition = "";
+    }, { passive: true });
+
+    area.addEventListener("touchmove", (e) => {
+      if (!dragging || readerFlowMode !== "pages" || !e.touches || e.touches.length !== 1) return;
+      const sel = window.getSelection ? window.getSelection().toString().trim() : "";
+      if (sel) {
+        dragging = false;
+        area.style.transform = "";
+        return;
+      }
+      const dx = e.touches[0].clientX - _rdrSwipeStartX;
+      const dy = e.touches[0].clientY - _rdrSwipeStartY;
+      if (!lockedHoriz) {
+        if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+          lockedHoriz = true;
+        } else if (Math.abs(dy) > 14) {
+          dragging = false;
+          return;
+        }
+      }
+      if (lockedHoriz) {
+        const clamped = Math.max(-72, Math.min(72, dx * 0.45));
+        area.style.transform = `translateX(${clamped}px)`;
+      }
+    }, { passive: true });
+
+    area.addEventListener("touchend", (e) => {
+      const wasLocked = lockedHoriz;
+      dragging = false;
+      lockedHoriz = false;
+      if (!e.changedTouches || !e.changedTouches.length) {
+        area.style.transform = "";
+        return;
+      }
+      const dx = e.changedTouches[0].clientX - _rdrSwipeStartX;
+      const dy = e.changedTouches[0].clientY - _rdrSwipeStartY;
+      const dt = Date.now() - _rdrSwipeStartT;
+      const sel = window.getSelection ? window.getSelection().toString().trim() : "";
+      if (sel) {
+        area.style.transform = "";
+        setTimeout(checkReaderTextSelection, 120);
+        return;
+      }
+      if (readerFlowMode === "pages" && dt < 750 && Math.abs(dx) >= 38 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+        _rdrJustSwipedUntil = Date.now() + 320;
+        area.style.transform = "";
+        hideReaderFsTopbar();
+        if (dx < 0) {
+          nextReaderPage();
+          animateReaderCardSlide("next");
+        } else {
+          prevReaderPage();
+          animateReaderCardSlide("prev");
+        }
+      } else if (wasLocked) {
+        area.style.transition = "transform 0.14s ease-out";
+        area.style.transform = "translateX(0)";
+        setTimeout(() => { area.style.transition = ""; area.style.transform = ""; }, 150);
+      }
+    }, { passive: true });
+
+    document.addEventListener("selectionchange", () => {
+      clearTimeout(_rdrSelDebounce);
+      _rdrSelDebounce = setTimeout(checkReaderTextSelection, 140);
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", attach);
+  } else {
+    setTimeout(attach, 100);
+  }
+})();
 
 function nextReaderPage() {
   hideReaderSelectionBar();
@@ -397,10 +545,95 @@ function changeReaderFont(delta) {
   renderReaderActiveChapter();
 }
 
-function setReaderPaper(style) {
+const READER_PAPER_CLASSES = [
+  "reader-paper-theme", "reader-paper-white", "reader-paper-paper",
+  "reader-paper-sepia", "reader-paper-darkgray", "reader-paper-oled", "reader-paper-custom"
+];
+
+function ensureReaderPrefs() {
+  if (!state.readerPrefs) {
+    state.readerPrefs = { globalTheme: "theme", applyAll: true, customBg: "#faf5e8", customText: "#2c241b" };
+  }
+  return state.readerPrefs;
+}
+
+function getActiveReaderThemeId() {
+  const prefs = ensureReaderPrefs();
+  if (prefs.applyAll) return prefs.globalTheme || "theme";
+  const b = (state.readerBooks || []).find(x => x.id === activeReaderBookId);
+  return (b && b.readerTheme) || prefs.globalTheme || "theme";
+}
+
+function applyActiveReaderTheme() {
+  const prefs = ensureReaderPrefs();
+  const style = getActiveReaderThemeId();
+  const root = document.documentElement;
+  root.style.setProperty("--rdr-custom-bg", prefs.customBg || "#faf5e8");
+  root.style.setProperty("--rdr-custom-text", prefs.customText || "#2c241b");
+
   const area = document.getElementById("reader-text-area");
-  area.classList.remove("reader-paper-theme", "reader-paper-sepia", "reader-paper-oled");
-  area.classList.add("reader-paper-" + style);
+  const wsBox = document.getElementById("reader-workspace-box");
+  if (area) {
+    area.classList.remove(...READER_PAPER_CLASSES);
+    area.classList.add("reader-paper-" + style);
+  }
+  if (wsBox) {
+    wsBox.classList.remove(...READER_PAPER_CLASSES);
+    if (wsBox.classList.contains("is-fullscreen")) {
+      wsBox.classList.add("reader-paper-" + style);
+    }
+  }
+  document.querySelectorAll("#rdr-theme-grid .rdr-theme-swatch").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.rdrTheme === style);
+  });
+}
+
+function openReaderThemeModal() {
+  const prefs = ensureReaderPrefs();
+  const chk = document.getElementById("rdr-theme-apply-all");
+  if (chk) chk.checked = !!prefs.applyAll;
+  const bgInp = document.getElementById("rdr-custom-bg");
+  const txInp = document.getElementById("rdr-custom-text");
+  if (bgInp) bgInp.value = prefs.customBg || "#faf5e8";
+  if (txInp) txInp.value = prefs.customText || "#2c241b";
+  applyActiveReaderTheme();
+  openModal("modal-reader-theme");
+}
+
+function setReaderPaper(style) {
+  const prefs = ensureReaderPrefs();
+  if (prefs.applyAll) {
+    prefs.globalTheme = style;
+    (state.readerBooks || []).forEach(b => { b.readerTheme = style; });
+  } else {
+    const b = (state.readerBooks || []).find(x => x.id === activeReaderBookId);
+    if (b) b.readerTheme = style;
+    else prefs.globalTheme = style;
+  }
+  saveState();
+  applyActiveReaderTheme();
+}
+
+function applyCustomReaderColors() {
+  const prefs = ensureReaderPrefs();
+  const bgInp = document.getElementById("rdr-custom-bg");
+  const txInp = document.getElementById("rdr-custom-text");
+  if (bgInp) prefs.customBg = bgInp.value;
+  if (txInp) prefs.customText = txInp.value;
+  setReaderPaper("custom");
+}
+
+function toggleReaderThemeApplyAll(on) {
+  const prefs = ensureReaderPrefs();
+  const curStyle = getActiveReaderThemeId();
+  prefs.applyAll = !!on;
+  if (prefs.applyAll) {
+    prefs.globalTheme = curStyle;
+    (state.readerBooks || []).forEach(b => { b.readerTheme = curStyle; });
+  }
+  saveState();
+  applyActiveReaderTheme();
+  showToast(prefs.applyAll ? "Тема применена ко всем книгам" : "Тема сохраняется для каждой книги отдельно");
 }
 
 // Custom Time-Timer (click numbers to input any minutes)
@@ -491,6 +724,7 @@ function commitBookQuote() {
   });
   saveState();
   closeModal("modal-book-quote");
+  if (window.getSelection) { try { window.getSelection().removeAllRanges(); } catch (e) {} }
   showToast("Сохранено в заметки по книге");
 }
 
@@ -535,10 +769,52 @@ function deleteBookQuote(idx) {
   document.getElementById("rdr-qt-cnt").textContent = b.quotes.length;
 }
 
+let _ildLastSuggestion = "";
+
+function populateInlineDictTargets(word) {
+  const sel = document.getElementById("ild-target-dict");
+  if (!sel) return;
+  const isCyr = /[а-яё]/i.test(word || "");
+  const book = (state.readerBooks || []).find(x => x.id === activeReaderBookId);
+  const bookLang = (book && book.bookLang && state.languages && state.languages[book.bookLang]) ? book.bookLang : "en";
+  const defaultTarget = isCyr ? "ru" : bookLang;
+
+  let opts = `<option value="ru"${defaultTarget === "ru" ? " selected" : ""}>Русский словарь терминов</option>`;
+  Object.values(state.languages || {}).forEach(lang => {
+    if (lang.enabled !== false) {
+      opts += `<option value="${escapeAttr(lang.id)}"${defaultTarget === lang.id ? " selected" : ""}>${escapeHtml(lang.name)}</option>`;
+    }
+  });
+  sel.innerHTML = opts;
+}
+
+function setInlineSuggestionUI(text, sourceLabel) {
+  const wrap = document.getElementById("ild-suggestion-wrap");
+  const card = document.getElementById("ild-suggestion-card");
+  const lbl = document.getElementById("ild-suggestion-label");
+  _ildLastSuggestion = text || "";
+  if (!wrap || !card) return;
+  if (text) {
+    if (lbl) lbl.textContent = sourceLabel ? `${sourceLabel} — нажмите, чтобы подставить` : "Найденный вариант — нажмите, чтобы подставить";
+    card.textContent = text;
+    wrap.style.display = "block";
+  } else {
+    wrap.style.display = "none";
+  }
+}
+
+function acceptInlineSuggestion() {
+  if (!_ildLastSuggestion) return;
+  const defEl = document.getElementById("ild-def");
+  if (defEl) defEl.value = _ildLastSuggestion;
+}
+
 function openInlineDictPopup(useSelection = true) {
   const sel = useSelection ? ((window.getSelection ? window.getSelection().toString().trim() : "") || lastSelectedReaderText) : "";
   document.getElementById("ild-word").value = sel;
   document.getElementById("ild-def").value = "";
+  setInlineSuggestionUI("", "");
+  populateInlineDictTargets(sel);
   hideReaderSelectionBar();
   openModal("modal-inline-dict");
   if (sel) lookupInlineWord();
@@ -548,34 +824,94 @@ async function lookupInlineWord() {
   const w = document.getElementById("ild-word").value.trim();
   if (!w) return;
   const btn = document.getElementById("btn-ild-lookup");
-  btn.textContent = "...";
+  if (btn) btn.textContent = "Поиск...";
+  setInlineSuggestionUI("", "");
   try {
     const isCyr = /[а-яё]/i.test(w);
-    const url = isCyr
-      ? `https://ru.wiktionary.org/api/rest_v1/page/summary/${encodeURIComponent(w.toLowerCase())}`
-      : `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(w.toLowerCase())}`;
-    const res = await fetch(url);
-    if (res.ok) {
-      const data = await res.json();
-      if (isCyr && data.extract) document.getElementById("ild-def").value = data.extract;
-      else if (!isCyr && Array.isArray(data) && data[0]?.meanings?.[0]?.definitions?.[0]?.definition) {
-        document.getElementById("ild-def").value = data[0].meanings[0].definitions[0].definition;
+    if (isCyr) {
+      let found = "";
+      let src = "";
+      try {
+        const r1 = await fetch(`https://ru.wiktionary.org/api/rest_v1/page/summary/${encodeURIComponent(w.toLowerCase())}`);
+        if (r1.ok) {
+          const d1 = await r1.json();
+          if (d1 && d1.extract && d1.extract.trim()) {
+            found = d1.extract.trim();
+            src = "Викисловарь";
+          }
+        }
+      } catch (e) {}
+      if (!found) {
+        try {
+          const r2 = await fetch(`https://ru.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(w)}`);
+          if (r2.ok) {
+            const d2 = await r2.json();
+            if (d2 && d2.extract && d2.extract.trim()) {
+              found = d2.extract.trim();
+              src = "Википедия";
+            }
+          }
+        } catch (e) {}
       }
+      if (found) setInlineSuggestionUI(found, src);
+    } else {
+      const targetEl = document.getElementById("ild-target-dict");
+      const langCode = (targetEl && targetEl.value && targetEl.value !== "ru" && targetEl.value.length <= 3) ? targetEl.value : "en";
+      let found = "";
+      let src = "";
+      try {
+        const rTr = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(w)}&langpair=${encodeURIComponent(langCode)}|ru`);
+        if (rTr.ok) {
+          const dTr = await rTr.json();
+          const tr = dTr && dTr.responseData && dTr.responseData.translatedText ? String(dTr.responseData.translatedText).trim() : "";
+          if (tr && tr.toLowerCase() !== w.toLowerCase()) {
+            found = tr;
+            src = "Перевод";
+          }
+        }
+      } catch (e) {}
+      if (!found && langCode === "en") {
+        try {
+          const rDict = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(w.toLowerCase())}`);
+          if (rDict.ok) {
+            const dDict = await rDict.json();
+            const def = Array.isArray(dDict) && dDict[0]?.meanings?.[0]?.definitions?.[0]?.definition;
+            if (def) {
+              found = def;
+              src = "Словарь EN";
+            }
+          }
+        } catch (e) {}
+      }
+      if (found) setInlineSuggestionUI(found, src);
     }
   } catch (e) {}
-  btn.textContent = "Найти";
+  if (btn) btn.textContent = "Найти";
 }
 
 function saveInlineWordAndReturn() {
   const w = document.getElementById("ild-word").value.trim();
-  const d = document.getElementById("ild-def").value.trim();
-  if (!w || !d) return uiAlert("Заполни слово и перевод/значение.");
-  if (/[а-яё]/i.test(w)) {
+  let d = document.getElementById("ild-def").value.trim();
+  if (!d && _ildLastSuggestion) d = _ildLastSuggestion;
+  if (!w || !d) return uiAlert("Заполните слово и значение или перевод.");
+  const target = (document.getElementById("ild-target-dict")?.value) || (/[а-яё]/i.test(w) ? "ru" : "en");
+  if (target === "ru") {
+    if (!Array.isArray(state.ruVocab)) state.ruVocab = [];
     state.ruVocab.unshift({ id: Date.now(), w, d });
   } else {
-    state.languages.en.words.unshift({ id: Date.now(), f: w, b: d, cat: "Из книг", lvl: "B2", ex: "", img: "", status: "NEW", exposuresCount: 0, stepIndex: 0, nextReviewAt: 0, lastReviewedAt: 0, mistakesCount: 0 });
+    const langObj = (state.languages && state.languages[target]) || state.languages.en;
+    if (langObj) {
+      if (!Array.isArray(langObj.words)) langObj.words = [];
+      langObj.words.unshift({
+        id: Date.now(), f: w, b: d, cat: "Из книг", lvl: "B2",
+        ex: "", img: "", status: "NEW", exposuresCount: 0, stepIndex: 0,
+        nextReviewAt: 0, lastReviewedAt: 0, mistakesCount: 0
+      });
+    }
   }
-  saveState(); closeModal("modal-inline-dict");
+  saveState();
+  closeModal("modal-inline-dict");
+  if (window.getSelection) { try { window.getSelection().removeAllRanges(); } catch (e) {} }
   showToast("Сохранено в словарь");
 }
 

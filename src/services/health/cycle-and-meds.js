@@ -5,39 +5,10 @@
 (function() {
   const HEALTH_TPL_URL = "https://raw.githubusercontent.com/sa-ksu/ADHDtracker/main/www/data/health-templates.json";
 
-  // ---------- 3. CYCLE CALENDAR TOP INDICATOR COLOR BY PHASE ----------
-  const _origRenderCycleV207 = window.renderCycleCalendar;
+  // ---------- 1. CYCLE CALENDAR: PHASE COLORS + INTERACTIVE HERO ----------
+  const _origRenderCycle = window.renderCycleCalendar;
   window.renderCycleCalendar = function() {
-    if (typeof _origRenderCycleV207 === "function") _origRenderCycleV207();
-    if (typeof getCycleDayAndPhase !== "function") return;
-    const tdInfo = getCycleDayAndPhase(todayStr());
-    const circle = document.querySelector(".flo-circle");
-    const titleEl = document.getElementById("flo-phase-title");
-    if (!circle || !tdInfo) return;
-
-    let borderCol = "#4ec9a0"; // Follicular: fresh teal-green
-    let bgCol = "rgba(78, 201, 160, 0.14)";
-    if (tdInfo.isPeriod || tdInfo.cls === "period") {
-      borderCol = "#e47a9e"; // Menstruation: crimson/rose
-      bgCol = "rgba(214, 96, 134, 0.16)";
-    } else if (tdInfo.cls === "ovul") {
-      borderCol = "#e6b35c"; // Ovulation: warm gold
-      bgCol = "rgba(230, 179, 92, 0.16)";
-    } else if (tdInfo.cls === "luteal") {
-      borderCol = "#9b8fe8"; // Luteal: calm lavender
-      bgCol = "rgba(155, 143, 232, 0.15)";
-    }
-    circle.style.borderColor = borderCol;
-    circle.style.background = bgCol;
-    if (titleEl) titleEl.style.color = borderCol;
-  };
-  setTimeout(() => { if (typeof window.renderCycleCalendar === "function") window.renderCycleCalendar(); }, 250);
-
-
-  // ---------- 2. INTERACTIVE CYCLE HERO (SHOW SELECTED DAY + "СЕГОДНЯ" BUTTON) ----------
-  const _origRenderCycleV210 = window.renderCycleCalendar;
-  window.renderCycleCalendar = function() {
-    if (typeof _origRenderCycleV210 === "function") _origRenderCycleV210();
+    if (typeof _origRenderCycle === "function") _origRenderCycle();
     if (typeof getCycleDayAndPhase !== "function") return;
 
     const td = todayStr();
@@ -119,10 +90,9 @@
     if (typeof renderCycleCalendar === "function") renderCycleCalendar();
   };
 
-  const _origRenderCycleBarV2103 = window.renderCycleDayBar;
-  if (typeof _origRenderCycleBarV2103 === "function") {
-    window.renderCycleDayBar = function() {
-      _origRenderCycleBarV2103();
+  const _origRenderCycleBar = window.renderCycleDayBar;
+  window.renderCycleDayBar = function() {
+    if (typeof _origRenderCycleBar === "function") _origRenderCycleBar();
       const bar = document.getElementById("cycle-selected-day-bar");
       if (!bar || !state) return;
       const ds = selectedCycleDayStr || todayStr();
@@ -142,19 +112,10 @@
       const inp = bar.querySelector("input");
       if (inp) bar.insertBefore(flowDiv, inp);
       else bar.appendChild(flowDiv);
-    };
-  }
 
-
-  // ---------- 7. CYCLE: "СИЛЬНАЯ БОЛЬ" + UNPLANNED MEDICATIONS ----------
-  const _origRenderCycleBar = window.renderCycleDayBar;
-  window.renderCycleDayBar = function () {
-    if (typeof _origRenderCycleBar === "function") _origRenderCycleBar();
-    const bar = document.getElementById("cycle-selected-day-bar");
-    if (!bar || !state) return;
-    const ds = typeof selectedCycleDayStr === "string" ? selectedCycleDayStr : todayStr();
-    if (!state.cycle.logs) state.cycle.logs = {};
-    const log = state.cycle.logs[ds] || { symptoms: [], note: "", unplannedMeds: [] };
+      if (!state.cycle.logs) state.cycle.logs = {};
+      if (!log.symptoms) log.symptoms = [];
+      if (!log.unplannedMeds) log.unplannedMeds = [];
 
     // Add "Сильная боль" chip right after "Тянет живот"
     const chips = [...bar.querySelectorAll(".seg-pill")];
@@ -238,24 +199,16 @@
     return Math.max(0, age);
   }
 
-  function injectDobInProfile() {
+  function syncDobInProfile() {
+    const dob = document.getElementById("prof-dob");
     const ageInp = document.getElementById("prof-age");
-    if (!ageInp || document.getElementById("prof-dob")) return;
-    const wrap = ageInp.parentElement;
-    const lbl = wrap.querySelector("label");
-    if (lbl) lbl.textContent = "Дата рождения";
-    const dob = document.createElement("input");
-    dob.type = "date";
-    dob.id = "prof-dob";
-    dob.className = "input";
+    if (!dob) return;
     dob.value = (state && state.profile && state.profile.dob) || "";
     dob.onchange = () => {
-      if (dob.value) {
+      if (dob.value && ageInp) {
         ageInp.value = calcAgeFromDob(dob.value, ageInp.value);
       }
     };
-    ageInp.style.display = "none";
-    wrap.appendChild(dob);
   }
 
   // Fix BMR gender constant (+5 for male, -161 for female) & use DOB age
@@ -416,5 +369,6 @@
 
 
   window.calcAgeFromDob = calcAgeFromDob;
-  window.injectDobInProfile = injectDobInProfile;
+  window.syncDobInProfile = syncDobInProfile;
+  window.injectDobInProfile = syncDobInProfile;
 })();

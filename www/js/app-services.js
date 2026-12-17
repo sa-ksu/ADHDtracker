@@ -377,7 +377,7 @@
       const barW = Math.max(4, Math.floor((W - 16) / data.length) - (data.length > 10 ? 2 : 8));
       const stepX = (W - 16) / data.length;
       svg.innerHTML = data.map((it, idx) => {
-        const bh = Math.max(3, Math.round(((H - padB - padT) * it.v) / maxV));
+        const bh = it.v > 0 ? Math.max(10, Math.round(((H - padB - padT) * it.v) / maxV)) : 3;
         const x = Math.round(8 + idx * stepX + (stepX - barW) / 2);
         const y = H - padB - bh;
         const showLbl = data.length <= 7 || idx % 5 === 0 || idx === data.length - 1;
@@ -463,7 +463,7 @@
       const W = 320, stepX = (W - 24) / 7, bw = 24;
       svg.innerHTML = pts7.map(([ds, cnt], i) => {
         const x = Math.round(12 + i * stepX + (stepX - bw) / 2);
-        const bh = cnt > 0 ? Math.max(5, Math.round((cnt / maxS) * 40)) : 4;
+        const bh = cnt > 0 ? Math.max(10, Math.round((cnt / maxS) * 40)) : 3;
         const y = 46 - bh;
         const fill = ds === td ? "var(--accent-btn)" : "var(--accent-main)";
         const op = cnt > 0 ? 0.92 : 0.22;
@@ -577,7 +577,7 @@
       const barW = Math.max(5, Math.floor((W - 16) / data.length) - (data.length > 10 ? 2 : 8));
       const stepX = (W - 16) / data.length;
       svg.innerHTML = data.map((it, idx) => {
-        const bh = Math.max(4, Math.round(((H - padB - padT) * it.v) / maxV));
+        const bh = it.v > 0 ? Math.max(10, Math.round(((H - padB - padT) * it.v) / maxV)) : 3;
         const x = Math.round(8 + idx * stepX + (stepX - barW) / 2);
         const y = H - padB - bh;
         const isSel = it.ds === pedSelectedDate;
@@ -624,7 +624,7 @@
  * Облачная синхронизация через Supabase, проверка обновлений и единая точка старта приложения (bootstrapApp).
  */
 (function() {
-  const APP_VERSION = "2.10.5";
+  const APP_VERSION = "2.11.0";
   const VERSION_JSON_URLS = [
     "https://raw.githubusercontent.com/sa-ksu/ADHDtracker/main/version.json",
     "https://raw.githubusercontent.com/sa-ksu/AHDHtracker/main/version.json"
@@ -888,7 +888,34 @@
     return 0;
   }
 
+  const UPD_CHECK_KEY = "t2000_last_upd_check_ts";
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  function syncHeaderUpdateBtn() {
+    const banner = document.getElementById("app-update-banner");
+    const link = document.getElementById("upd-banner-link");
+    const hdrBtn = document.getElementById("header-update-btn");
+    if (hdrBtn && banner && banner.classList.contains("show")) {
+      if (link && link.href) hdrBtn.href = link.href;
+      hdrBtn.classList.add("show");
+    }
+  }
+
+  function maybeRunDailyUpdateCheck() {
+    let last = 0;
+    try { last = parseInt(localStorage.getItem(UPD_CHECK_KEY) || "0", 10) || 0; } catch (e) {}
+    if (Date.now() - last >= DAY_MS) {
+      window.checkForAppUpdate(false);
+    }
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") maybeRunDailyUpdateCheck();
+  });
+  setInterval(maybeRunDailyUpdateCheck, 60 * 60 * 1000);
+
   window.checkForAppUpdate = async function(manual = false) {
+    try { localStorage.setItem(UPD_CHECK_KEY, String(Date.now())); } catch (e) {}
     const statusEl = document.getElementById("app-update-status");
     if (manual && statusEl) statusEl.textContent = "Проверяю...";
     let checked = false;
@@ -970,42 +997,6 @@
     }
     checkForAppUpdate(false);
   };
-})();
-
-// --- Суточный интервал проверки обновлений и кнопка «Обновить» в шапке ---
-(function() {
-  // ---------- 1. 24-HOUR AUTOMATIC UPDATE CHECK + HEADER "ОБНОВИТЬ" BUTTON ----------
-  const UPD_CHECK_KEY = "t2000_last_upd_check_ts";
-  const DAY_MS = 24 * 60 * 60 * 1000;
-
-  const _origCheckForAppUpdate = window.checkForAppUpdate;
-  window.checkForAppUpdate = async function(manual = false) {
-    try { localStorage.setItem(UPD_CHECK_KEY, String(Date.now())); } catch (e) {}
-    if (typeof _origCheckForAppUpdate === "function") {
-      await _origCheckForAppUpdate(manual);
-    }
-    const banner = document.getElementById("app-update-banner");
-    const link = document.getElementById("upd-banner-link");
-    const hdrBtn = document.getElementById("header-update-btn");
-    if (hdrBtn && banner && banner.classList.contains("show")) {
-      if (link && link.href) hdrBtn.href = link.href;
-      hdrBtn.classList.add("show");
-    }
-  };
-
-  function maybeRunDailyUpdateCheck() {
-    let last = 0;
-    try { last = parseInt(localStorage.getItem(UPD_CHECK_KEY) || "0", 10) || 0; } catch (e) {}
-    if (Date.now() - last >= DAY_MS) {
-      window.checkForAppUpdate(false);
-    }
-  }
-
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") maybeRunDailyUpdateCheck();
-  });
-  setInterval(maybeRunDailyUpdateCheck, 60 * 60 * 1000);
-
 })();
 
 // ==================== V2.10.4: AUTH PASSWORD EYE + DEEP-LINK PASSWORD RESET ====================
@@ -2418,7 +2409,7 @@
     const area = document.getElementById("reader-text-area");
     if (!area) return;
     const wsBox = document.getElementById("reader-workspace-box");
-    if (wsBox) wsBox.classList.toggle("scroll-mode", wsBox.classList.contains("is-fullscreen") && readerFlowMode === "scroll");
+    if (wsBox) wsBox.classList.toggle("scroll-mode", readerFlowMode === "scroll");
     area.style.fontSize = readerFontSize + "px";
 
     const text = ch.text || "";
@@ -2467,6 +2458,11 @@
     const pct = Math.min(100, Math.round(((readerFlowMode === "pages" ? pageEnd : offset) / totalLen) * 100));
     const badge = document.getElementById("reader-pct-badge");
     if (badge) badge.textContent = pct + "%";
+    const fsTitle = document.getElementById("rdr-fs-topbar-title");
+    if (fsTitle) fsTitle.textContent = `${b.title || "Книга"} · ${ch.title || ""}`;
+    const fsPct = document.getElementById("rdr-fs-topbar-pct");
+    if (fsPct) fsPct.textContent = pct + "%";
+    if (typeof applyActiveReaderTheme === "function") applyActiveReaderTheme();
     if (typeof updateTimeTimerUI === "function") updateTimeTimerUI();
   };
 
@@ -2911,39 +2907,10 @@
 (function() {
   const HEALTH_TPL_URL = "https://raw.githubusercontent.com/sa-ksu/ADHDtracker/main/www/data/health-templates.json";
 
-  // ---------- 3. CYCLE CALENDAR TOP INDICATOR COLOR BY PHASE ----------
-  const _origRenderCycleV207 = window.renderCycleCalendar;
+  // ---------- 1. CYCLE CALENDAR: PHASE COLORS + INTERACTIVE HERO ----------
+  const _origRenderCycle = window.renderCycleCalendar;
   window.renderCycleCalendar = function() {
-    if (typeof _origRenderCycleV207 === "function") _origRenderCycleV207();
-    if (typeof getCycleDayAndPhase !== "function") return;
-    const tdInfo = getCycleDayAndPhase(todayStr());
-    const circle = document.querySelector(".flo-circle");
-    const titleEl = document.getElementById("flo-phase-title");
-    if (!circle || !tdInfo) return;
-
-    let borderCol = "#4ec9a0"; // Follicular: fresh teal-green
-    let bgCol = "rgba(78, 201, 160, 0.14)";
-    if (tdInfo.isPeriod || tdInfo.cls === "period") {
-      borderCol = "#e47a9e"; // Menstruation: crimson/rose
-      bgCol = "rgba(214, 96, 134, 0.16)";
-    } else if (tdInfo.cls === "ovul") {
-      borderCol = "#e6b35c"; // Ovulation: warm gold
-      bgCol = "rgba(230, 179, 92, 0.16)";
-    } else if (tdInfo.cls === "luteal") {
-      borderCol = "#9b8fe8"; // Luteal: calm lavender
-      bgCol = "rgba(155, 143, 232, 0.15)";
-    }
-    circle.style.borderColor = borderCol;
-    circle.style.background = bgCol;
-    if (titleEl) titleEl.style.color = borderCol;
-  };
-  setTimeout(() => { if (typeof window.renderCycleCalendar === "function") window.renderCycleCalendar(); }, 250);
-
-
-  // ---------- 2. INTERACTIVE CYCLE HERO (SHOW SELECTED DAY + "СЕГОДНЯ" BUTTON) ----------
-  const _origRenderCycleV210 = window.renderCycleCalendar;
-  window.renderCycleCalendar = function() {
-    if (typeof _origRenderCycleV210 === "function") _origRenderCycleV210();
+    if (typeof _origRenderCycle === "function") _origRenderCycle();
     if (typeof getCycleDayAndPhase !== "function") return;
 
     const td = todayStr();
@@ -3025,10 +2992,9 @@
     if (typeof renderCycleCalendar === "function") renderCycleCalendar();
   };
 
-  const _origRenderCycleBarV2103 = window.renderCycleDayBar;
-  if (typeof _origRenderCycleBarV2103 === "function") {
-    window.renderCycleDayBar = function() {
-      _origRenderCycleBarV2103();
+  const _origRenderCycleBar = window.renderCycleDayBar;
+  window.renderCycleDayBar = function() {
+    if (typeof _origRenderCycleBar === "function") _origRenderCycleBar();
       const bar = document.getElementById("cycle-selected-day-bar");
       if (!bar || !state) return;
       const ds = selectedCycleDayStr || todayStr();
@@ -3048,19 +3014,10 @@
       const inp = bar.querySelector("input");
       if (inp) bar.insertBefore(flowDiv, inp);
       else bar.appendChild(flowDiv);
-    };
-  }
 
-
-  // ---------- 7. CYCLE: "СИЛЬНАЯ БОЛЬ" + UNPLANNED MEDICATIONS ----------
-  const _origRenderCycleBar = window.renderCycleDayBar;
-  window.renderCycleDayBar = function () {
-    if (typeof _origRenderCycleBar === "function") _origRenderCycleBar();
-    const bar = document.getElementById("cycle-selected-day-bar");
-    if (!bar || !state) return;
-    const ds = typeof selectedCycleDayStr === "string" ? selectedCycleDayStr : todayStr();
-    if (!state.cycle.logs) state.cycle.logs = {};
-    const log = state.cycle.logs[ds] || { symptoms: [], note: "", unplannedMeds: [] };
+      if (!state.cycle.logs) state.cycle.logs = {};
+      if (!log.symptoms) log.symptoms = [];
+      if (!log.unplannedMeds) log.unplannedMeds = [];
 
     // Add "Сильная боль" chip right after "Тянет живот"
     const chips = [...bar.querySelectorAll(".seg-pill")];
@@ -3144,24 +3101,16 @@
     return Math.max(0, age);
   }
 
-  function injectDobInProfile() {
+  function syncDobInProfile() {
+    const dob = document.getElementById("prof-dob");
     const ageInp = document.getElementById("prof-age");
-    if (!ageInp || document.getElementById("prof-dob")) return;
-    const wrap = ageInp.parentElement;
-    const lbl = wrap.querySelector("label");
-    if (lbl) lbl.textContent = "Дата рождения";
-    const dob = document.createElement("input");
-    dob.type = "date";
-    dob.id = "prof-dob";
-    dob.className = "input";
+    if (!dob) return;
     dob.value = (state && state.profile && state.profile.dob) || "";
     dob.onchange = () => {
-      if (dob.value) {
+      if (dob.value && ageInp) {
         ageInp.value = calcAgeFromDob(dob.value, ageInp.value);
       }
     };
-    ageInp.style.display = "none";
-    wrap.appendChild(dob);
   }
 
   // Fix BMR gender constant (+5 for male, -161 for female) & use DOB age
@@ -3322,7 +3271,8 @@
 
 
   window.calcAgeFromDob = calcAgeFromDob;
-  window.injectDobInProfile = injectDobInProfile;
+  window.syncDobInProfile = syncDobInProfile;
+  window.injectDobInProfile = syncDobInProfile;
 })();
 
 /**
@@ -3376,7 +3326,16 @@
     } catch (e) {}
   }
 
-  // ---------- 2. HELPERS & STATE ----------
+  // ---------- 2. CLEAN SVG ICONS & STATE ----------
+  const SVG_FOLDER = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
+  const SVG_SUBFOLDER = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 10 20 15 15 20"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/></svg>';
+  const SVG_FILE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
+  const SVG_IMG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>';
+  const SVG_MOVE = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><polyline points="12 11 15 14 12 17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>';
+  const SVG_UPLOAD = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+  const SVG_CHEV_DOWN = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
+  const SVG_CHEV_RIGHT = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>';
+
   const collapsedMedFolders = new Set();
   let _pendingUploadFile = null;
   let _pendingPresetFolderId = "";
@@ -3393,10 +3352,10 @@
     const topFolders = state.medFolders.filter((f) => !f.parentId);
     let opts = `<option value=""${!selectedId ? " selected" : ""}>Без папки (общий список)</option>`;
     topFolders.forEach((fol) => {
-      opts += `<option value="${escapeHtml(fol.id)}"${selectedId === fol.id ? " selected" : ""}>📁 ${escapeHtml(fol.name)}</option>`;
+      opts += `<option value="${escapeHtml(fol.id)}"${selectedId === fol.id ? " selected" : ""}>${escapeHtml(fol.name)}</option>`;
       const subs = state.medFolders.filter((s) => s.parentId === fol.id);
       subs.forEach((sf) => {
-        opts += `<option value="${escapeHtml(sf.id)}"${selectedId === sf.id ? " selected" : ""}>&nbsp;&nbsp;&nbsp;↳ ${escapeHtml(sf.name)}</option>`;
+        opts += `<option value="${escapeHtml(sf.id)}"${selectedId === sf.id ? " selected" : ""}>— ${escapeHtml(sf.name)}</option>`;
       });
     });
     if (allowNewOption) {
@@ -3418,25 +3377,19 @@
             <button type="button" class="btn btn-ghost btn-pill" onclick="closeMedUploadModal()">✕</button>
           </div>
           <div id="mu-file-meta" style="font-size:11.5px; color:var(--text-muted); margin-bottom:10px;"></div>
-          <div class="field">
-            <label>Название</label>
-            <input type="text" id="mu-title" placeholder="Например: Общий анализ крови">
+          <label class="label">Название</label>
+          <input type="text" id="mu-title" class="input" placeholder="Например: Общий анализ крови">
+          <label class="label">Дата</label>
+          <input type="date" id="mu-date" class="input">
+          <label class="label">Папка</label>
+          <select id="mu-folder" class="select" onchange="onMedUploadFolderChange()"></select>
+          <div id="mu-new-folder-wrap" style="display:none;">
+            <label class="label">Название новой папки</label>
+            <input type="text" id="mu-new-folder-name" class="input" placeholder="Например: Терапевт или УЗИ">
           </div>
-          <div class="field">
-            <label>Дата</label>
-            <input type="date" id="mu-date">
-          </div>
-          <div class="field">
-            <label>Папка</label>
-            <select id="mu-folder" onchange="onMedUploadFolderChange()"></select>
-          </div>
-          <div class="field" id="mu-new-folder-wrap" style="display:none;">
-            <label>Название новой папки</label>
-            <input type="text" id="mu-new-folder-name" placeholder="Например: Терапевт или УЗИ">
-          </div>
-          <div style="display:flex; gap:8px; margin-top:12px;">
-            <button type="button" class="btn btn-ghost" style="flex:1;" onclick="closeMedUploadModal()">Отмена</button>
-            <button type="button" class="btn btn-primary" style="flex:1;" onclick="confirmMedFileUpload()">Сохранить</button>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px;">
+            <button type="button" class="btn btn-ghost" onclick="closeMedUploadModal()">Отмена</button>
+            <button type="button" class="btn" onclick="confirmMedFileUpload()">Сохранить</button>
           </div>
         </div>`;
       document.body.appendChild(wrap);
@@ -3454,13 +3407,11 @@
             <button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-med-folder-create')">✕</button>
           </div>
           <div id="mfc-quick-wrap" style="margin-bottom:10px;"></div>
-          <div class="field">
-            <label id="mfc-label">Своё название</label>
-            <input type="text" id="mfc-name" placeholder="Например: Стоматолог, Гинеколог">
-          </div>
-          <div style="display:flex; gap:8px; margin-top:12px;">
-            <button type="button" class="btn btn-ghost" style="flex:1;" onclick="closeModal('modal-med-folder-create')">Отмена</button>
-            <button type="button" class="btn btn-primary" style="flex:1;" onclick="confirmCreateMedicalFolder()">Создать</button>
+          <label class="label" id="mfc-label">Название папки</label>
+          <input type="text" id="mfc-name" class="input" placeholder="Например: Стоматолог, Гинеколог">
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px;">
+            <button type="button" class="btn btn-ghost" onclick="closeModal('modal-med-folder-create')">Отмена</button>
+            <button type="button" class="btn" onclick="confirmCreateMedicalFolder()">Создать</button>
           </div>
         </div>`;
       document.body.appendChild(wrap);
@@ -3477,18 +3428,16 @@
             <span>Переместить файл</span>
             <button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-med-move')">✕</button>
           </div>
-          <div id="mm-file-name" style="font-size:12.5px; font-weight:700; margin-bottom:10px;"></div>
-          <div class="field">
-            <label>Выберите папку</label>
-            <select id="mm-folder" onchange="onMedMoveFolderChange()"></select>
+          <div id="mm-file-name" style="font-size:13px; font-weight:700; margin-bottom:10px;"></div>
+          <label class="label">Папка назначения</label>
+          <select id="mm-folder" class="select" onchange="onMedMoveFolderChange()"></select>
+          <div id="mm-new-folder-wrap" style="display:none;">
+            <label class="label">Название новой папки</label>
+            <input type="text" id="mm-new-folder-name" class="input" placeholder="Например: Кардиолог">
           </div>
-          <div class="field" id="mm-new-folder-wrap" style="display:none;">
-            <label>Название новой папки</label>
-            <input type="text" id="mm-new-folder-name" placeholder="Например: Кардиолог">
-          </div>
-          <div style="display:flex; gap:8px; margin-top:12px;">
-            <button type="button" class="btn btn-ghost" style="flex:1;" onclick="closeModal('modal-med-move')">Отмена</button>
-            <button type="button" class="btn btn-primary" style="flex:1;" onclick="confirmMoveMedicalFile()">Переместить</button>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px;">
+            <button type="button" class="btn btn-ghost" onclick="closeModal('modal-med-move')">Отмена</button>
+            <button type="button" class="btn" onclick="confirmMoveMedicalFile()">Переместить</button>
           </div>
         </div>`;
       document.body.appendChild(wrap);
@@ -3552,15 +3501,15 @@
       );
       if (quickWrap) {
         quickWrap.innerHTML = presets.length
-          ? `<div style="font-size:11.5px; color:var(--text-muted); margin-bottom:6px;">Быстрый выбор:</div>
+          ? `<label class="label">Быстрый выбор</label>
              <div style="display:flex; flex-wrap:wrap; gap:6px;">
-               ${presets.map((p) => `<button type="button" class="btn btn-ghost btn-pill" style="font-size:11.5px; padding:4px 10px;" onclick="quickCreateMedFolder('${escapeHtml(p).replace(/'/g, "\\'")}')">+ ${escapeHtml(p)}</button>`).join("")}
+               ${presets.map((p) => `<button type="button" class="seg-pill" style="padding:5px 11px; font-size:11.5px;" onclick="quickCreateMedFolder('${escapeAttr(p)}')">+ ${escapeHtml(p)}</button>`).join("")}
              </div>`
           : "";
       }
     } else {
       if (titleEl) titleEl.textContent = "Новая папка врача";
-      if (labelEl) labelEl.textContent = "Или введите своё название";
+      if (labelEl) labelEl.textContent = "Своё название";
       if (nameEl) nameEl.placeholder = "Например: Стоматолог, Гинеколог";
 
       const existingTopNames = new Set(
@@ -3578,9 +3527,9 @@
 
       if (quickWrap) {
         quickWrap.innerHTML = doctorNames.length
-          ? `<div style="font-size:11.5px; color:var(--text-muted); margin-bottom:6px;">Создать из ваших врачей (в один клик):</div>
+          ? `<label class="label">Создать из списка врачей</label>
              <div style="display:flex; flex-wrap:wrap; gap:6px;">
-               ${doctorNames.map((nm) => `<button type="button" class="btn btn-ghost btn-pill" style="font-size:11.5px; padding:4px 10px;" onclick="quickCreateMedFolder('${escapeHtml(nm).replace(/'/g, "\\'")}')">📁 ${escapeHtml(nm)}</button>`).join("")}
+               ${doctorNames.map((nm) => `<button type="button" class="seg-pill" style="padding:5px 11px; font-size:11.5px;" onclick="quickCreateMedFolder('${escapeAttr(nm)}')">+ ${escapeHtml(nm)}</button>`).join("")}
              </div>`
           : "";
       }
@@ -3619,7 +3568,7 @@
     renderMedicalFilesList();
   };
 
-  // ---------- 4. UPLOAD MODAL (NO MANUAL FOLDER NUMBERS, ONE STEP) ----------
+  // ---------- 4. UPLOAD MODAL (SINGLE WINDOW, NATIVE SELECT) ----------
   window.closeMedUploadModal = function () {
     _pendingUploadFile = null;
     closeModal("modal-med-upload");
@@ -3781,7 +3730,7 @@
     showToast("Файл перемещён");
   };
 
-  // ---------- 6. RENDER LIST WITH DIRECT "+ ФАЙЛ" IN EVERY FOLDER ----------
+  // ---------- 6. CLEAN RENDER LIST ----------
   window.renderMedicalFilesList = function () {
     ensureMedFolders();
     const files = [...state.medicalFiles].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
@@ -3790,24 +3739,29 @@
     if (cntEl) cntEl.textContent = files.length;
     if (!box) return;
 
-    const renderFileRow = (f) => `
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:6px 0; border-bottom:1px solid var(--border-color);">
-        <div style="min-width:0; flex:1; cursor:pointer;" onclick="openMedicalFileViewer(${f.id})">
-          <div style="font-weight:700; font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(f.title)}</div>
-          <div style="font-size:10.5px; color:var(--text-muted);">${escapeHtml(f.date || "")} · ${escapeHtml(f.sizeLabel || "")}</div>
-        </div>
-        <div style="display:flex; gap:4px; flex-shrink:0;">
-          <button type="button" class="btn btn-ghost btn-pill" style="padding:3px 7px; font-size:10px;" title="Переместить в папку" onclick="openMoveMedFileModal(${f.id})">В папку</button>
-          <button type="button" class="btn btn-ghost btn-pill" style="padding:3px 8px; font-size:10.5px;" onclick="openMedicalFileViewer(${f.id})">Открыть</button>
-          <button type="button" class="mini-icon" style="width:24px; height:24px; font-size:10.5px;" onclick="deleteMedicalFile(${f.id})">✕</button>
-        </div>
-      </div>`;
+    const renderFileRow = (f) => {
+      const icon = f.mime && f.mime.startsWith("image/") ? SVG_IMG : SVG_FILE;
+      return `
+        <div class="med-file-row">
+          <div class="med-file-main" onclick="openMedicalFileViewer(${f.id})">
+            <span class="med-file-icon">${icon}</span>
+            <div style="min-width:0; flex:1;">
+              <div class="med-file-title">${escapeHtml(f.title)}</div>
+              <div class="med-file-meta">${escapeHtml(f.date || "")} · ${escapeHtml(f.sizeLabel || "")}</div>
+            </div>
+          </div>
+          <div class="med-folder-actions">
+            <button type="button" class="mini-icon" title="Переместить в папку" onclick="openMoveMedFileModal(${f.id})">${SVG_MOVE}</button>
+            <button type="button" class="mini-icon" title="Удалить" onclick="deleteMedicalFile(${f.id})">✕</button>
+          </div>
+        </div>`;
+    };
 
     const topFolders = state.medFolders.filter((f) => !f.parentId);
     let html = `
-      <div style="display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap;">
-        <button type="button" class="btn btn-ghost btn-pill" style="font-size:11px; padding:4px 9px;" onclick="createMedicalFolder('')">+ Папка врача</button>
-        <button type="button" class="btn btn-ghost btn-pill" style="font-size:11px; padding:4px 9px;" onclick="openHealthTemplatesModal()">Шаблоны чекапов и прививок</button>
+      <div class="med-toolbar">
+        <button type="button" class="btn btn-ghost btn-pill" onclick="createMedicalFolder('')">+ Папка врача</button>
+        <button type="button" class="btn btn-ghost btn-pill" onclick="openHealthTemplatesModal()">Шаблоны чекапов</button>
       </div>`;
 
     topFolders.forEach((fol) => {
@@ -3818,43 +3772,46 @@
 
       html += `
         <div class="med-folder-card">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:${isCollapsed ? "0" : "6px"};">
-            <div style="display:flex; align-items:center; gap:5px; min-width:0; flex:1; cursor:pointer;" onclick="toggleMedFolderCollapse('${fol.id}')">
-              <span style="font-size:11px; color:var(--text-muted);">${isCollapsed ? "▸" : "▾"}</span>
-              <strong style="font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">📁 ${escapeHtml(fol.name)}</strong>
-              <span style="font-size:11px; color:var(--text-muted);">(${totalInFolder})</span>
+          <div class="med-folder-head">
+            <div class="med-folder-toggle" onclick="toggleMedFolderCollapse('${fol.id}')">
+              <span style="color:var(--text-muted); display:inline-flex;">${isCollapsed ? SVG_CHEV_RIGHT : SVG_CHEV_DOWN}</span>
+              <span class="med-folder-icon">${SVG_FOLDER}</span>
+              <span class="med-folder-name">${escapeHtml(fol.name)}</span>
+              <span class="med-count-pill">${totalInFolder}</span>
             </div>
-            <div style="display:flex; gap:4px; flex-shrink:0;">
-              <button type="button" class="btn btn-ghost btn-pill" style="padding:2px 7px; font-size:10px;" onclick="triggerUploadToMedFolder('${fol.id}')">+ Файл</button>
-              <button type="button" class="btn btn-ghost btn-pill" style="padding:2px 7px; font-size:10px;" onclick="createMedicalFolder('${fol.id}')">+ Подпапка</button>
-              <button type="button" class="mini-icon" style="width:22px; height:22px; font-size:10px;" onclick="deleteMedicalFolder('${fol.id}')">✕</button>
+            <div class="med-folder-actions">
+              <button type="button" class="btn btn-ghost btn-pill" style="padding:3px 9px; font-size:11px;" title="Загрузить файл в эту папку" onclick="triggerUploadToMedFolder('${fol.id}')">+ Файл</button>
+              <button type="button" class="mini-icon" title="Создать подпапку" onclick="createMedicalFolder('${fol.id}')">${SVG_SUBFOLDER}</button>
+              <button type="button" class="mini-icon" title="Удалить папку" onclick="deleteMedicalFolder('${fol.id}')">✕</button>
             </div>
           </div>
           ${isCollapsed ? "" : `
-            ${folFiles.length ? folFiles.map(renderFileRow).join("") : (!subs.length ? `<div style="font-size:11px; color:var(--text-muted); padding:2px 0;">Пока пусто — нажмите «+ Файл»</div>` : "")}
-            ${subs.map((sf) => {
-              const sfFiles = files.filter((f) => f.folderId === sf.id);
-              return `
-                <div class="med-subfolder-card">
-                  <div style="display:flex; justify-content:space-between; align-items:center; gap:4px; margin-bottom:3px;">
-                    <span style="font-size:12px; font-weight:700; color:var(--accent-soft);">↳ ${escapeHtml(sf.name)} <span style="font-weight:400; color:var(--text-muted);">(${sfFiles.length})</span></span>
-                    <div style="display:flex; gap:4px; flex-shrink:0;">
-                      <button type="button" class="btn btn-ghost btn-pill" style="padding:1px 6px; font-size:9.5px;" onclick="triggerUploadToMedFolder('${sf.id}')">+ Файл</button>
-                      <button type="button" class="mini-icon" style="width:20px; height:20px; font-size:9.5px;" onclick="deleteMedicalFolder('${sf.id}')">✕</button>
+            <div class="med-folder-body">
+              ${folFiles.length ? folFiles.map(renderFileRow).join("") : (!subs.length ? `<div class="med-empty-hint">В папке пока нет файлов</div>` : "")}
+              ${subs.map((sf) => {
+                const sfFiles = files.filter((f) => f.folderId === sf.id);
+                return `
+                  <div class="med-subfolder-card">
+                    <div class="med-subfolder-head">
+                      <span class="med-subfolder-name">${SVG_SUBFOLDER} ${escapeHtml(sf.name)} <span class="med-count-pill">${sfFiles.length}</span></span>
+                      <div class="med-folder-actions">
+                        <button type="button" class="mini-icon" style="width:24px; height:24px;" title="Добавить файл в подпапку" onclick="triggerUploadToMedFolder('${sf.id}')">${SVG_UPLOAD}</button>
+                        <button type="button" class="mini-icon" style="width:24px; height:24px; font-size:10px;" title="Удалить подпапку" onclick="deleteMedicalFolder('${sf.id}')">✕</button>
+                      </div>
                     </div>
-                  </div>
-                  ${sfFiles.length ? sfFiles.map(renderFileRow).join("") : `<div style="font-size:10.5px; color:var(--text-muted);">Пусто</div>`}
-                </div>`;
-            }).join("")}
+                    ${sfFiles.length ? sfFiles.map(renderFileRow).join("") : `<div class="med-empty-hint">Пусто</div>`}
+                  </div>`;
+              }).join("")}
+            </div>
           `}
         </div>`;
     });
 
     const unfiled = files.filter((f) => !f.folderId || !state.medFolders.some((fol) => fol.id === f.folderId));
     if (unfiled.length) {
-      html += `<div style="font-size:11px; color:var(--text-muted); margin:6px 0 3px;">Без папки:</div>` + unfiled.map(renderFileRow).join("");
+      html += `<div class="med-section-label">Без папки</div>` + unfiled.map(renderFileRow).join("");
     } else if (!topFolders.length) {
-      html += `<div style="font-size:11.5px; color:var(--text-muted); text-align:center; padding:8px;">Создайте папку врача или загрузите фото/PDF анализа.</div>`;
+      html += `<div class="med-empty-hint" style="text-align:center; padding:10px 4px;">Создайте папку врача или загрузите фото или PDF анализа.</div>`;
     }
     box.innerHTML = html;
   };
@@ -4031,13 +3988,13 @@
     const dueMeds = (state.tasks || []).filter((t) => !t.done && t.date === td && !!t.medKey);
 
     if (dueMeds.length) {
-      if (p === "akakiy") return `Ой, ${addr}, Акакий на часы глянул — не забудьте принять «${dueMeds[0].name}»!`;
+      if (p === "akakiy") return `Напоминание: пора принять «${dueMeds[0].name}».`;
       if (p === "jarvis") return `${addr}, активное напоминание о приёме препарата: ${dueMeds[0].name}.`;
       return `Позвольте напомнить, ${addr}: пора принять «${dueMeds[0].name}».`;
     }
     if (hr >= 18) {
       if (!openTasks.length) {
-        if (p === "akakiy") return `Всё-всё закрыто, ${addr}! Акакий счастлив, можно отдыхать со спокойной душой.`;
+        if (p === "akakiy") return `Все дела на сегодня выполнены.`;
         if (p === "jarvis") return `Добрый вечер, ${addr}. План дня выполнен полностью.`;
         return `Добрый вечер, ${addr}. Безупречный день — все задачи закрыты.`;
       }
@@ -4047,7 +4004,7 @@
       return `Добрый вечер, ${addr}. На сегодня ещё значатся: ${names}.`;
     }
     if (openTasks.length) {
-      if (p === "akakiy") return `${addr}, Акакий всё записал: в плане ${openTasks.length} дел, начнём с «${openTasks[0].name}»?`;
+      if (p === "akakiy") return `В плане ${openTasks.length} дел. Следующее: «${openTasks[0].name}».`;
       if (p === "jarvis") return `${addr}, активных задач: ${openTasks.length}. Приоритет: «${openTasks[0].name}».`;
       return `К вашим услугам, ${addr}. В плане на сегодня ${openTasks.length} дел, ближайшее — «${openTasks[0].name}».`;
     }
@@ -4223,35 +4180,12 @@
     return state.energyPrompt;
   }
 
-  function injectEnergySettingsInProfile() {
-    const pane = document.getElementById("set-pane-general");
-    if (!pane || document.getElementById("energy-prompt-settings-card")) return;
+  function syncEnergySettingsUI() {
     const prefs = ensureEnergyPrefs();
-    const card = document.createElement("div");
-    card.id = "energy-prompt-settings-card";
-    card.className = "sub-card";
-    card.style.marginBottom = "10px";
-    card.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
-        <div>
-          <div style="font-weight:700; font-size:12.5px;">Утренний выбор энергии</div>
-          <div style="font-size:11px; color:var(--text-muted);">Спрашивать состояние при первом входе после указанного часа</div>
-        </div>
-        <input type="checkbox" id="chk-energy-prompt" ${prefs.enabled ? "checked" : ""} onchange="updateEnergyPromptPrefs()">
-      </div>
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-        <span style="font-size:11.5px; color:var(--text-muted);">Начало дня (час):</span>
-        <select id="sel-energy-wake-hour" class="select" style="width:auto; margin:0; padding:4px 8px; font-size:12px;" onchange="updateEnergyPromptPrefs()">
-          ${[4,5,6,7,8,9,10,11,12].map(h => `<option value="${h}" ${prefs.wakeHour === h ? "selected" : ""}>с ${String(h).padStart(2,"0")}:00</option>`).join("")}
-        </select>
-      </div>
-      <div style="margin-top:8px; display:flex; gap:6px;">
-        <button type="button" class="btn btn-ghost btn-sm" style="flex:1; font-size:11px;" onclick="resetContextualHints()">Показать подсказки снова</button>
-      </div>
-    `;
-    const updCard = document.getElementById("app-update-status")?.closest(".sub-card");
-    if (updCard && updCard.nextSibling) pane.insertBefore(card, updCard.nextSibling);
-    else pane.appendChild(card);
+    const chk = document.getElementById("chk-energy-prompt");
+    const sel = document.getElementById("sel-energy-wake-hour");
+    if (chk) chk.checked = !!prefs.enabled;
+    if (sel) sel.value = String(prefs.wakeHour || 6);
   }
 
   window.updateEnergyPromptPrefs = function() {
@@ -4293,7 +4227,7 @@
       if (typeof renderAll === "function") renderAll();
     }
     const labels = {
-      survival: "Режим «Выживание»: оставь только главное на сегодня",
+      survival: "Лёгкий режим: только основное на сегодня",
       normal: "Обычный режим на день включён",
       turbo: "Турбо-режим: можно брать сложные задачи"
     };
@@ -4365,79 +4299,11 @@
     }
   };
 
-  const _origSwitchViewV210 = window.switchView;
-  if (typeof _origSwitchViewV210 === "function") {
-    window.switchView = function(viewName) {
-      _origSwitchViewV210(viewName);
-      renderHintForTab(viewName);
-    };
-  }
-
-  const _origOpenModalV210 = window.openModal;
-  if (typeof _origOpenModalV210 === "function") {
-    window.openModal = function(id) {
-      if (id === "modal-settings") injectEnergySettingsInProfile();
-      _origOpenModalV210(id);
-    };
-  }
-
-  setTimeout(() => {
-    injectEnergySettingsInProfile();
-    renderHintForTab("today");
-    window.checkMorningEnergyPrompt();
-  }, 1200);
-
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       setTimeout(() => window.checkMorningEnergyPrompt(), 500);
     }
   });
-
-
-  const _origInjectEnergyV210 = injectEnergySettingsInProfile;
-  injectEnergySettingsInProfile = function() {
-    _origInjectEnergyV210();
-    const card = document.getElementById("energy-prompt-settings-card");
-    if (!card || document.getElementById("btn-reopen-onboarding-v210")) return;
-    const row = card.querySelector("button")?.parentNode;
-    if (row) {
-      const btn = document.createElement("button");
-      btn.id = "btn-reopen-onboarding-v210";
-      btn.type = "button";
-      btn.className = "btn btn-ghost btn-sm";
-      btn.style.cssText = "flex:1; font-size:11px;";
-      btn.textContent = "Анкета разделов";
-      btn.onclick = () => {
-        closeModal("modal-settings");
-        if (typeof openOnboardingModal === "function") {
-          openOnboardingModal(true);
-          setTimeout(() => {
-            if (typeof goObStep === "function") goObStep(2);
-          }, 50);
-        }
-      };
-      row.appendChild(btn);
-    }
-  };
-
-  const _origSwitchSetTabV2101 = window.switchSettingsTab;
-  window.switchSettingsTab = function(tab) {
-    if (typeof _origSwitchSetTabV2101 === "function") {
-      _origSwitchSetTabV2101(tab);
-    }
-    const allTabs = ["general", "reminders", "themes", "vault", "data"];
-    allTabs.forEach(k => {
-      const btn = document.getElementById("set-tab-" + k);
-      const pane = document.getElementById("set-pane-" + k);
-      if (btn) btn.classList.toggle("active", k === tab);
-      if (pane) pane.style.display = k === tab ? "block" : "none";
-    });
-    const activePane = document.getElementById("set-pane-" + tab);
-    if (activePane) activePane.scrollTop = 0;
-    if (tab === "data" && typeof renderSnapshotsList === "function") {
-      renderSnapshotsList();
-    }
-  };
 
   // ---------- 1. SYNC FINANCE (BUDGET) & FARM (POINTS) VISIBILITY ----------
   function syncModuleVisibilityV2102() {
@@ -4503,13 +4369,7 @@
     chip.style.display = isTodayView ? "inline-block" : "none";
   }
 
-  const _origSwitchViewV2102 = window.switchView;
-  if (typeof _origSwitchViewV2102 === "function") {
-    window.switchView = function(v) {
-      _origSwitchViewV2102(v);
-      updateTodayDateBadge();
-    };
-  }
+
 
 
   // ---------- 1. TODAY WIDGET VISIBILITY PREFS (SHIFTS, BUDGET, QUOTES, WEEKLY SUMMARY / WEEK TASKS) ----------
@@ -4554,43 +4414,18 @@
     if (wCard) wCard.style.display = cfg.weekly !== false ? "block" : "none";
   }
 
-  function injectTodayWidgetsSettings() {
-    const pane = document.getElementById("set-pane-general");
-    if (!pane || document.getElementById("today-widgets-settings-card")) return;
+  function syncTodayWidgetsUI() {
     const cfg = ensureTodayWidgetsCfg();
-    const card = document.createElement("div");
-    card.id = "today-widgets-settings-card";
-    card.className = "sub-card";
-    card.style.marginBottom = "10px";
-    card.innerHTML = `
-      <div style="font-weight:700; font-size:12.5px; margin-bottom:8px;">Блоки на экране «Сегодня»</div>
-      <label style="display:flex; justify-content:space-between; align-items:center; font-size:12px; margin-bottom:7px; cursor:pointer;">
-        <span>Бюджет дня</span>
-        <input type="checkbox" id="tw-chk-budget" ${cfg.budget !== false ? "checked" : ""} onchange="saveTodayWidgetPrefs()">
-      </label>
-      <label style="display:flex; justify-content:space-between; align-items:center; font-size:12px; margin-bottom:7px; cursor:pointer;">
-        <span>Рабочие смены в календаре</span>
-        <input type="checkbox" id="tw-chk-shifts" ${cfg.shifts !== false ? "checked" : ""} onchange="saveTodayWidgetPrefs()">
-      </label>
-      <label style="display:flex; justify-content:space-between; align-items:center; font-size:12px; margin-bottom:7px; cursor:pointer;">
-        <span>Цитата дня</span>
-        <input type="checkbox" id="tw-chk-quotes" ${cfg.quotes !== false ? "checked" : ""} onchange="saveTodayWidgetPrefs()">
-      </label>
-      <label style="display:flex; justify-content:space-between; align-items:center; font-size:12px; margin-bottom:8px; cursor:pointer;">
-        <span>Блок недели (сводка / план на 7 дней)</span>
-        <input type="checkbox" id="tw-chk-weekly" ${cfg.weekly !== false ? "checked" : ""} onchange="saveTodayWidgetPrefs()">
-      </label>
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-        <span style="font-size:11.5px; color:var(--text-muted);">Формат блока недели:</span>
-        <select id="tw-sel-weekly-mode" class="select" style="width:auto; margin:0; padding:4px 8px; font-size:11.5px;" onchange="saveTodayWidgetPrefs()">
-          <option value="tasks" ${cfg.weeklyMode === "tasks" ? "selected" : ""}>Задачи на 7 дней</option>
-          <option value="stats" ${cfg.weeklyMode !== "tasks" ? "selected" : ""}>Сводка баллов</option>
-        </select>
-      </div>
-    `;
-    const anchor = document.getElementById("energy-prompt-settings-card");
-    if (anchor && anchor.nextSibling) pane.insertBefore(card, anchor.nextSibling);
-    else pane.appendChild(card);
+    const b = document.getElementById("tw-chk-budget");
+    const s = document.getElementById("tw-chk-shifts");
+    const q = document.getElementById("tw-chk-quotes");
+    const w = document.getElementById("tw-chk-weekly");
+    const m = document.getElementById("tw-sel-weekly-mode");
+    if (b) b.checked = cfg.budget !== false;
+    if (s) s.checked = cfg.shifts !== false;
+    if (q) q.checked = cfg.quotes !== false;
+    if (w) w.checked = cfg.weekly !== false;
+    if (m) m.value = cfg.weeklyMode === "tasks" ? "tasks" : "stats";
   }
 
   window.saveTodayWidgetPrefs = function() {
@@ -4729,18 +4564,12 @@
     renderTodayReminders();
     const mp = document.getElementById("mode-pill-btn");
     if (mp && state) {
-      const mMap = { survival: "Выживание", normal: "Обычный", turbo: "Турбо" };
+      const mMap = { survival: "Лёгкий", normal: "Обычный", turbo: "Активный" };
       mp.textContent = mMap[state.dayMode] || "Обычный";
     }
   });
 
-  const _origOpenModalV2103 = window.openModal;
-  if (typeof _origOpenModalV2103 === "function") {
-    window.openModal = function(id) {
-      if (id === "modal-settings") injectTodayWidgetsSettings();
-      _origOpenModalV2103(id);
-    };
-  }
+
 
   setTimeout(() => {
     applyTodayWidgetToggles();
@@ -4748,10 +4577,12 @@
     renderTodayReminders();
   }, 550);
 
-  // ---------- 2. SCROLL TOP ON VIEW SWITCH ----------
+  // ---------- UNIFIED VIEW SWITCH (HINTS + TODAY DATE + SCROLL TOP) ----------
   const _origSwitchView = window.switchView;
   window.switchView = function (viewId, navEl) {
     if (typeof _origSwitchView === "function") _origSwitchView(viewId, navEl);
+    renderHintForTab(viewId);
+    updateTodayDateBadge();
     window.scrollTo(0, 0);
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
@@ -4814,37 +4645,9 @@
   }
 
 
-  // ---------- 10. PROFILE SETTINGS GEAR BLOCK (BOTTOM OF PROFILE) ----------
-  function injectSettingsGearInProfile() {
-    const pane = document.getElementById("set-pane-general");
-    if (!pane || document.getElementById("v2105-settings-gear")) return;
-    const farmOn = isFarmEnabled();
-    const card = document.createElement("div");
-    card.id = "v2105-settings-gear";
-    card.className = "sub-card settings-gear-card";
-    card.innerHTML = `
-      <div style="display:flex; align-items:center; gap:7px; font-weight:800; font-size:13.5px; margin-bottom:10px;">
-        <span>⚙ Настройки и разделы</span>
-      </div>
-      <label style="display:flex; justify-content:space-between; align-items:center; font-size:12.5px; margin-bottom:10px; cursor:pointer;">
-        <span>Система баллов и вкладка «Фарм»</span>
-        <input type="checkbox" id="v2105-chk-farm" ${farmOn ? "checked" : ""} onchange="toggleFarmModuleTotal(this.checked)">
-      </label>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('modal-settings'); openSectionConfig('all');">Вкладки и модули</button>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('modal-settings'); openOnboardingWizard(true);">Анкета разделов</button>
-      </div>
-    `;
-    pane.appendChild(card);
-
-    // Fix broken v210 button if present
-    const brokenObBtn = document.getElementById("btn-reopen-onboarding-v210");
-    if (brokenObBtn) {
-      brokenObBtn.onclick = () => {
-        closeModal("modal-settings");
-        if (typeof openOnboardingWizard === "function") openOnboardingWizard(true);
-      };
-    }
+  function syncSettingsGearUI() {
+    const chk = document.getElementById("v2105-chk-farm");
+    if (chk) chk.checked = isFarmEnabled();
   }
 
   window.toggleFarmModuleTotal = function (on) {
@@ -4894,8 +4697,10 @@
   const _origOpenModalUx = window.openModal;
   window.openModal = function (id) {
     if (id === "modal-settings") {
-      if (typeof window.injectDobInProfile === "function") window.injectDobInProfile();
-      injectSettingsGearInProfile();
+      if (typeof window.syncDobInProfile === "function") window.syncDobInProfile();
+      syncEnergySettingsUI();
+      syncTodayWidgetsUI();
+      syncSettingsGearUI();
     } else if (id === "modal-compass-item") {
       if (typeof window.upgradeOrientirModal === "function") window.upgradeOrientirModal();
     } else if (id === "modal-butler-chat") {
@@ -4909,7 +4714,7 @@
   window.scrubPointsUI = scrubPointsUI;
   window.syncModuleVisibilityV2102 = syncModuleVisibilityV2102;
   window.updateTodayDateBadge = updateTodayDateBadge;
-  window.injectEnergySettingsInProfile = injectEnergySettingsInProfile;
+  window.syncEnergySettingsUI = syncEnergySettingsUI;
 
   function initUxEnhancements() {
     fixTodayPlanHeader();
@@ -4918,6 +4723,8 @@
     syncModuleVisibilityV2102();
     updateTodayDateBadge();
     if (typeof window.enhanceSummaryCalendarV2102 === "function") window.enhanceSummaryCalendarV2102();
+    renderHintForTab("today");
+    setTimeout(() => window.checkMorningEnergyPrompt(), 800);
     setTimeout(() => {
       if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
     }, 2500);

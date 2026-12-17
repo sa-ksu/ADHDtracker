@@ -249,7 +249,7 @@
       const barW = Math.max(4, Math.floor((W - 16) / data.length) - (data.length > 10 ? 2 : 8));
       const stepX = (W - 16) / data.length;
       svg.innerHTML = data.map((it, idx) => {
-        const bh = Math.max(3, Math.round(((H - padB - padT) * it.v) / maxV));
+        const bh = it.v > 0 ? Math.max(10, Math.round(((H - padB - padT) * it.v) / maxV)) : 3;
         const x = Math.round(8 + idx * stepX + (stepX - barW) / 2);
         const y = H - padB - bh;
         const showLbl = data.length <= 7 || idx % 5 === 0 || idx === data.length - 1;
@@ -335,7 +335,7 @@
       const W = 320, stepX = (W - 24) / 7, bw = 24;
       svg.innerHTML = pts7.map(([ds, cnt], i) => {
         const x = Math.round(12 + i * stepX + (stepX - bw) / 2);
-        const bh = cnt > 0 ? Math.max(5, Math.round((cnt / maxS) * 40)) : 4;
+        const bh = cnt > 0 ? Math.max(10, Math.round((cnt / maxS) * 40)) : 3;
         const y = 46 - bh;
         const fill = ds === td ? "var(--accent-btn)" : "var(--accent-main)";
         const op = cnt > 0 ? 0.92 : 0.22;
@@ -449,7 +449,7 @@
       const barW = Math.max(5, Math.floor((W - 16) / data.length) - (data.length > 10 ? 2 : 8));
       const stepX = (W - 16) / data.length;
       svg.innerHTML = data.map((it, idx) => {
-        const bh = Math.max(4, Math.round(((H - padB - padT) * it.v) / maxV));
+        const bh = it.v > 0 ? Math.max(10, Math.round(((H - padB - padT) * it.v) / maxV)) : 3;
         const x = Math.round(8 + idx * stepX + (stepX - barW) / 2);
         const y = H - padB - bh;
         const isSel = it.ds === pedSelectedDate;

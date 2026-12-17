@@ -45,7 +45,7 @@ function haptic(ms = 18) {
     const hrefClean = window.location.href.split('#')[0].split('?')[0];
     const scopeUrl = hrefClean.substring(0, hrefClean.lastIndexOf('/') + 1) || hrefClean;
     const manifest = {
-      name: "Система баллов", short_name: "Баллы",
+      name: "Трекер2000", short_name: "Трекер2000",
       description: "Личный трекер баллов, задач, учёбы, здоровья и финансов",
       start_url: hrefClean, scope: scopeUrl, display: "standalone", orientation: "portrait",
       background_color: "#FAF9F6", theme_color: "#FAF9F6",

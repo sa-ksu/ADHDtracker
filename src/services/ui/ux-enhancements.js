@@ -30,35 +30,12 @@
     return state.energyPrompt;
   }
 
-  function injectEnergySettingsInProfile() {
-    const pane = document.getElementById("set-pane-general");
-    if (!pane || document.getElementById("energy-prompt-settings-card")) return;
+  function syncEnergySettingsUI() {
     const prefs = ensureEnergyPrefs();
-    const card = document.createElement("div");
-    card.id = "energy-prompt-settings-card";
-    card.className = "sub-card";
-    card.style.marginBottom = "10px";
-    card.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
-        <div>
-          <div style="font-weight:700; font-size:12.5px;">Утренний выбор энергии</div>
-          <div style="font-size:11px; color:var(--text-muted);">Спрашивать состояние при первом входе после указанного часа</div>
-        </div>
-        <input type="checkbox" id="chk-energy-prompt" ${prefs.enabled ? "checked" : ""} onchange="updateEnergyPromptPrefs()">
-      </div>
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-        <span style="font-size:11.5px; color:var(--text-muted);">Начало дня (час):</span>
-        <select id="sel-energy-wake-hour" class="select" style="width:auto; margin:0; padding:4px 8px; font-size:12px;" onchange="updateEnergyPromptPrefs()">
-          ${[4,5,6,7,8,9,10,11,12].map(h => `<option value="${h}" ${prefs.wakeHour === h ? "selected" : ""}>с ${String(h).padStart(2,"0")}:00</option>`).join("")}
-        </select>
-      </div>
-      <div style="margin-top:8px; display:flex; gap:6px;">
-        <button type="button" class="btn btn-ghost btn-sm" style="flex:1; font-size:11px;" onclick="resetContextualHints()">Показать подсказки снова</button>
-      </div>
-    `;
-    const updCard = document.getElementById("app-update-status")?.closest(".sub-card");
-    if (updCard && updCard.nextSibling) pane.insertBefore(card, updCard.nextSibling);
-    else pane.appendChild(card);
+    const chk = document.getElementById("chk-energy-prompt");
+    const sel = document.getElementById("sel-energy-wake-hour");
+    if (chk) chk.checked = !!prefs.enabled;
+    if (sel) sel.value = String(prefs.wakeHour || 6);
   }
 
   window.updateEnergyPromptPrefs = function() {
@@ -100,7 +77,7 @@
       if (typeof renderAll === "function") renderAll();
     }
     const labels = {
-      survival: "Режим «Выживание»: оставь только главное на сегодня",
+      survival: "Лёгкий режим: только основное на сегодня",
       normal: "Обычный режим на день включён",
       turbo: "Турбо-режим: можно брать сложные задачи"
     };
@@ -172,79 +149,11 @@
     }
   };
 
-  const _origSwitchViewV210 = window.switchView;
-  if (typeof _origSwitchViewV210 === "function") {
-    window.switchView = function(viewName) {
-      _origSwitchViewV210(viewName);
-      renderHintForTab(viewName);
-    };
-  }
-
-  const _origOpenModalV210 = window.openModal;
-  if (typeof _origOpenModalV210 === "function") {
-    window.openModal = function(id) {
-      if (id === "modal-settings") injectEnergySettingsInProfile();
-      _origOpenModalV210(id);
-    };
-  }
-
-  setTimeout(() => {
-    injectEnergySettingsInProfile();
-    renderHintForTab("today");
-    window.checkMorningEnergyPrompt();
-  }, 1200);
-
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       setTimeout(() => window.checkMorningEnergyPrompt(), 500);
     }
   });
-
-
-  const _origInjectEnergyV210 = injectEnergySettingsInProfile;
-  injectEnergySettingsInProfile = function() {
-    _origInjectEnergyV210();
-    const card = document.getElementById("energy-prompt-settings-card");
-    if (!card || document.getElementById("btn-reopen-onboarding-v210")) return;
-    const row = card.querySelector("button")?.parentNode;
-    if (row) {
-      const btn = document.createElement("button");
-      btn.id = "btn-reopen-onboarding-v210";
-      btn.type = "button";
-      btn.className = "btn btn-ghost btn-sm";
-      btn.style.cssText = "flex:1; font-size:11px;";
-      btn.textContent = "Анкета разделов";
-      btn.onclick = () => {
-        closeModal("modal-settings");
-        if (typeof openOnboardingModal === "function") {
-          openOnboardingModal(true);
-          setTimeout(() => {
-            if (typeof goObStep === "function") goObStep(2);
-          }, 50);
-        }
-      };
-      row.appendChild(btn);
-    }
-  };
-
-  const _origSwitchSetTabV2101 = window.switchSettingsTab;
-  window.switchSettingsTab = function(tab) {
-    if (typeof _origSwitchSetTabV2101 === "function") {
-      _origSwitchSetTabV2101(tab);
-    }
-    const allTabs = ["general", "reminders", "themes", "vault", "data"];
-    allTabs.forEach(k => {
-      const btn = document.getElementById("set-tab-" + k);
-      const pane = document.getElementById("set-pane-" + k);
-      if (btn) btn.classList.toggle("active", k === tab);
-      if (pane) pane.style.display = k === tab ? "block" : "none";
-    });
-    const activePane = document.getElementById("set-pane-" + tab);
-    if (activePane) activePane.scrollTop = 0;
-    if (tab === "data" && typeof renderSnapshotsList === "function") {
-      renderSnapshotsList();
-    }
-  };
 
   // ---------- 1. SYNC FINANCE (BUDGET) & FARM (POINTS) VISIBILITY ----------
   function syncModuleVisibilityV2102() {
@@ -310,13 +219,7 @@
     chip.style.display = isTodayView ? "inline-block" : "none";
   }
 
-  const _origSwitchViewV2102 = window.switchView;
-  if (typeof _origSwitchViewV2102 === "function") {
-    window.switchView = function(v) {
-      _origSwitchViewV2102(v);
-      updateTodayDateBadge();
-    };
-  }
+
 
 
   // ---------- 1. TODAY WIDGET VISIBILITY PREFS (SHIFTS, BUDGET, QUOTES, WEEKLY SUMMARY / WEEK TASKS) ----------
@@ -361,43 +264,18 @@
     if (wCard) wCard.style.display = cfg.weekly !== false ? "block" : "none";
   }
 
-  function injectTodayWidgetsSettings() {
-    const pane = document.getElementById("set-pane-general");
-    if (!pane || document.getElementById("today-widgets-settings-card")) return;
+  function syncTodayWidgetsUI() {
     const cfg = ensureTodayWidgetsCfg();
-    const card = document.createElement("div");
-    card.id = "today-widgets-settings-card";
-    card.className = "sub-card";
-    card.style.marginBottom = "10px";
-    card.innerHTML = `
-      <div style="font-weight:700; font-size:12.5px; margin-bottom:8px;">Блоки на экране «Сегодня»</div>
-      <label style="display:flex; justify-content:space-between; align-items:center; font-size:12px; margin-bottom:7px; cursor:pointer;">
-        <span>Бюджет дня</span>
-        <input type="checkbox" id="tw-chk-budget" ${cfg.budget !== false ? "checked" : ""} onchange="saveTodayWidgetPrefs()">
-      </label>
-      <label style="display:flex; justify-content:space-between; align-items:center; font-size:12px; margin-bottom:7px; cursor:pointer;">
-        <span>Рабочие смены в календаре</span>
-        <input type="checkbox" id="tw-chk-shifts" ${cfg.shifts !== false ? "checked" : ""} onchange="saveTodayWidgetPrefs()">
-      </label>
-      <label style="display:flex; justify-content:space-between; align-items:center; font-size:12px; margin-bottom:7px; cursor:pointer;">
-        <span>Цитата дня</span>
-        <input type="checkbox" id="tw-chk-quotes" ${cfg.quotes !== false ? "checked" : ""} onchange="saveTodayWidgetPrefs()">
-      </label>
-      <label style="display:flex; justify-content:space-between; align-items:center; font-size:12px; margin-bottom:8px; cursor:pointer;">
-        <span>Блок недели (сводка / план на 7 дней)</span>
-        <input type="checkbox" id="tw-chk-weekly" ${cfg.weekly !== false ? "checked" : ""} onchange="saveTodayWidgetPrefs()">
-      </label>
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-        <span style="font-size:11.5px; color:var(--text-muted);">Формат блока недели:</span>
-        <select id="tw-sel-weekly-mode" class="select" style="width:auto; margin:0; padding:4px 8px; font-size:11.5px;" onchange="saveTodayWidgetPrefs()">
-          <option value="tasks" ${cfg.weeklyMode === "tasks" ? "selected" : ""}>Задачи на 7 дней</option>
-          <option value="stats" ${cfg.weeklyMode !== "tasks" ? "selected" : ""}>Сводка баллов</option>
-        </select>
-      </div>
-    `;
-    const anchor = document.getElementById("energy-prompt-settings-card");
-    if (anchor && anchor.nextSibling) pane.insertBefore(card, anchor.nextSibling);
-    else pane.appendChild(card);
+    const b = document.getElementById("tw-chk-budget");
+    const s = document.getElementById("tw-chk-shifts");
+    const q = document.getElementById("tw-chk-quotes");
+    const w = document.getElementById("tw-chk-weekly");
+    const m = document.getElementById("tw-sel-weekly-mode");
+    if (b) b.checked = cfg.budget !== false;
+    if (s) s.checked = cfg.shifts !== false;
+    if (q) q.checked = cfg.quotes !== false;
+    if (w) w.checked = cfg.weekly !== false;
+    if (m) m.value = cfg.weeklyMode === "tasks" ? "tasks" : "stats";
   }
 
   window.saveTodayWidgetPrefs = function() {
@@ -536,18 +414,12 @@
     renderTodayReminders();
     const mp = document.getElementById("mode-pill-btn");
     if (mp && state) {
-      const mMap = { survival: "Выживание", normal: "Обычный", turbo: "Турбо" };
+      const mMap = { survival: "Лёгкий", normal: "Обычный", turbo: "Активный" };
       mp.textContent = mMap[state.dayMode] || "Обычный";
     }
   });
 
-  const _origOpenModalV2103 = window.openModal;
-  if (typeof _origOpenModalV2103 === "function") {
-    window.openModal = function(id) {
-      if (id === "modal-settings") injectTodayWidgetsSettings();
-      _origOpenModalV2103(id);
-    };
-  }
+
 
   setTimeout(() => {
     applyTodayWidgetToggles();
@@ -555,10 +427,12 @@
     renderTodayReminders();
   }, 550);
 
-  // ---------- 2. SCROLL TOP ON VIEW SWITCH ----------
+  // ---------- UNIFIED VIEW SWITCH (HINTS + TODAY DATE + SCROLL TOP) ----------
   const _origSwitchView = window.switchView;
   window.switchView = function (viewId, navEl) {
     if (typeof _origSwitchView === "function") _origSwitchView(viewId, navEl);
+    renderHintForTab(viewId);
+    updateTodayDateBadge();
     window.scrollTo(0, 0);
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
@@ -621,37 +495,9 @@
   }
 
 
-  // ---------- 10. PROFILE SETTINGS GEAR BLOCK (BOTTOM OF PROFILE) ----------
-  function injectSettingsGearInProfile() {
-    const pane = document.getElementById("set-pane-general");
-    if (!pane || document.getElementById("v2105-settings-gear")) return;
-    const farmOn = isFarmEnabled();
-    const card = document.createElement("div");
-    card.id = "v2105-settings-gear";
-    card.className = "sub-card settings-gear-card";
-    card.innerHTML = `
-      <div style="display:flex; align-items:center; gap:7px; font-weight:800; font-size:13.5px; margin-bottom:10px;">
-        <span>⚙ Настройки и разделы</span>
-      </div>
-      <label style="display:flex; justify-content:space-between; align-items:center; font-size:12.5px; margin-bottom:10px; cursor:pointer;">
-        <span>Система баллов и вкладка «Фарм»</span>
-        <input type="checkbox" id="v2105-chk-farm" ${farmOn ? "checked" : ""} onchange="toggleFarmModuleTotal(this.checked)">
-      </label>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('modal-settings'); openSectionConfig('all');">Вкладки и модули</button>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('modal-settings'); openOnboardingWizard(true);">Анкета разделов</button>
-      </div>
-    `;
-    pane.appendChild(card);
-
-    // Fix broken v210 button if present
-    const brokenObBtn = document.getElementById("btn-reopen-onboarding-v210");
-    if (brokenObBtn) {
-      brokenObBtn.onclick = () => {
-        closeModal("modal-settings");
-        if (typeof openOnboardingWizard === "function") openOnboardingWizard(true);
-      };
-    }
+  function syncSettingsGearUI() {
+    const chk = document.getElementById("v2105-chk-farm");
+    if (chk) chk.checked = isFarmEnabled();
   }
 
   window.toggleFarmModuleTotal = function (on) {
@@ -701,8 +547,10 @@
   const _origOpenModalUx = window.openModal;
   window.openModal = function (id) {
     if (id === "modal-settings") {
-      if (typeof window.injectDobInProfile === "function") window.injectDobInProfile();
-      injectSettingsGearInProfile();
+      if (typeof window.syncDobInProfile === "function") window.syncDobInProfile();
+      syncEnergySettingsUI();
+      syncTodayWidgetsUI();
+      syncSettingsGearUI();
     } else if (id === "modal-compass-item") {
       if (typeof window.upgradeOrientirModal === "function") window.upgradeOrientirModal();
     } else if (id === "modal-butler-chat") {
@@ -716,7 +564,7 @@
   window.scrubPointsUI = scrubPointsUI;
   window.syncModuleVisibilityV2102 = syncModuleVisibilityV2102;
   window.updateTodayDateBadge = updateTodayDateBadge;
-  window.injectEnergySettingsInProfile = injectEnergySettingsInProfile;
+  window.syncEnergySettingsUI = syncEnergySettingsUI;
 
   function initUxEnhancements() {
     fixTodayPlanHeader();
@@ -725,6 +573,8 @@
     syncModuleVisibilityV2102();
     updateTodayDateBadge();
     if (typeof window.enhanceSummaryCalendarV2102 === "function") window.enhanceSummaryCalendarV2102();
+    renderHintForTab("today");
+    setTimeout(() => window.checkMorningEnergyPrompt(), 800);
     setTimeout(() => {
       if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
     }, 2500);

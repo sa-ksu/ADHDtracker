@@ -49,12 +49,20 @@ function openSettingsModal(tab = "general") {
 }
 
 function switchSettingsTab(tab) {
-  ["general", "reminders", "themes", "vault"].forEach(k => {
+  ["general", "reminders", "themes", "vault", "data"].forEach(k => {
     const p = document.getElementById("set-tab-" + k);
     const pane = document.getElementById("set-pane-" + k);
     if (p) p.classList.toggle("active", k === tab);
     if (pane) pane.style.display = k === tab ? "block" : "none";
   });
+  const activePane = document.getElementById("set-pane-" + tab);
+  if (activePane) activePane.scrollTop = 0;
+  if (tab === "themes" && typeof window.syncInputsFromComputedTheme === "function") {
+    window.syncInputsFromComputedTheme();
+  }
+  if (tab === "data" && typeof renderSnapshotsList === "function") {
+    renderSnapshotsList();
+  }
 }
 
 function saveSettings() {
@@ -118,28 +126,31 @@ function saveVaultBio() {
 
 function renderVaultItems() {
   const box = document.getElementById("vault-items-list");
-  if (!state.vaultItems.length) {
-    box.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:10px;">Сейф пуст. Добавь пароли, важные коды или личные заметки.</div>`;
+  if (!box) return;
+  if (!state.vaultItems || !state.vaultItems.length) {
+    box.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:14px;">Сейф пуст. Добавьте пароли, важные коды или личные заметки.</div>`;
     return;
   }
   box.innerHTML = state.vaultItems.map(item => {
     const isRev = !item.masked || !!revealedVaultIds[item.id];
     const displaySecret = isRev ? escapeHtml(item.secret) : "••••••••••••";
     return `
-      <div class="sub-card">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
-          <div>
-            <span class="tag-pill">${escapeHtml(item.cat)}</span>
+      <div class="sub-card" style="padding:10px 11px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
+          <div style="min-width:0;">
+            <span class="tag-pill">${escapeHtml(item.cat || "Запись")}</span>
             <strong style="font-size:13px; margin-left:4px;">${escapeHtml(item.title)}</strong>
           </div>
-          <div style="display:flex; gap:4px;">
-            ${item.masked ? `<button class="mini-icon" onclick="toggleVaultReveal(${item.id})" title="Показать/скрыть"></button>` : ""}
-            <button class="mini-icon" onclick="copyVaultSecret(${item.id})" title="Скопировать"></button>
-            <button class="mini-icon" onclick="openVaultItemModal(${item.id})">✎</button>
-            <button class="mini-icon" onclick="deleteVaultItem(${item.id})">✕</button>
+          <div style="display:flex; gap:4px; flex-shrink:0;">
+            <button class="mini-icon" onclick="openVaultItemModal(${item.id})" title="Редактировать">✎</button>
+            <button class="mini-icon" onclick="deleteVaultItem(${item.id})" title="Удалить">✕</button>
           </div>
         </div>
-        <div style="font-size:12.5px; white-space:pre-wrap; word-break:break-all; color:var(--accent-soft);">${displaySecret}</div>
+        <div style="font-size:13px; font-family:monospace; white-space:pre-wrap; word-break:break-all; background:rgba(128,128,128,0.06); padding:7px 9px; border-radius:8px; margin-bottom:8px;">${displaySecret}</div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          ${item.masked ? `<button class="vault-act-btn" onclick="toggleVaultReveal(${item.id})">${isRev ? "Скрыть" : "Показать"}</button>` : ""}
+          <button class="vault-act-btn" onclick="copyVaultSecret(${item.id})">Скопировать</button>
+        </div>
       </div>
     `;
   }).join("");
@@ -319,50 +330,3 @@ function confirmImportBackup() {
   saveState(); closeModal("modal-settings"); renderAll();
   showToast("Данные успешно восстановлены");
 }
-
-// --- Подписи кнопок Сейфа и сброс прокрутки вкладок профиля ---
-(function() {
-  // ---------- 3. VAULT: CLEAR TEXT LABELS ON PASSWORD BUTTONS ----------
-  const _origRenderVaultV14 = window.renderVaultItems;
-  window.renderVaultItems = function() {
-    const box = document.getElementById("vault-items-list");
-    if (!box) return;
-    if (!state.vaultItems || !state.vaultItems.length) {
-      box.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:14px;">Сейф пуст. Добавь пароли, важные коды или личные заметки.</div>`;
-      return;
-    }
-    box.innerHTML = state.vaultItems.map(item => {
-      const isRev = !item.masked || !!revealedVaultIds[item.id];
-      const displaySecret = isRev ? escapeHtml(item.secret) : "••••••••••••";
-      return `
-        <div class="sub-card" style="padding:10px 11px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
-            <div style="min-width:0;">
-              <span class="tag-pill">${escapeHtml(item.cat || "Запись")}</span>
-              <strong style="font-size:13px; margin-left:4px;">${escapeHtml(item.title)}</strong>
-            </div>
-            <div style="display:flex; gap:4px; flex-shrink:0;">
-              <button class="mini-icon" onclick="openVaultItemModal(${item.id})" title="Редактировать">✎</button>
-              <button class="mini-icon" onclick="deleteVaultItem(${item.id})" title="Удалить">✕</button>
-            </div>
-          </div>
-          <div style="font-size:13px; font-family:monospace; white-space:pre-wrap; word-break:break-all; background:rgba(128,128,128,0.06); padding:7px 9px; border-radius:8px; margin-bottom:8px;">${displaySecret}</div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            ${item.masked ? `<button class="vault-act-btn" onclick="toggleVaultReveal(${item.id})">${isRev ? "Скрыть" : "Показать"}</button>` : ""}
-            <button class="vault-act-btn" onclick="copyVaultSecret(${item.id})">Скопировать</button>
-          </div>
-        </div>
-      `;
-    }).join("");
-  };
-
-  // ---------- 4. PROFILE TABS: RESET SCROLL POSITION ON TAB SWITCH ----------
-  const _origSwitchSetTabV14 = window.switchSettingsTab;
-  window.switchSettingsTab = function(tab) {
-    _origSwitchSetTabV14(tab);
-    const pane = document.getElementById("set-pane-" + tab);
-    if (pane) pane.scrollTop = 0;
-    if (tab === "themes" && typeof window.syncInputsFromComputedTheme === "function") window.syncInputsFromComputedTheme();
-  };
-
-})();

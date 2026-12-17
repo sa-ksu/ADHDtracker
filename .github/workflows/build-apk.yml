@@ -94,7 +94,7 @@ jobs:
           run_num = int(os.environ.get("GITHUB_RUN_NUMBER", "1"))
           vcode = 100 + run_num
           s = re.sub(r"versionCode\s+\d+", f"versionCode {vcode}", s, count=1)
-          s = re.sub(r"versionName\s+\"[^\"]+\"", "versionName \"2.10.5\"", s, count=1)
+          s = re.sub(r"versionName\s+\"[^\"]+\"", "versionName \"2.11.0\"", s, count=1)
           ks_b64 = os.environ.get("ANDROID_KEYSTORE_BASE64", "").strip()
           if ks_b64:
               with open("android/app/tracker2000-release.jks", "wb") as kf:
@@ -127,25 +127,25 @@ jobs:
           chmod +x gradlew
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
             ./gradlew assembleRelease
-            cp app/build/outputs/apk/release/app-release.apk ../Tracker2000-v2.10.5.apk
+            cp app/build/outputs/apk/release/app-release.apk ../Tracker2000-v2.11.0.apk
           else
             ./gradlew assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk ../Tracker2000-v2.10.5.apk
+            cp app/build/outputs/apk/debug/app-debug.apk ../Tracker2000-v2.11.0.apk
           fi
-          cp ../Tracker2000-v2.10.5.apk ../Tracker2000-latest.apk
+          cp ../Tracker2000-v2.11.0.apk ../Tracker2000-latest.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Tracker2000-APK
-          path: Tracker2000-v2.10.5.apk
+          path: Tracker2000-v2.11.0.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.10.5-${{ github.run_number }}
-          name: "Трекер2000 v2.10.5 (Build #${{ github.run_number }})"
+          tag_name: v2.11.0-${{ github.run_number }}
+          name: "Трекер2000 v2.11.0 (Build #${{ github.run_number }})"
           body_path: README.md
           files: |
-            Tracker2000-v2.10.5.apk
+            Tracker2000-v2.11.0.apk
             Tracker2000-latest.apk

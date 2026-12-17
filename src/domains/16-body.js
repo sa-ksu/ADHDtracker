@@ -100,7 +100,7 @@ function renderBody() {
       const bw = Math.min(28, Math.floor(260 / histEntries.length));
       svg.innerHTML = histEntries.map(([ds, cnt], i) => {
         const x = 25 + i * (300 / Math.max(1, histEntries.length));
-        const bh = Math.max(4, Math.round((cnt / maxS) * 42));
+        const bh = cnt > 0 ? Math.max(10, Math.round((cnt / maxS) * 42)) : 3;
         const y = 48 - bh;
         return `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="4" fill="var(--accent-main)"/>
                 <text x="${x + bw / 2}" y="60" text-anchor="middle" fill="var(--text-muted)" font-size="8.5">${ds.slice(5)}</text>`;
@@ -430,7 +430,7 @@ function renderCycleDayBar() {
   const isMarked = (state.cycle.periodDays || []).includes(ds);
   const log = state.cycle.logs[ds] || { symptoms: [], note: "" };
   const energyOnDay = state.energyLog[ds];
-  const energyMap = { survival: "Выживание", normal: "Обычный", turbo: "Турбо" };
+  const energyMap = { survival: "Лёгкий", normal: "Обычный", turbo: "Активный" };
 
   document.getElementById("cycle-selected-day-bar").innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px; flex-wrap:wrap;">
@@ -1026,10 +1026,20 @@ async function deleteDoctor(id) {
     _origOpenFoodItemV9(matchIdx);
     const name = (document.getElementById("fm-name")?.value || "").trim();
     const savedG = getSavedPortionGrams(name);
+    const hintEl = document.getElementById("fm-default-portion-hint");
+    const chkEl = document.getElementById("fm-save-default-portion");
     if (savedG) {
       const gEl = document.getElementById("fm-grams");
       if (gEl) gEl.value = String(savedG);
+      if (hintEl) {
+        hintEl.textContent = `Подставлена сохранённая порция: ${savedG} г`;
+        hintEl.style.display = "block";
+      }
+      if (chkEl) chkEl.checked = false;
       if (window.updateFoodCalcPreview) updateFoodCalcPreview();
+    } else {
+      if (hintEl) hintEl.style.display = "none";
+      if (chkEl) chkEl.checked = true;
     }
   };
 
@@ -1037,7 +1047,9 @@ async function deleteDoctor(id) {
   window.commitFoodEntry = function() {
     const name = (document.getElementById("fm-name")?.value || "").trim();
     const grams = parseFloat(document.getElementById("fm-grams")?.value);
-    if (name && !isNaN(grams) && grams > 0) {
+    const chkEl = document.getElementById("fm-save-default-portion");
+    const shouldSave = !chkEl || chkEl.checked || !getSavedPortionGrams(name);
+    if (shouldSave && name && !isNaN(grams) && grams > 0) {
       savePortionGrams(name, grams);
     }
     _origCommitFoodV9();

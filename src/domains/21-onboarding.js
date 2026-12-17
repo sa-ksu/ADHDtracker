@@ -284,35 +284,47 @@ function syncGlobalNavigation() {
 }
 
 const _origOpenSectionConfig = openSectionConfig;
+function renderSectionConfigTabs(activeSec) {
+  const tabsEl = document.getElementById("sc-tabs-row");
+  if (!tabsEl) return;
+  const tabs = [
+    { id: "all", label: "Главные" },
+    { id: "study", label: "Учёба" },
+    { id: "body", label: "Тело" },
+    { id: "finance", label: "Финансы" }
+  ];
+  tabsEl.innerHTML = tabs.map(t =>
+    `<button type="button" class="seg-pill ${activeSec === t.id ? "active" : ""}" onclick="openSectionConfig('${t.id}')">${t.label}</button>`
+  ).join("");
+}
+
 openSectionConfig = function(sec) {
-  if (sec === "all") {
+  const targetSec = sec || "all";
+  renderSectionConfigTabs(targetSec);
+  if (targetSec === "all") {
     activeConfigSection = "all";
-    document.getElementById("sc-modal-title").textContent = "Главные разделы и модули";
+    document.getElementById("sc-modal-title").textContent = "Модули и вкладки";
     document.getElementById("sc-custom-lang-box").style.display = "none";
     const nav = state.sectionConfig.nav;
     const navItems = [
-      { key: "farm", label: "⭐ Система баллов (Фарм и магазин)" },
-      { key: "study", label: " Учёба, языки, читалка и проекты" },
-      { key: "body", label: "❤️ Тело, питание и цикл" },
-      { key: "finance", label: " Финансы, бюджет и вишлисты" }
+      { key: "farm", label: "Система баллов и магазин" },
+      { key: "study", label: "Учёба, языки, читалка и проекты" },
+      { key: "body", label: "Тело, питание и цикл" },
+      { key: "finance", label: "Финансы, бюджет и вишлисты" }
     ];
-    let html = navItems.map(it => `
+    const html = navItems.map(it => `
       <label class="sub-card" style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
         <span>${it.label}</span>
-        <input type="checkbox" ${nav[it.key] !== false ? "checked" : ""} onchange="state.sectionConfig.nav['${it.key}']=this.checked; saveState(); syncGlobalNavigation();">
+        <input type="checkbox" ${nav[it.key] !== false ? "checked" : ""} onchange="state.sectionConfig.nav['${it.key}']=this.checked; saveState(); syncGlobalNavigation(); if (typeof window.scrubPointsUI==='function') window.scrubPointsUI();">
       </label>
     `).join("");
-    html += `<div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; margin-top:10px;">
-      <button class="btn btn-ghost btn-sm" onclick="openSectionConfig('study')">⚙ Учёба</button>
-      <button class="btn btn-ghost btn-sm" onclick="openSectionConfig('body')">⚙ Тело</button>
-      <button class="btn btn-ghost btn-sm" onclick="openSectionConfig('finance')">⚙ Финансы</button>
-    </div>`;
     document.getElementById("sc-toggles-list").innerHTML = html;
     openModal("modal-section-config");
     return;
   }
 
-  _origOpenSectionConfig(sec);
+  _origOpenSectionConfig(targetSec);
+  document.getElementById("sc-modal-title").textContent = "Модули и вкладки";
   if (sec === "study") {
     const box = document.getElementById("sc-toggles-list");
     const customTrackersHtml = `

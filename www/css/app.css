@@ -1270,6 +1270,214 @@ body.no-budget-widget .today-ring-grid-single { grid-template-columns:1fr !impor
 #modal-med-file-view .modal-sheet { width:98vw !important; max-width:98vw !important; height:94vh !important; max-height:94vh !important; border-radius:16px; }
 .mfv-zoom-wrap { width:100%; height:100%; overflow:auto; display:flex; align-items:center; justify-content:center; }
 .mfv-zoom-img { max-width:100%; transition:transform 0.15s ease; transform-origin:center center; border-radius:8px; }
-.med-folder-card { background:rgba(128,128,128,0.06); border:1px solid var(--border-color); border-radius:12px; padding:9px 10px; margin-bottom:8px; }
-.med-subfolder-card { margin-left:10px; margin-top:6px; padding-left:9px; border-left:2px solid var(--border-strong); }
+.med-toolbar { display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap; }
+.med-folder-card { background:var(--bg-card); border:1px solid var(--border-color); border-radius:14px; padding:11px 12px; margin-bottom:9px; transition:border-color 0.2s; }
+.med-folder-head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.med-folder-toggle { display:flex; align-items:center; gap:7px; min-width:0; flex:1; cursor:pointer; padding:2px 0; }
+.med-folder-icon { color:var(--accent-soft); flex-shrink:0; display:inline-flex; align-items:center; }
+.med-folder-name { font-size:13.5px; font-weight:700; color:var(--text-primary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.med-count-pill { font-size:10.5px; font-weight:700; color:var(--text-muted); background:rgba(128,128,128,0.12); padding:1px 7px; border-radius:999px; flex-shrink:0; }
+.med-folder-actions { display:flex; align-items:center; gap:5px; flex-shrink:0; }
+.med-folder-body { margin-top:8px; padding-top:8px; border-top:1px solid var(--border-color); }
+.med-subfolder-card { margin-top:8px; padding:8px 10px; border-radius:11px; background:rgba(128,128,128,0.05); border:1px solid var(--border-color); }
+.med-subfolder-head { display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px; }
+.med-subfolder-name { font-size:12.5px; font-weight:700; color:var(--text-primary); display:flex; align-items:center; gap:6px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.med-file-row { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 4px; border-bottom:1px solid var(--border-color); border-radius:8px; transition:background 0.15s; }
+.med-file-row:last-child { border-bottom:none; }
+.med-file-main { display:flex; align-items:center; gap:8px; min-width:0; flex:1; cursor:pointer; }
+.med-file-icon { width:28px; height:28px; border-radius:8px; background:rgba(128,128,128,0.1); color:var(--accent-soft); display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
+.med-file-title { font-weight:600; font-size:12.5px; color:var(--text-primary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.med-file-meta { font-size:10.5px; color:var(--text-muted); margin-top:1px; }
+.med-empty-hint { font-size:11.5px; color:var(--text-muted); padding:6px 2px; }
+.med-section-label { font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.4px; margin:10px 0 4px; }
+.profile-group-title { font-size:11.5px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px; margin:0 0 8px; }
 .settings-gear-card { margin-top:14px; border:1px solid var(--border-strong); background:rgba(128,128,128,0.08); }
+
+/* ==================== READER OVERHAUL (PURE FULLSCREEN, THEMES, FLOATING SELECTION) ==================== */
+.reader-paper-theme { background: var(--bg-input); color: var(--text-primary); }
+.reader-paper-white { background: #ffffff; color: #1a1a1a; }
+.reader-paper-paper { background: #faf5e8; color: #2c241b; }
+.reader-paper-sepia { background: #efe2c8; color: #312518; }
+.reader-paper-darkgray { background: #1e2024; color: #d8dce2; }
+.reader-paper-oled { background: #000000; color: #d4d4d4; }
+.reader-paper-custom { background: var(--rdr-custom-bg, #faf5e8); color: var(--rdr-custom-text, #2c241b); }
+
+/* True edge-to-edge fullscreen: no card borders, no outer margins, no bottom buttons */
+.reader-container.is-fullscreen {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2500 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+.reader-container.is-fullscreen #rdr-screen-read {
+  height: 100% !important;
+  width: 100% !important;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.reader-container.is-fullscreen .reader-box {
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  flex: 1 !important;
+  height: 100% !important;
+  max-height: none !important;
+  padding: max(38px, calc(12px + env(safe-area-inset-top, 0px))) 18px max(22px, calc(12px + env(safe-area-inset-bottom, 0px))) 18px !important;
+  background: transparent !important;
+}
+.reader-container.is-fullscreen #rdr-bottom-controls {
+  display: none !important;
+}
+.reader-container.is-fullscreen .fs-exit-float {
+  display: none !important;
+}
+
+/* Thin sliding top bar on center tap in fullscreen */
+.rdr-fs-topbar {
+  display: none;
+}
+.reader-container.is-fullscreen .rdr-fs-topbar {
+  display: flex;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2650;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: max(30px, calc(8px + env(safe-area-inset-top, 0px))) 14px 10px 16px;
+  background: rgba(18, 20, 24, 0.86);
+  color: #f4f5f7;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  transform: translateY(-110%);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+.reader-container.is-fullscreen .rdr-fs-topbar.show {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+.rdr-fs-topbar-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.rdr-fs-topbar-pct {
+  font-size: 11px;
+  opacity: 0.78;
+  flex-shrink: 0;
+}
+.rdr-fs-close-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* Floating selection action bar (works in BOTH normal & fullscreen!) */
+.reader-sel-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  background: var(--bg-card-solid);
+  border: 1.5px solid var(--accent-soft);
+  border-radius: 13px;
+  padding: 7px 10px;
+  margin-top: 6px;
+  box-shadow: var(--shadow);
+  z-index: 2700;
+}
+.reader-sel-bar.show { display: flex; }
+.reader-container.is-fullscreen .reader-sel-bar {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: max(18px, calc(12px + env(safe-area-inset-bottom, 0px)));
+  margin-top: 0;
+  z-index: 2750;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42);
+}
+
+/* Reader theme grid in theme modal */
+.rdr-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.rdr-theme-swatch {
+  border-radius: 12px;
+  padding: 10px 8px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 2px solid transparent;
+  transition: transform 0.12s ease, border-color 0.15s ease;
+}
+.rdr-theme-swatch.active {
+  border-color: var(--accent-btn);
+  box-shadow: 0 0 0 2px rgba(128, 128, 128, 0.18);
+}
+.ild-suggest-card {
+  background: rgba(128, 128, 128, 0.08);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 9px 11px;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+/* ==================== READER CARD-SLIDE & SCROLL FIX + POLISH ==================== */
+.reader-box {
+  touch-action: pan-y;
+  will-change: transform, opacity;
+}
+.reader-container.scroll-mode .reader-box {
+  overflow-y: auto !important;
+  touch-action: pan-y;
+}
+@keyframes rdrCardSlideFromRight {
+  from { transform: translateX(34px); opacity: 0.55; }
+  to   { transform: translateX(0); opacity: 1; }
+}
+@keyframes rdrCardSlideFromLeft {
+  from { transform: translateX(-34px); opacity: 0.55; }
+  to   { transform: translateX(0); opacity: 1; }
+}
+.reader-box.rdr-slide-next {
+  animation: rdrCardSlideFromRight 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.reader-box.rdr-slide-prev {
+  animation: rdrCardSlideFromLeft 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.view {
+  padding-bottom: 92px;
+}
