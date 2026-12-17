@@ -1,9 +1,13 @@
 // ==================== 16. BODY: WEIGHT, STEPS, FLO-CYCLE (LONG-PRESS + CORNER CYCLE DAY + MONTHLY HISTORY), DOCTORS (FULL CRUD) ====================
 function getKbzhuTargets(dateStr = todayStr()) {
+  if (state && state.profile && state.profile.dob && typeof window.calcAgeFromDob === "function") {
+    state.profile.age = window.calcAgeFromDob(state.profile.dob, state.profile.age);
+  }
   const w = parseFloat(state.body.weight) || 62;
   const h = parseFloat(state.profile.height) || 168;
   const age = parseInt(state.profile.age, 10) || 26;
-  const bmr = 10 * w + 6.25 * h - 5 * age - 161;
+  const genderOffset = (state.profile && state.profile.gender === "male") ? 5 : -161;
+  const bmr = 10 * w + 6.25 * h - 5 * age + genderOffset;
   const stepHistVals = Object.values(state.stepsHistory || {}).filter(v => typeof v === "number" && v > 0);
   const avgSteps = (state.body.customAvgSteps && state.body.customAvgSteps > 0)
     ? state.body.customAvgSteps
@@ -15,7 +19,7 @@ function getKbzhuTargets(dateStr = todayStr()) {
   const tdee = Math.round(bmr + stepBonus + gymBonus);
 
   const cInfo = getCycleDayAndPhase(dateStr);
-  const isPmsWindow = !!(cInfo.isPms || cInfo.isPeriod);
+  const isPmsWindow = (typeof isPartnerCycleMode === "function" && isPartnerCycleMode()) ? false : !!(cInfo.isPms || cInfo.isPeriod);
   const pctVal = (typeof state.body.deficitPct === "number" && !isNaN(state.body.deficitPct)) ? state.body.deficitPct : 15;
   let targetKcal = tdee;
   const goalMode = state.body.goalMode || "lose";
@@ -31,6 +35,24 @@ function getKbzhuTargets(dateStr = todayStr()) {
 
 function renderBody() {
   const b = state.body;
+  if (!b.weight || b.weight <= 0) {
+    document.getElementById("stat-weight").textContent = "— кг";
+    document.getElementById("stat-goal").textContent = b.goal ? `Цель: ${b.goal} кг` : "Цель: — кг";
+    document.getElementById("stat-bmi").textContent = "—";
+    document.getElementById("stat-fat").textContent = b.fat ? `${b.fat}%` : "—%";
+    document.getElementById("stat-norm-kcal").textContent = "— ккал";
+    document.getElementById("stat-target-kcal").textContent = "— ккал";
+    document.getElementById("stat-macros-line").textContent = "Нажмите «Расчёт КБЖУ» или «+ Замер», чтобы указать рост и вес";
+    document.getElementById("weight-progress-label").textContent = "Нет замеров";
+    document.getElementById("weight-bar").style.width = "0%";
+    document.getElementById("circumferences-row").innerHTML = "";
+    document.getElementById("weight-chart").innerHTML = "";
+    document.getElementById("steps-display").textContent = `${(b.steps || 0).toLocaleString("ru-RU")} шагов`;
+    renderCycleCalendar();
+    renderDoctorsAndMeds();
+    if (typeof window.onAfterRenderBodyPedometer === "function") window.onAfterRenderBodyPedometer();
+    return;
+  }
   const hCm = parseFloat(state.profile.height) || 168;
   const h = hCm / 100;
   const bmi = (b.weight / (h * h)).toFixed(1);
@@ -108,8 +130,13 @@ function renderBody() {
     }
   }
 
+  const bmiSubEl = document.getElementById("stat-bmi-sub");
+  if (bmiSubEl) bmiSubEl.textContent = `ИМТ (${hCm} см)`;
+  const wgTitle = document.getElementById("weight-goal-title");
+  if (wgTitle) wgTitle.textContent = `Прогресс к цели ${b.goal.toFixed(1)} кг`;
   renderCycleCalendar();
   renderDoctorsAndMeds();
+  if (typeof window.onAfterRenderBodyPedometer === "function") window.onAfterRenderBodyPedometer();
 }
 
 function openBodyModal() {
@@ -254,7 +281,7 @@ function getCycleBlocks() {
   return blocks;
 }
 
-function getCycleDayAndPhase(dateStr) {
+function _computeBaseCyclePhase(dateStr) {
   const len = state.cycle.length || 28;
   const dur = state.cycle.duration || 4;
   const periodSet = new Set(state.cycle.periodDays || []);
@@ -309,6 +336,36 @@ function getCycleDayAndPhase(dateStr) {
     return { day: cycleDay, phase: "Овуляция", cls: "ovul", isPeriod: false, isPms: false, hint: "Пик активности в цикле." };
   }
   return { day: cycleDay, phase: "Лютеиновая фаза", cls: "luteal", isPeriod: false, isPms, hint: "Во второй половине фазы силы могут падать, планируй с запасом." };
+}
+
+function getCycleDayAndPhase(dateStr) {
+  let info = _computeBaseCyclePhase(dateStr);
+  const ovulDays = Array.isArray(state.cycle && state.cycle.ovulationDays) ? state.cycle.ovulationDays : [];
+  if (ovulDays.length && !(info.isPeriod && (state.cycle.periodDays || []).includes(dateStr))) {
+    let matchedOvul = null;
+    for (let i = ovulDays.length - 1; i >= 0; i--) {
+      const diff = diffDaysStr(ovulDays[i], dateStr);
+      if (diff >= -2 && diff <= 20) { matchedOvul = { ds: ovulDays[i], diff }; break; }
+    }
+    if (matchedOvul) {
+      const dur = state.cycle.duration || 4;
+      if (matchedOvul.diff === 0) info = { ...info, phase: "Овуляция (подтверждена)", cls: "ovul", isPeriod: false, isPms: false, hint: "Отмеченный день овуляции. Следующие месячные ожидаются через ~14 дней." };
+      else if (matchedOvul.diff >= -2 && matchedOvul.diff <= 1) info = { ...info, phase: "Фертильное окно (по отметке)", cls: "ovul", isPeriod: false, isPms: false, hint: "Дни вокруг отмеченной овуляции." };
+      else if (matchedOvul.diff >= 2 && matchedOvul.diff <= 11) info = { ...info, phase: "Лютеиновая фаза", cls: "luteal", isPeriod: false, isPms: false, hint: `После овуляции (${matchedOvul.diff}-й дпо).` };
+      else if (matchedOvul.diff >= 12 && matchedOvul.diff <= 14) info = { ...info, phase: "ПМС (по овуляции)", cls: "luteal", isPeriod: false, isPms: true, hint: "Ожидаются месячные через пару дней после овуляции." };
+      else if (matchedOvul.diff >= 15 && matchedOvul.diff < 15 + dur) info = { ...info, phase: "Прогноз месячных (по овуляции)", cls: "period-pred", isPeriod: true, isPms: false, hint: "Сдвинутый прогноз менструации от даты подтверждённой овуляции." };
+    }
+  }
+  if (typeof isPartnerCycleMode === "function" && isPartnerCycleMode()) {
+    const pc = state.profile.partnerCycle;
+    const pName = pc.partnerName || "Партнёрша";
+    const pmsTip = pc.pmsHint || "Проявить заботу";
+    if (info.isPeriod) info.hint = `${pName}: дни менструации. Больше тепла и спокойных планов.`;
+    else if (info.isPms) info.hint = `У ${pName} начинается ПМС. Подсказка: ${pmsTip}.`;
+    else if (info.cls === "ovul") info.hint = `${pName}: период овуляции и высокой энергии.`;
+    else info.hint = `${pName}: ${info.phase.toLowerCase()}.`;
+  }
+  return info;
 }
 
 function shiftCycleMonth(delta) {
@@ -366,6 +423,13 @@ function togglePeriodDay(ds) {
 }
 
 function renderCycleCalendar() {
+  const partnerMode = typeof isPartnerCycleMode === "function" && isPartnerCycleMode();
+  const titleEl = document.getElementById("cycle-card-title");
+  const gynBtn = document.getElementById("btn-gynecologist-summary");
+  if (titleEl) {
+    titleEl.textContent = partnerMode ? `Цикл: ${state.profile.partnerCycle.partnerName || "Партнёрша"}` : "Календарь цикла";
+  }
+  if (gynBtn) gynBtn.style.display = partnerMode ? "none" : "inline-flex";
   const tdInfo = getCycleDayAndPhase(todayStr());
   document.getElementById("flo-day-num").textContent = tdInfo.day;
   document.getElementById("flo-phase-title").textContent = `${tdInfo.phase} · ${tdInfo.day}-й день цикла`;
@@ -404,6 +468,7 @@ function renderCycleCalendar() {
   document.getElementById("cycle-calendar").innerHTML = html;
   renderCycleDayBar();
   renderCycleHistoryList();
+  if (typeof window.enhanceCycleCalendarHero === "function") window.enhanceCycleCalendarHero();
 }
 
 function selectCycleDay(ds) {
@@ -435,6 +500,26 @@ function renderCycleDayBar() {
     </div>
     <input type="text" class="input" style="margin-bottom:0; font-size:12px; padding:6px 10px;" value="${escapeAttr(log.note || "")}" placeholder="Заметка по самочувствию за день..." onchange="saveCycleDayNote('${ds}', this.value)">
   `;
+  const _bar = document.getElementById("cycle-selected-day-bar");
+  if (_bar) {
+    const _ds = selectedCycleDayStr;
+    const _isOvul = (state.cycle.ovulationDays || []).includes(_ds);
+    const _headerRow = _bar.querySelector("div");
+    if (_headerRow && !document.getElementById("btn-toggle-ovul")) {
+      const btn = document.createElement("button");
+      btn.id = "btn-toggle-ovul";
+      btn.className = `btn ${_isOvul ? "ovul-badge" : "btn-ghost"} btn-pill`;
+      btn.style.cssText = "padding:4px 10px; font-size:11px;";
+      btn.textContent = _isOvul ? "✕ Убрать овуляцию" : "Отметить овуляцию";
+      btn.onclick = () => toggleOvulationDay(_ds);
+      _headerRow.appendChild(btn);
+    }
+    if (typeof isPartnerCycleMode === "function" && isPartnerCycleMode()) {
+      const pills = _bar.querySelector(".seg-pill")?.parentElement;
+      if (pills) pills.style.display = "none";
+    }
+  }
+  if (typeof window.enhanceCycleDayBarUI === "function") window.enhanceCycleDayBarUI();
 }
 
 function renderCycleHistoryList() {
@@ -492,6 +577,19 @@ function saveCycle() {
 }
 
 function showGynecologistSummary() {
+  const medLines = [];
+  Object.entries(state.cycle.logs || {}).forEach(([ds, l]) => {
+    if (l && Array.isArray(l.unplannedMeds) && l.unplannedMeds.length) {
+      medLines.push(`${ds}: ${l.unplannedMeds.map((m) => m.name + (m.dose ? " " + m.dose : "")).join(", ")}`);
+    }
+  });
+  if (medLines.length) {
+    const blocks = typeof getCycleBlocks === "function" ? getCycleBlocks() : [];
+    const lastBlk = blocks[blocks.length - 1];
+    return uiAlert(
+      `Сводка для врача:\n• Последние месячные: ${lastBlk ? `${lastBlk.start} — ${lastBlk.end} (${lastBlk.duration} дн.)` : state.cycle.lastStart || "—"}\n• Средняя длина цикла: ${state.cycle.length || 28} дн.\n• Незапланированные лекарства:\n${medLines.slice(-10).join("\n")}`
+    );
+  }
   const blocks = getCycleBlocks();
   const completedLens = blocks.filter(b => b.cycleLength).map(b => b.cycleLength);
   const avgLen = completedLens.length ? Math.round(completedLens.reduce((a, b) => a + b, 0) / completedLens.length) : (state.cycle.length || 28);
@@ -603,6 +701,8 @@ function renderDoctorsAndMeds() {
       `).join("")}
     </div>
   `).join("");
+  if (typeof window.applyCollapsibleDoctorsUI === "function") window.applyCollapsibleDoctorsUI();
+  if (typeof window.renderMedicalFilesList === "function") window.renderMedicalFilesList();
 }
 
 async function editDoctorMeta(docId) {
@@ -884,42 +984,9 @@ async function deleteDoctor(id) {
     showToast(`График «${name}» добавлен`);
   };
 
-  const _origRollover = window.checkNewDayRollover;
-  window.checkNewDayRollover = function() {
-    _origRollover();
-    const medById = {};
-    (state.medications || []).forEach(m => { medById[String(m.id)] = m; });
-    (state.tasks || []).forEach(t => {
-      if (t.medKey) {
-        const mid = String(t.medKey).split("_")[0];
-        const m = medById[mid];
-        t.pts = (m && typeof m.pts === "number") ? m.pts : 0;
-      }
-    });
-  };
 
-  const _origToggleTask = window.toggleTask;
-  window.toggleTask = function(id) {
-    const t = state.tasks.find(x => x.id === id);
-    if (!t) return;
-    if (!t.done && (!t.pts || t.pts <= 0)) {
-      t.done = true;
-      recordHistoryDay(0, 1);
-      saveState(); renderAll();
-      const td = todayStr();
-      const left = state.tasks.filter(x => x.date === td && !x.done).length;
-      if (left === 0) triggerButlerEvent("day_complete");
-      else showToast(`Выполнено: ${t.name}`);
-      return;
-    }
-    const wasDone = t.done;
-    _origToggleTask(id);
-    if (!wasDone) {
-      const td = todayStr();
-      const left = state.tasks.filter(x => x.date === td && !x.done).length;
-      if (left === 0) triggerButlerEvent("day_complete");
-    }
-  };
+
+
 
 
   // ---------- 7. MANUAL OVULATION MARKING + PARTNER PHASE TRANSITION NOTIFICATIONS ----------
@@ -936,47 +1003,9 @@ async function deleteDoctor(id) {
     showToast(idx !== -1 ? "Отметка овуляции убрана" : `Овуляция отмечена на ${ds} — прогноз сдвинут`);
   };
 
-  const _origGetCycleV7 = window.getCycleDayAndPhase;
-  window.getCycleDayAndPhase = function(dateStr) {
-    const ovulDays = Array.isArray(state.cycle && state.cycle.ovulationDays) ? state.cycle.ovulationDays : [];
-    const base = _origGetCycleV7(dateStr);
-    if (!ovulDays.length) return base;
 
-    let matchedOvul = null;
-    for (let i = ovulDays.length - 1; i >= 0; i--) {
-      const diff = diffDaysStr(ovulDays[i], dateStr);
-      if (diff >= -2 && diff <= 20) { matchedOvul = { ds: ovulDays[i], diff }; break; }
-    }
-    if (!matchedOvul) return base;
-    if (base.isPeriod && (state.cycle.periodDays || []).includes(dateStr)) return base;
 
-    const dur = state.cycle.duration || 4;
-    if (matchedOvul.diff === 0) return { ...base, phase: "Овуляция (подтверждена)", cls: "ovul", isPeriod: false, isPms: false, hint: "Отмеченный день овуляции. Следующие месячные ожидаются через ~14 дней." };
-    if (matchedOvul.diff >= -2 && matchedOvul.diff <= 1) return { ...base, phase: "Фертильное окно (по отметке)", cls: "ovul", isPeriod: false, isPms: false, hint: "Дни вокруг отмеченной овуляции." };
-    if (matchedOvul.diff >= 2 && matchedOvul.diff <= 11) return { ...base, phase: "Лютеиновая фаза", cls: "luteal", isPeriod: false, isPms: false, hint: `После овуляции (${matchedOvul.diff}-й дпо).` };
-    if (matchedOvul.diff >= 12 && matchedOvul.diff <= 14) return { ...base, phase: "ПМС (по овуляции)", cls: "luteal", isPeriod: false, isPms: true, hint: "Ожидаются месячные через пару дней после овуляции." };
-    if (matchedOvul.diff >= 15 && matchedOvul.diff < 15 + dur) return { ...base, phase: "Прогноз месячных (по овуляции)", cls: "period-pred", isPeriod: true, isPms: false, hint: "Сдвинутый прогноз менструации от даты подтверждённой овуляции." };
-    return base;
-  };
 
-  const _origRenderCycleDayBarV7 = window.renderCycleDayBar;
-  window.renderCycleDayBar = function() {
-    _origRenderCycleDayBarV7();
-    const bar = document.getElementById("cycle-selected-day-bar");
-    if (!bar) return;
-    const ds = selectedCycleDayStr;
-    const isOvul = (state.cycle.ovulationDays || []).includes(ds);
-    const headerRow = bar.querySelector("div");
-    if (headerRow && !document.getElementById("btn-toggle-ovul")) {
-      const btn = document.createElement("button");
-      btn.id = "btn-toggle-ovul";
-      btn.className = `btn ${isOvul ? "ovul-badge" : "btn-ghost"} btn-pill`;
-      btn.style.cssText = "padding:4px 10px; font-size:11px;";
-      btn.textContent = isOvul ? "✕ Убрать овуляцию" : "Отметить овуляцию";
-      btn.onclick = () => toggleOvulationDay(ds);
-      headerRow.appendChild(btn);
-    }
-  };
 
   window.checkPartnerPhaseTransition = function() {
     if (!isPartnerCycleMode() || !(state.cycle.periodDays && state.cycle.periodDays.length)) return false;
@@ -1008,9 +1037,7 @@ async function deleteDoctor(id) {
     state.foodDefaultGrams[foodName.trim().toLowerCase()] = Math.round(grams);
   }
 
-  const _origOpenFoodItemV9 = window.openFoodItemEntry;
-  window.openFoodItemEntry = function(matchIdx) {
-    _origOpenFoodItemV9(matchIdx);
+  window.applySavedPortionToFoodModal = function() {
     const name = (document.getElementById("fm-name")?.value || "").trim();
     const savedG = getSavedPortionGrams(name);
     const hintEl = document.getElementById("fm-default-portion-hint");
@@ -1030,8 +1057,7 @@ async function deleteDoctor(id) {
     }
   };
 
-  const _origCommitFoodV9 = window.commitFoodEntry;
-  window.commitFoodEntry = function() {
+  window.rememberPortionFromFoodModal = function() {
     const name = (document.getElementById("fm-name")?.value || "").trim();
     const grams = parseFloat(document.getElementById("fm-grams")?.value);
     const chkEl = document.getElementById("fm-save-default-portion");
@@ -1039,7 +1065,6 @@ async function deleteDoctor(id) {
     if (shouldSave && name && !isNaN(grams) && grams > 0) {
       savePortionGrams(name, grams);
     }
-    _origCommitFoodV9();
   };
 
 
@@ -1054,9 +1079,7 @@ async function deleteDoctor(id) {
     if (el) el.classList.toggle("acc-collapsed", !expandedDoctorIds.has(key));
   };
 
-  const _origRenderDocsV10 = window.renderDoctorsAndMeds;
-  window.renderDoctorsAndMeds = function() {
-    _origRenderDocsV10();
+  window.applyCollapsibleDoctorsUI = function() {
     const listBox = document.getElementById("doctors-list");
     if (!listBox || !Array.isArray(state.doctors)) return;
     const cards = [...listBox.children];

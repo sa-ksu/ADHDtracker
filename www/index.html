@@ -826,17 +826,17 @@
   <!-- ==================== 5. ФИНАНСЫ ==================== -->
   <section id="view-finance" class="view">
     <div class="card">
-      <div style="display:flex; justify-content:space-between; align-items:center;">
-        <div style="cursor:pointer; flex:1;" onclick="openFinTypeHistory('all')" title="Нажми, чтобы открыть всю историю операций">
-          <div style="font-size:11px; color:var(--text-muted);">Живой кошелёк на карте ▸</div>
-          <div style="font-size:24px; font-weight:800; color:var(--accent-soft);" id="fin-balance">0 ₽</div>
+      <div class="fin-wallet-top">
+        <div style="cursor:pointer; min-width:0; flex:1;" onclick="openFinTypeHistory('all')" title="Открыть всю историю операций">
+          <div style="font-size:11.5px; color:var(--text-muted);">Живой кошелёк на карте ▸</div>
+          <div style="font-size:26px; font-weight:800; color:var(--accent-soft); white-space:nowrap; margin-top:2px;" id="fin-balance">0 ₽</div>
         </div>
-        <div style="display:flex; gap:6px; align-items:center;">
-          <button type="button" class="btn btn-ghost btn-sm" onclick="openFinanceBudgetModal()">Бюджет</button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="openFinCatsManager()">Категории</button>
-          <button type="button" class="icon-btn" onclick="openSectionConfig('finance')" title="Настроить блоки Финансов">⚙</button>
-          <button type="button" class="btn btn-sm" onclick="openTxModal()">+ Запись</button>
-        </div>
+        <button type="button" class="icon-btn" style="flex-shrink:0;" onclick="openSectionConfig('finance')" title="Настроить блоки Финансов">⚙</button>
+      </div>
+      <div class="fin-wallet-actions">
+        <button type="button" class="btn btn-ghost btn-sm" onclick="openFinanceBudgetModal()">Бюджет</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="openFinCatsManager()">Категории</button>
+        <button type="button" class="btn btn-sm" onclick="openTxModal()">+ Запись</button>
       </div>
 
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
@@ -1042,7 +1042,7 @@
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <div style="min-width:0;">
             <div style="font-size:11px; color:var(--text-muted);">Облачный аккаунт (Supabase)</div>
-            <div style="font-size:13px; font-weight:700; overflow:hidden; text-overflow:ellipsis;" id="cloud-user-email">Локальный режим (без входа)</div>
+            <div style="font-size:13px; font-weight:700; overflow:hidden; text-overflow:ellipsis;" id="cloud-user-email">Аккаунт не подключён</div>
             <div style="font-size:10.5px; color:var(--text-muted);" id="cloud-sync-status">Войдите, чтобы данные синхронизировались между устройствами</div>
           </div>
           <div style="display:flex; gap:5px; flex-shrink:0;">
@@ -1098,7 +1098,7 @@
       <div class="sub-card" style="margin-bottom:12px; padding:9px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <div style="min-width:0; flex:1;">
           <div style="font-weight:700; font-size:12.5px;">Обновление приложения</div>
-          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.11.1</div>
+          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.11.2</div>
         </div>
         <button type="button" class="btn btn-ghost btn-pill" onclick="checkForAppUpdate(true)">Проверить</button>
       </div>
@@ -1137,6 +1137,24 @@
           <input type="text" id="prof-addr" class="input" list="addr-presets" style="margin-bottom:0; flex:1;" placeholder="По имени / мисс / сэр">
           <datalist id="addr-presets"><option value="мисс"><option value="сэр"><option value="мадам"></datalist>
           <button type="button" class="btn btn-sm" onclick="saveHelperAddressFromTab()">Сохранить</button>
+        </div>
+      </div>
+
+      <div class="sub-card" style="margin-top:10px;">
+        <div class="profile-group-title">Уведомления</div>
+        <label style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; cursor:pointer;">
+          <div>
+            <div style="font-weight:700; font-size:12.5px;">Напоминать о невыполненных делах</div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Приходит только если на сегодня ещё остались незакрытые задачи</div>
+          </div>
+          <input type="checkbox" id="chk-helper-evening-notif" checked onchange="saveHelperNotifPrefs()">
+        </label>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <span style="font-size:12px; color:var(--text-muted);">Время напоминания:</span>
+          <select id="sel-helper-notif-hour" class="select" style="width:auto; margin:0; padding:5px 10px; font-size:12px;" onchange="saveHelperNotifPrefs()">
+            <option value="12">12:00</option><option value="14">14:00</option><option value="16">16:00</option>
+            <option value="18">18:00</option><option value="19" selected>19:00</option><option value="20">20:00</option><option value="21">21:00</option>
+          </select>
         </div>
       </div>
     </div>
@@ -1283,7 +1301,7 @@
       <div style="font-weight:700; font-size:12.5px; margin-bottom:8px;">Интерфейс и модули</div>
       <label style="display:flex; align-items:center; justify-content:space-between; font-size:12.5px; margin-bottom:8px; cursor:pointer;">
         <span>Система баллов и вкладка «Фарм»</span>
-        <input type="checkbox" id="v2105-chk-farm" checked onchange="toggleFarmModuleTotal(this.checked)">
+        <input type="checkbox" id="chk-farm-module" checked onchange="toggleFarmModuleTotal(this.checked)">
       </label>
       <label style="display:flex; align-items:center; justify-content:space-between; font-size:12.5px; margin-bottom:8px; cursor:pointer;">
         <span>Показывать счётчик калорий и КБЖУ</span>
@@ -1415,18 +1433,22 @@
   </div>
 </div>
 
-<!-- Быстрое переключение и диалог с прислужником -->
+<!-- Чат с помощником -->
 <div class="modal-backdrop" id="modal-butler-chat">
   <div class="modal-sheet">
-    <div class="modal-title"><span id="bc-title">Помощник</span><button class="btn btn-ghost btn-pill" onclick="closeModal('modal-butler-chat')">✕</button></div>
-    <div class="label">Выбрать прислужника в одно касание:</div>
-    <div class="pill-row" id="helper-switcher-pills"></div>
-    <div class="sub-card" id="bc-reply-box" style="font-size:12.5px; color:var(--accent-soft); margin-bottom:10px; line-height:1.45;"></div>
-    <label class="label">Напиши, что сделала (помощник отметит дела из фарма и начислит баллы):</label>
-    <textarea id="bc-user-msg" class="textarea" placeholder="Например: Вымыла посуду, вынесла мусор и сходила в зал"></textarea>
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-      <button class="btn btn-ghost" onclick="closeModal('modal-butler-chat'); openHelperEditor(false);">Редактировать / + Новый</button>
-      <button class="btn" onclick="processButlerInput()">Отправить</button>
+    <div class="modal-title" style="flex-shrink:0;">
+      <div style="display:flex; align-items:center; gap:9px; min-width:0;">
+        <img id="bc-avatar" src="" alt="" style="width:30px; height:30px; border-radius:50%; object-fit:cover; border:1px solid var(--border-strong); flex-shrink:0;">
+        <span id="bc-title" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Помощник</span>
+      </div>
+      <button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-butler-chat')">✕</button>
+    </div>
+    <div class="bc-chat-log" id="bc-chat-log">
+      <div class="bc-msg bc-msg-bot" id="bc-reply-box"></div>
+    </div>
+    <div class="bc-input-row">
+      <textarea id="bc-user-msg" class="textarea" rows="2" placeholder="Напишите задачу, напоминание или что уже сделано..."></textarea>
+      <button type="button" class="btn btn-sm" style="height:44px; padding:0 14px;" onclick="processButlerInput()">Отправить</button>
     </div>
   </div>
 </div>

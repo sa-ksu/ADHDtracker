@@ -146,7 +146,10 @@
         showErr(translateAuthError(error.message));
       } else {
         if (typeof closeModal === "function") closeModal("modal-new-password");
-        if (typeof showToast === "function") showToast("Пароль успешно изменён");
+        if (typeof window.syncCloudNow === "function") {
+          await window.syncCloudNow(false);
+        }
+        if (typeof showToast === "function") showToast("Пароль обновлён, данные синхронизированы");
       }
     } catch (e) {
       showErr("Ошибка сети. Проверь интернет и попробуй ещё раз.");
@@ -161,7 +164,7 @@
   window.sendPasswordReset = async function () {
     const sb = getAuthSb();
     if (!sb) return uiAlert("Нет подключения к сети.");
-    const emailInput = (document.getElementById("auth-email")?.value || "").trim();
+    const emailInput = (document.getElementById("auth-email")?.value || "").trim().toLowerCase();
     const email = emailInput || (await uiPrompt("Введи почту, на которую зарегистрирован аккаунт:", "", "Восстановление пароля"));
     if (!email || !email.includes("@")) return uiAlert("Введи корректный Email.");
 
@@ -170,7 +173,7 @@
       : window.location.origin + window.location.pathname;
 
     try {
-      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo });
+      const { error } = await sb.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo });
       if (error) return uiAlert(translateAuthError(error.message));
       uiAlert(
         "Письмо отправлено на " +
@@ -199,11 +202,11 @@
 
       if (accessToken && refreshToken) {
         const { error } = await sb.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
-        if (!error) window.openNewPasswordModal();
+        if (!error) { if (typeof window.syncCloudNow === "function") window.syncCloudNow(false); window.openNewPasswordModal(); }
         else uiAlert(translateAuthError(error.message));
       } else if (code) {
         const { error } = await sb.auth.exchangeCodeForSession(code);
-        if (!error) window.openNewPasswordModal();
+        if (!error) { if (typeof window.syncCloudNow === "function") window.syncCloudNow(false); window.openNewPasswordModal(); }
         else uiAlert(translateAuthError(error.message));
       }
     } catch (e) {
@@ -247,26 +250,5 @@
     document.addEventListener("DOMContentLoaded", initAuthFix);
   } else {
     initAuthFix();
-  }
-})();
-
-// --- Проверка ссылки сброса пароля при холодном старте приложения ---
-(function() {
-  // Cold-start deep link check for password reset
-  async function checkColdStartRecoveryLink() {
-    try {
-      const CapApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
-      if (CapApp && typeof CapApp.getLaunchUrl === "function") {
-        const res = await CapApp.getLaunchUrl();
-        if (res && res.url && res.url.includes("reset-password") && typeof window.openNewPasswordModal === "function") {
-          window.openNewPasswordModal();
-        }
-      }
-    } catch (e) {}
-  }
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", checkColdStartRecoveryLink);
-  } else {
-    setTimeout(checkColdStartRecoveryLink, 400);
   }
 })();

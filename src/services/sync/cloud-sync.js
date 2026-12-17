@@ -3,7 +3,7 @@
  * проверка обновлений и единая точка старта приложения (bootstrapApp).
  */
 (function() {
-  const APP_VERSION = "2.11.1";
+  const APP_VERSION = "2.11.2";
   const VERSION_JSON_URLS = [
     "https://raw.githubusercontent.com/sa-ksu/ADHDtracker/main/version.json",
     "https://raw.githubusercontent.com/sa-ksu/AHDHtracker/main/version.json"
@@ -58,8 +58,8 @@
       actBtn.className = "btn btn-ghost btn-pill";
       actBtn.onclick = signOutCloud;
     } else {
-      emailEl.textContent = "Локальный режим (без входа)";
-      if (statusEl) statusEl.textContent = statusMsg || "Войдите, чтобы данные синхронизировались между устройствами";
+      emailEl.textContent = "Аккаунт не подключён";
+      if (statusEl) statusEl.textContent = statusMsg || "Войдите, чтобы синхронизировать данные между устройствами";
       if (syncBtn) syncBtn.style.display = "none";
       actBtn.textContent = "Войти";
       actBtn.className = "btn btn-pill";
@@ -96,7 +96,7 @@
   window.submitAuthForm = async function() {
     const sb = initSupabaseClient();
     if (!sb) return showAuthError("Нет подключения к облачному модулю (проверьте интернет).");
-    const email = (document.getElementById("auth-email")?.value || "").trim();
+    const email = (document.getElementById("auth-email")?.value || "").trim().toLowerCase();
     const password = (document.getElementById("auth-password")?.value || "");
     if (!email || !email.includes("@")) return showAuthError("Введите корректный Email.");
     if (password.length < 6) return showAuthError("Пароль должен быть не короче 6 символов.");
@@ -155,7 +155,7 @@
     if (sb) await sb.auth.signOut();
     sbUser = null;
     lastKnownCloudTs = 0;
-    updateCloudAccountUI("Выход выполнен (локальный режим)");
+    updateCloudAccountUI();
     showToast("Выход из аккаунта выполнен");
   };
 
@@ -514,11 +514,10 @@
   };
 
   // ---------- 3. ЕДИНАЯ ИНИЦИАЛИЗАЦИЯ ПРИЛОЖЕНИЯ ----------
-  const _origBootstrapBase = window.bootstrapApp;
   window.bootstrapApp = async function() {
     window.__t2000Booting = true;
     try {
-      if (typeof _origBootstrapBase === "function") await _origBootstrapBase();
+      if (typeof bootstrapBaseApp === "function") await bootstrapBaseApp();
       if (typeof window.initThemeEngineOnBoot === "function") window.initThemeEngineOnBoot();
       if (typeof window.applyCalorieVisibility === "function") window.applyCalorieVisibility();
       if (typeof window.syncMaleCycleVisibility === "function") window.syncMaleCycleVisibility();
@@ -554,9 +553,10 @@
           const prevId = sbUser && sbUser.id;
           sbUser = session && session.user ? session.user : null;
           updateCloudAccountUI();
-          if (sbUser && sbUser.id !== prevId) {
+          if (sbUser && (sbUser.id !== prevId || event === "SIGNED_IN" || event === "USER_UPDATED" || event === "PASSWORD_RECOVERY")) {
+            lastKnownCloudTs = 0;
             subscribeRealtimeSync();
-            checkAndPullRemoteChanges(true);
+            syncCloudOnLogin(true);
           } else if (!sbUser) {
             unsubscribeRealtimeSync();
           }
