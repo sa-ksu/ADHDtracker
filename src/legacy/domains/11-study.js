@@ -164,3 +164,79 @@ function switchLangMainTab(sub) {
   else if (sub === "gram") renderGramCatalog();
   else if (sub === "verbs") renderVerbsTrainer();
 }
+
+// --- Явное сохранение заметок вуза ---
+(function() {
+  // ---------- 2. VUZ: CLEAN SAVED NOTE VIEW + EXPLICIT SAVE BUTTON ----------
+  const _vuzEditingNoteIds = {};
+
+  window.toggleVuzNoteEdit = function(id, editing) {
+    _vuzEditingNoteIds[id] = !!editing;
+    const card = document.getElementById("vuz-card-" + id);
+    const wasOpen = card && card.classList.contains("open");
+    renderVuz();
+    if (wasOpen) {
+      const c2 = document.getElementById("vuz-card-" + id);
+      if (c2) c2.classList.add("open");
+    }
+  };
+
+  window.saveVuzNoteExplicit = function(id) {
+    const ta = document.getElementById("vuz-note-input-" + id);
+    const v = (state.vuz || []).find(x => x.id === id);
+    if (!v || !ta) return;
+    v.notes = ta.value.trim();
+    _vuzEditingNoteIds[id] = false;
+    saveState();
+    const card = document.getElementById("vuz-card-" + id);
+    const wasOpen = card && card.classList.contains("open");
+    renderVuz();
+    if (wasOpen) {
+      const c2 = document.getElementById("vuz-card-" + id);
+      if (c2) c2.classList.add("open");
+    }
+    showToast(v.notes ? "Заметка по предмету сохранена" : "Заметка очищена");
+  };
+
+  const _origRenderVuzV14 = window.renderVuz;
+  window.renderVuz = function() {
+    const openIds = new Set();
+    document.querySelectorAll('[id^="vuz-card-"].open').forEach(el => openIds.add(el.id));
+    _origRenderVuzV14();
+    (state.vuz || []).forEach(v => {
+      const card = document.getElementById("vuz-card-" + v.id);
+      if (!card) return;
+      if (openIds.has(card.id)) card.classList.add("open");
+      const drawer = card.querySelector(".drawer-body");
+      if (!drawer) return;
+      const oldTa = drawer.querySelector("textarea");
+      const oldLbl = drawer.querySelector("label.label");
+      if (!oldTa) return;
+      const hasNote = !!(v.notes && v.notes.trim());
+      const isEditing = !!_vuzEditingNoteIds[v.id] || !hasNote;
+      const wrap = document.createElement("div");
+      wrap.style.marginBottom = "10px";
+      if (!isEditing && hasNote) {
+        wrap.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+            <span class="label" style="margin:0;">Заметка по предмету / преподавателю</span>
+            <button class="btn btn-ghost btn-pill" style="padding:2px 8px; font-size:10.5px;" onclick="toggleVuzNoteEdit(${v.id}, true)">Редактировать</button>
+          </div>
+          <div class="vuz-note-saved">${escapeHtml(v.notes)}</div>
+        `;
+      } else {
+        wrap.innerHTML = `
+          <label class="label">Заметка по предмету / преподавателю</label>
+          <textarea id="vuz-note-input-${v.id}" class="textarea" style="min-height:68px; margin-bottom:6px;" placeholder="Досье, требования, задолженности...">${escapeHtml(v.notes || "")}</textarea>
+          <div style="display:flex; gap:6px;">
+            <button class="btn btn-sm" style="flex:1;" onclick="saveVuzNoteExplicit(${v.id})">Сохранить заметку</button>
+            ${hasNote ? `<button class="btn btn-ghost btn-sm" onclick="toggleVuzNoteEdit(${v.id}, false)">Отмена</button>` : ""}
+          </div>
+        `;
+      }
+      if (oldLbl) oldLbl.remove();
+      oldTa.replaceWith(wrap);
+    });
+  };
+
+})();

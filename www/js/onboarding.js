@@ -249,7 +249,13 @@ saveSettings = function() {
   if (!document.getElementById("prof-height").value) state.profile.height = 0;
   if (!document.getElementById("prof-weight").value) state.body.weight = 0;
   if (!document.getElementById("prof-goal-w").value) state.body.goal = 0;
+  state.onboardingCompleted = true;
+  if (state.sectionConfig && state.sectionConfig.body && state.profile.gender === "male") {
+    state.sectionConfig.body.cycle = pEnabled;
+  }
   saveState(); renderAll();
+  if (typeof window.applyCalorieVisibility === "function") window.applyCalorieVisibility();
+  if (typeof window.syncMaleCycleVisibility === "function") window.syncMaleCycleVisibility();
 };
 
 // Dynamic Navigation & Section Config (including global top-level tabs + custom tracker tabs)
@@ -378,6 +384,26 @@ renderStudyNav = function() {
     activeStudyTab = pills[0].id;
   }
   switchStudyTab(activeStudyTab, true);
+  if (container && !container.querySelector("[data-add-lang-btn]")) {
+    const btn = document.createElement("button");
+    btn.className = "seg-pill";
+    btn.dataset.addLangBtn = "1";
+    btn.textContent = "+ Язык";
+    btn.onclick = async () => {
+      const name = await uiPrompt("Название нового языка (например: Латынь или Испанский):", "", "Добавить язык");
+      if (!name || !name.trim()) return;
+      const id = "lang_" + Date.now();
+      state.languages[id] = {
+        id, name: name.trim(), code: "la", enabled: true, dailyGoal: 15, masteredDays: 60,
+        direction: "mixed", activeTopics: [], shuffle: true, words: [], learnedToday: { date: todayStr(), count: 0 }
+      };
+      saveState();
+      renderStudyNav();
+      switchStudyTab("lang:" + id);
+      showToast(`Язык «${name.trim()}» добавлен`);
+    };
+    container.appendChild(btn);
+  }
 };
 
 const _origSwitchStudyTab = switchStudyTab;
@@ -639,77 +665,6 @@ function onSalaryModeChange() {
   document.getElementById("sal-shifts-box").style.display = mode === "shifts" ? "block" : "none";
 }
 
-const _origOpenSalaryConfigModal = openSalaryConfigModal;
-openSalaryConfigModal = function() {
-  _origOpenSalaryConfigModal();
-  const sc = state.salaryConfig || {};
-  document.getElementById("sal-mode").value = sc.mode || "free";
-  document.getElementById("sal-adv-amt").value = sc.advanceAmt || 0;
-  document.getElementById("sal-adv-day").value = sc.advanceDay || 20;
-  document.getElementById("sal-main-amt").value = sc.salaryAmt || 0;
-  document.getElementById("sal-main-day").value = sc.salaryDay || 5;
-  onSalaryModeChange();
-};
-
-const _origBuildMonthForecastTimelineSingle = buildMonthForecastTimelineSingle;
-buildMonthForecastTimelineSingle = function(year, monthIdx, startBal) {
-  const sc = state.salaryConfig || { mode: "free" };
-  const mode = sc.mode || "free";
-  if (mode === "shifts") {
-    return _origBuildMonthForecastTimelineSingle(year, monthIdx, startBal);
-  }
-
-  const shifts = Array.isArray(state.workShifts) ? state.workShifts : [];
-  const shiftSet = new Set(shifts);
-  const daysInM = new Date(year, monthIdx + 1, 0).getDate();
-  const advDay = Math.min(daysInM, Math.max(1, parseInt(sc.advanceDay, 10) || 20));
-  const salDay = Math.min(daysInM, Math.max(1, parseInt(sc.salaryDay, 10) || 5));
-  const advAmt = parseFloat(sc.advanceAmt) || 0;
-  const salAmt = parseFloat(sc.salaryAmt) || 0;
-
-  const dayEvents = {};
-  for (let d = 1; d <= daysInM; d++) {
-    const ds = `${year}-${String(monthIdx + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-    dayEvents[ds] = { isShift: shiftSet.has(ds), autoItems: [], manualItems: [], inc: 0, exp: 0, endBal: 0 };
-    if (mode === "fixed") {
-      if (d === advDay && advAmt > 0) {
-        dayEvents[ds].autoItems.push({ kind: "advance", title: "Аванс (оклад)", amount: advAmt, type: "income" });
-        dayEvents[ds].inc += advAmt;
-      }
-      if (d === salDay && salAmt > 0) {
-        dayEvents[ds].autoItems.push({ kind: "salary", title: "Зарплата (оклад)", amount: salAmt, type: "income" });
-        dayEvents[ds].inc += salAmt;
-      }
-    }
-  }
-
-  (state.finForecast || []).forEach(item => {
-    if (item.committed) return;
-    const ds = item.date || todayStr();
-    if (!dayEvents[ds]) return;
-    dayEvents[ds].manualItems.push(item);
-    if (item.type === "income") dayEvents[ds].inc += (parseFloat(item.amount) || 0);
-    else dayEvents[ds].exp += (parseFloat(item.amount) || 0);
-  });
-
-  let running = startBal;
-  let totalPlannedInc = 0, totalPlannedExp = 0;
-  for (let d = 1; d <= daysInM; d++) {
-    const ds = `${year}-${String(monthIdx + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-    running += dayEvents[ds].inc - dayEvents[ds].exp;
-    dayEvents[ds].endBal = running;
-    totalPlannedInc += dayEvents[ds].inc;
-    totalPlannedExp += dayEvents[ds].exp;
-  }
-
-  const prefix = `${year}-${String(monthIdx + 1).padStart(2, "0")}-`;
-  const curMonthShifts = shifts.filter(ds => ds.startsWith(prefix));
-  return {
-    dayEvents, startBal, endMonthBal: running, totalPlannedInc, totalPlannedExp,
-    curShiftCount: curMonthShifts.length, nextMonthBonus: 0, nextBonusDate: "", prevShiftCount: 0, incomingPrevBonus: 0
-  };
-};
-
 // Partner PMS notification check on startup + dynamic currency symbol replacement
 function checkPartnerPmsNotice() {
   if (!isPartnerCycleMode() || !state.cycle.periodDays.length) return;
@@ -756,3 +711,41 @@ bootstrapApp = async function() {
     if (state.uiPrefs.showHelperFab) setTimeout(() => { summonButler(); }, 900);
   }
 };
+
+// --- Стартовый экран онбординга (JSON-бэкап или настройка с нуля) ---
+(function() {
+  // ---------- 4. STARTUP ONBOARDING (JSON OR SCRATCH) ----------
+  const _origOpenOb = window.openOnboardingWizard;
+  window.openOnboardingWizard = function(isReopen = false) {
+    if (_origOpenOb) _origOpenOb(isReopen);
+    const addrInp = document.getElementById("ob-addr");
+    if (addrInp) addrInp.value = (state.profile && state.profile.addressForm) || "";
+    const calChk = document.getElementById("ob-mod-calories");
+    if (calChk) calChk.checked = !(state.sectionConfig && state.sectionConfig.calories === false);
+    goObStep(isReopen ? 1 : 0);
+  };
+  const _origGoObStep = window.goObStep;
+  window.goObStep = function(step) {
+    const p0 = document.getElementById("ob-pane-0");
+    if (step === 0) {
+      if (p0) p0.style.display = "block";
+      [1, 2, 3].forEach(n => { const el = document.getElementById("ob-pane-" + n); if (el) el.style.display = "none"; });
+      const titleEl = document.getElementById("ob-step-title");
+      if (titleEl) titleEl.textContent = "Добро пожаловать";
+      return;
+    }
+    if (p0) p0.style.display = "none";
+    if (_origGoObStep) _origGoObStep(step);
+  };
+  const _origFinishOb = window.finishOnboarding;
+  window.finishOnboarding = function() {
+    const addr = (document.getElementById("ob-addr")?.value || "").trim();
+    if (addr) state.profile.addressForm = addr;
+    const calOn = document.getElementById("ob-mod-calories") ? document.getElementById("ob-mod-calories").checked : true;
+    if (!state.sectionConfig) state.sectionConfig = {};
+    state.sectionConfig.calories = calOn;
+    if (_origFinishOb) _origFinishOb();
+    applyCalorieVisibility();
+    syncMaleCycleVisibility();
+  };
+})();

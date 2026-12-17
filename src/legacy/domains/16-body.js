@@ -731,3 +731,373 @@ async function deleteDoctor(id) {
   state.doctors = state.doctors.filter(x => x.id !== id);
   saveState(); renderDoctorsAndMeds();
 }
+
+// --- Видимость калорий, календарь лекарств, ручная овуляция, память порций и сворачиваемые врачи ---
+(function() {
+  // ---------- 3. CALORIES MODULE TOGGLE + MALE PARTNER CYCLE VISIBILITY ----------
+  window.applyCalorieVisibility = function() {
+    if (!state.sectionConfig) state.sectionConfig = {};
+    const showCal = state.sectionConfig.calories !== false;
+    const w = document.getElementById("today-calorie-widget");
+    if (w) w.style.display = showCal ? "block" : "none";
+    const chk = document.getElementById("chk-show-calories");
+    if (chk) chk.checked = showCal;
+  };
+  window.toggleCaloriesModule = function(on) {
+    if (!state.sectionConfig) state.sectionConfig = {};
+    state.sectionConfig.calories = !!on;
+    saveState();
+    applyCalorieVisibility();
+  };
+
+  window.syncMaleCycleVisibility = function() {
+    const g = state.profile && state.profile.gender;
+    const partnerOn = !!(state.profile && state.profile.partnerCycle && state.profile.partnerCycle.enabled);
+    const cycCard = document.getElementById("body-mod-cycle");
+    const calLayerCyc = document.getElementById("cal-layer-cycle");
+    if (g === "male" && !partnerOn) {
+      if (cycCard) cycCard.style.display = "none";
+      if (calLayerCyc) calLayerCyc.style.display = "none";
+    } else if (state.sectionConfig && state.sectionConfig.body && state.sectionConfig.body.cycle !== false) {
+      if (cycCard) cycCard.style.display = "block";
+      if (calLayerCyc) calLayerCyc.style.display = "inline-flex";
+    }
+  };
+
+
+  // ---------- 6. MEDICATIONS: MONTHLY DATE CALENDAR + OPTIONAL POINTS (DEFAULT 0) ----------
+  let medCalYear = new Date().getFullYear();
+  let medCalMonth = new Date().getMonth();
+  let medPickedDates = new Set();
+
+  window.renderMedCalendarPicker = function() {
+    const lbl = document.getElementById("med-cal-month-lbl");
+    const grid = document.getElementById("med-cal-grid");
+    const cnt = document.getElementById("med-cal-picked-cnt");
+    if (!lbl || !grid) return;
+    const months = ["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
+    lbl.textContent = `${months[medCalMonth]} ${medCalYear}`;
+    const firstDow = (new Date(medCalYear, medCalMonth, 1).getDay() + 6) % 7;
+    const daysInM = new Date(medCalYear, medCalMonth + 1, 0).getDate();
+    let htmlStr = "";
+    for (let i = 0; i < firstDow; i++) htmlStr += `<div></div>`;
+    for (let d = 1; d <= daysInM; d++) {
+      const ds = `${medCalYear}-${String(medCalMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      const picked = medPickedDates.has(ds);
+      htmlStr += `<div class="med-cal-day ${picked ? "picked" : ""}" onclick="toggleMedCalDate('${ds}')">${d}</div>`;
+    }
+    grid.innerHTML = htmlStr;
+    if (cnt) cnt.textContent = `Выбрано дат: ${medPickedDates.size}`;
+  };
+  window.shiftMedCalMonth = function(delta) {
+    medCalMonth += delta;
+    if (medCalMonth < 0) { medCalMonth = 11; medCalYear--; }
+    if (medCalMonth > 11) { medCalMonth = 0; medCalYear++; }
+    renderMedCalendarPicker();
+  };
+  window.toggleMedCalDate = function(ds) {
+    if (medPickedDates.has(ds)) medPickedDates.delete(ds);
+    else medPickedDates.add(ds);
+    renderMedCalendarPicker();
+  };
+  window.clearMedCalDates = function() {
+    medPickedDates.clear();
+    renderMedCalendarPicker();
+  };
+
+  window.onMedSchemeChange = function() {
+    const sc = document.getElementById("med-scheme").value;
+    const mCal = document.getElementById("med-monthly-cal-wrap");
+    const rWrap = document.getElementById("med-range-wrap");
+    const altWrap = document.getElementById("med-alt-dose-wrap");
+    const wdWrap = document.getElementById("med-weekdays-wrap");
+    if (mCal) mCal.style.display = sc === "monthly_dates" ? "block" : "none";
+    if (rWrap) rWrap.style.display = sc === "monthly_dates" ? "none" : "grid";
+    if (altWrap) altWrap.style.display = sc === "alt_dose" ? "grid" : "none";
+    if (wdWrap) wdWrap.style.display = sc === "weekdays" ? "block" : "none";
+    if (sc === "monthly_dates") renderMedCalendarPicker();
+  };
+
+  window.openMedModal = function() {
+    document.getElementById("med-name").value = "";
+    document.getElementById("med-start").value = todayStr();
+    document.getElementById("med-days").value = 30;
+    document.getElementById("med-scheme").value = "monthly_dates";
+    document.getElementById("med-dose-a").value = "";
+    document.getElementById("med-dose-b").value = "";
+    const ptsChk = document.getElementById("med-pts-enabled");
+    const ptsWrap = document.getElementById("med-pts-val-wrap");
+    if (ptsChk) ptsChk.checked = false;
+    if (ptsWrap) ptsWrap.style.display = "none";
+    medCalYear = new Date().getFullYear();
+    medCalMonth = new Date().getMonth();
+    medPickedDates = new Set([todayStr()]);
+    onMedSchemeChange();
+    openModal("modal-med");
+  };
+
+  window.isMedicationActiveOnDate = function(m, ds) {
+    const scheme = m.scheme || "daily";
+    if (scheme === "monthly_dates") {
+      const dates = Array.isArray(m.customDates) ? m.customDates : [];
+      const idx = dates.indexOf(ds);
+      if (idx === -1) return { active: false };
+      return { active: true, dayNum: idx + 1, durDays: dates.length, doseLabel: "" };
+    }
+    const startD = m.startDate || ds;
+    const durDays = Math.max(1, parseInt(m.durationDays, 10) || 30);
+    const endD = addDaysToStr(startD, durDays - 1);
+    if (ds < startD || ds > endD) return { active: false };
+    const dayOffset = diffDaysStr(startD, ds);
+    const dayNum = dayOffset + 1;
+    if (scheme === "eod" && (dayOffset % 2 !== 0)) return { active: false };
+    if (scheme === "weekdays") {
+      const [yy, mm, dd] = ds.split("-").map(Number);
+      const dw = new Date(yy, mm - 1, dd).getDay();
+      const allowed = Array.isArray(m.weekdays) ? m.weekdays : [1, 3, 5];
+      if (!allowed.includes(dw)) return { active: false };
+    }
+    let doseLabel = "";
+    if (scheme === "alt_dose") {
+      doseLabel = (dayOffset % 2 === 0) ? (m.doseA || "День 1") : (m.doseB || "День 2");
+    }
+    return { active: true, dayNum, durDays, doseLabel };
+  };
+
+  window.saveMedication = function() {
+    const name = document.getElementById("med-name").value.trim();
+    if (!name) return uiAlert("Введи название препарата.");
+    const meal = document.getElementById("med-meal").value;
+    const scheme = document.getElementById("med-scheme").value || "monthly_dates";
+    const startDate = document.getElementById("med-start").value || todayStr();
+    const durationDays = Math.max(1, parseInt(document.getElementById("med-days").value, 10) || 30);
+    const doseA = document.getElementById("med-dose-a").value.trim();
+    const doseB = document.getElementById("med-dose-b").value.trim();
+    const weekdays = [...document.querySelectorAll(".med-wd:checked")].map(el => parseInt(el.value, 10));
+    const customDates = [...medPickedDates].sort();
+    if (scheme === "monthly_dates" && !customDates.length) {
+      return uiAlert("Отметь хотя бы одну дату приёма на календаре.");
+    }
+
+    const slots = [];
+    if (document.getElementById("med-t-morn").checked) slots.push({ label: "Утро", time: document.getElementById("med-time-morn").value || "09:00" });
+    if (document.getElementById("med-t-day").checked) slots.push({ label: "День", time: document.getElementById("med-time-day").value || "14:00" });
+    if (document.getElementById("med-t-eve").checked) slots.push({ label: "Вечер", time: document.getElementById("med-time-eve").value || "21:00" });
+    if (!slots.length) return uiAlert("Выбери хотя бы одно время приёма.");
+
+    const awardPts = !!document.getElementById("med-pts-enabled")?.checked;
+    const ptsPerDose = awardPts ? Math.max(0, parseFloat(document.getElementById("med-pts-val")?.value) || 1) : 0;
+
+    state.medications.push({
+      id: Date.now(), name, meal, startDate, durationDays: scheme === "monthly_dates" ? customDates.length : durationDays,
+      scheme, doseA, doseB, weekdays, customDates, slots, pts: ptsPerDose
+    });
+    checkNewDayRollover();
+    saveState(); closeModal("modal-med"); renderDoctorsAndMeds(); renderToday();
+    showToast(`График «${name}» добавлен`);
+  };
+
+  const _origRollover = window.checkNewDayRollover;
+  window.checkNewDayRollover = function() {
+    _origRollover();
+    const medById = {};
+    (state.medications || []).forEach(m => { medById[String(m.id)] = m; });
+    (state.tasks || []).forEach(t => {
+      if (t.medKey) {
+        const mid = String(t.medKey).split("_")[0];
+        const m = medById[mid];
+        t.pts = (m && typeof m.pts === "number") ? m.pts : 0;
+      }
+    });
+  };
+
+  const _origToggleTask = window.toggleTask;
+  window.toggleTask = function(id) {
+    const t = state.tasks.find(x => x.id === id);
+    if (!t) return;
+    if (!t.done && (!t.pts || t.pts <= 0)) {
+      t.done = true;
+      recordHistoryDay(0, 1);
+      saveState(); renderAll();
+      const td = todayStr();
+      const left = state.tasks.filter(x => x.date === td && !x.done).length;
+      if (left === 0) triggerButlerEvent("day_complete");
+      else showToast(`Выполнено: ${t.name}`);
+      return;
+    }
+    const wasDone = t.done;
+    _origToggleTask(id);
+    if (!wasDone) {
+      const td = todayStr();
+      const left = state.tasks.filter(x => x.date === td && !x.done).length;
+      if (left === 0) triggerButlerEvent("day_complete");
+    }
+  };
+
+
+  // ---------- 7. MANUAL OVULATION MARKING + PARTNER PHASE TRANSITION NOTIFICATIONS ----------
+  window.toggleOvulationDay = function(ds) {
+    if (!Array.isArray(state.cycle.ovulationDays)) state.cycle.ovulationDays = [];
+    const idx = state.cycle.ovulationDays.indexOf(ds);
+    if (idx !== -1) state.cycle.ovulationDays.splice(idx, 1);
+    else state.cycle.ovulationDays.push(ds);
+    state.cycle.ovulationDays.sort();
+    saveState();
+    renderCycleCalendar();
+    renderCycleDayBar();
+    renderProgressCalendar();
+    showToast(idx !== -1 ? "Отметка овуляции убрана" : `Овуляция отмечена на ${ds} — прогноз сдвинут`);
+  };
+
+  const _origGetCycleV7 = window.getCycleDayAndPhase;
+  window.getCycleDayAndPhase = function(dateStr) {
+    const ovulDays = Array.isArray(state.cycle && state.cycle.ovulationDays) ? state.cycle.ovulationDays : [];
+    const base = _origGetCycleV7(dateStr);
+    if (!ovulDays.length) return base;
+
+    let matchedOvul = null;
+    for (let i = ovulDays.length - 1; i >= 0; i--) {
+      const diff = diffDaysStr(ovulDays[i], dateStr);
+      if (diff >= -2 && diff <= 20) { matchedOvul = { ds: ovulDays[i], diff }; break; }
+    }
+    if (!matchedOvul) return base;
+    if (base.isPeriod && (state.cycle.periodDays || []).includes(dateStr)) return base;
+
+    const dur = state.cycle.duration || 4;
+    if (matchedOvul.diff === 0) return { ...base, phase: "Овуляция (подтверждена)", cls: "ovul", isPeriod: false, isPms: false, hint: "Отмеченный день овуляции. Следующие месячные ожидаются через ~14 дней." };
+    if (matchedOvul.diff >= -2 && matchedOvul.diff <= 1) return { ...base, phase: "Фертильное окно (по отметке)", cls: "ovul", isPeriod: false, isPms: false, hint: "Дни вокруг отмеченной овуляции." };
+    if (matchedOvul.diff >= 2 && matchedOvul.diff <= 11) return { ...base, phase: "Лютеиновая фаза", cls: "luteal", isPeriod: false, isPms: false, hint: `После овуляции (${matchedOvul.diff}-й дпо).` };
+    if (matchedOvul.diff >= 12 && matchedOvul.diff <= 14) return { ...base, phase: "ПМС (по овуляции)", cls: "luteal", isPeriod: false, isPms: true, hint: "Ожидаются месячные через пару дней после овуляции." };
+    if (matchedOvul.diff >= 15 && matchedOvul.diff < 15 + dur) return { ...base, phase: "Прогноз месячных (по овуляции)", cls: "period-pred", isPeriod: true, isPms: false, hint: "Сдвинутый прогноз менструации от даты подтверждённой овуляции." };
+    return base;
+  };
+
+  const _origRenderCycleDayBarV7 = window.renderCycleDayBar;
+  window.renderCycleDayBar = function() {
+    _origRenderCycleDayBarV7();
+    const bar = document.getElementById("cycle-selected-day-bar");
+    if (!bar) return;
+    const ds = selectedCycleDayStr;
+    const isOvul = (state.cycle.ovulationDays || []).includes(ds);
+    const headerRow = bar.querySelector("div");
+    if (headerRow && !document.getElementById("btn-toggle-ovul")) {
+      const btn = document.createElement("button");
+      btn.id = "btn-toggle-ovul";
+      btn.className = `btn ${isOvul ? "ovul-badge" : "btn-ghost"} btn-pill`;
+      btn.style.cssText = "padding:4px 10px; font-size:11px;";
+      btn.textContent = isOvul ? "✕ Убрать овуляцию" : "Отметить овуляцию";
+      btn.onclick = () => toggleOvulationDay(ds);
+      headerRow.appendChild(btn);
+    }
+  };
+
+  window.checkPartnerPhaseTransition = function() {
+    if (!isPartnerCycleMode() || !(state.cycle.periodDays && state.cycle.periodDays.length)) return false;
+    const td = todayStr();
+    const yest = addDaysToStr(td, -1);
+    const cur = getCycleDayAndPhase(td);
+    const prev = getCycleDayAndPhase(yest);
+    const pc = state.profile.partnerCycle;
+    const pName = pc.partnerName || "партнёрши";
+    if (cur.phase !== prev.phase || cur.isPms) {
+      const tip = cur.isPms ? (pc.pmsHint ? ` Подсказка: ${pc.pmsHint}.` : " Пора проявить особую заботу.") : ` ${cur.hint || ""}`;
+      summonButler(`Цикл ${pName}: переход в фазу «${cur.phase}» (${cur.day}-й день).${tip}`);
+      return true;
+    }
+    return false;
+  };
+
+
+  // ---------- 3. CALORIE CALCULATOR: REMEMBER DEFAULT PORTION GRAMS ----------
+  function getSavedPortionGrams(foodName) {
+    if (!foodName || !state || !state.foodDefaultGrams) return null;
+    const key = foodName.trim().toLowerCase();
+    const val = state.foodDefaultGrams[key];
+    return (typeof val === "number" && val > 0) ? val : null;
+  }
+  function savePortionGrams(foodName, grams) {
+    if (!foodName || !grams || grams <= 0) return;
+    if (!state.foodDefaultGrams) state.foodDefaultGrams = {};
+    state.foodDefaultGrams[foodName.trim().toLowerCase()] = Math.round(grams);
+  }
+
+  const _origOpenFoodItemV9 = window.openFoodItemEntry;
+  window.openFoodItemEntry = function(matchIdx) {
+    _origOpenFoodItemV9(matchIdx);
+    const name = (document.getElementById("fm-name")?.value || "").trim();
+    const savedG = getSavedPortionGrams(name);
+    if (savedG) {
+      const gEl = document.getElementById("fm-grams");
+      if (gEl) gEl.value = String(savedG);
+      if (window.updateFoodCalcPreview) updateFoodCalcPreview();
+    }
+  };
+
+  const _origCommitFoodV9 = window.commitFoodEntry;
+  window.commitFoodEntry = function() {
+    const name = (document.getElementById("fm-name")?.value || "").trim();
+    const grams = parseFloat(document.getElementById("fm-grams")?.value);
+    if (name && !isNaN(grams) && grams > 0) {
+      savePortionGrams(name, grams);
+    }
+    _origCommitFoodV9();
+  };
+
+
+  // ---------- 6. INDIVIDUAL COLLAPSIBLE DOCTORS ----------
+  const expandedDoctorIds = new Set();
+
+  window.toggleDoctorCard = function(docId) {
+    const key = String(docId);
+    if (expandedDoctorIds.has(key)) expandedDoctorIds.delete(key);
+    else expandedDoctorIds.add(key);
+    const el = document.getElementById("doc-card-" + key);
+    if (el) el.classList.toggle("acc-collapsed", !expandedDoctorIds.has(key));
+  };
+
+  const _origRenderDocsV10 = window.renderDoctorsAndMeds;
+  window.renderDoctorsAndMeds = function() {
+    _origRenderDocsV10();
+    const listBox = document.getElementById("doctors-list");
+    if (!listBox || !Array.isArray(state.doctors)) return;
+    const cards = [...listBox.children];
+    state.doctors.forEach((d, idx) => {
+      const card = cards[idx];
+      if (!card) return;
+      const key = String(d.id);
+      card.id = "doc-card-" + key;
+      const isExpanded = expandedDoctorIds.has(key);
+      if (!isExpanded) card.classList.add("acc-collapsed");
+
+      // Compute progress count
+      let total = 0, done = 0;
+      (d.groups || []).forEach(g => {
+        if (g.items && g.items.length) {
+          g.items.forEach(it => { total++; if (it.done) done++; });
+        } else {
+          total++; if (g.done) done++;
+        }
+      });
+
+      const firstHeader = card.firstElementChild;
+      if (!firstHeader) return;
+      const restNodes = [...card.children].slice(1);
+      const bodyWrap = document.createElement("div");
+      bodyWrap.className = "acc-body";
+      restNodes.forEach(n => bodyWrap.appendChild(n));
+      card.appendChild(bodyWrap);
+
+      firstHeader.style.cursor = "pointer";
+      firstHeader.style.marginBottom = "0";
+      firstHeader.onclick = (e) => {
+        if (e.target.closest("button")) return;
+        toggleDoctorCard(d.id);
+      };
+      const titleEl = firstHeader.querySelector("strong");
+      if (titleEl) {
+        titleEl.innerHTML = `${escapeHtml(d.name)} <span class="tag-pill" style="margin-left:4px; font-weight:600;">${done}/${total}</span> <span style="font-size:11px; color:var(--text-muted);">▾</span>`;
+      }
+    });
+  };
+
+})();

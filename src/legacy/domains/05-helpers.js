@@ -355,3 +355,231 @@ function requestPhoneNotifications() {
     }
   } catch (e) {}
 }
+
+// --- Событийные реплики помощника и фразы с учётом времени суток ---
+(function() {
+  // ---------- 9. EVENT-DRIVEN BUTLER REPLIES (RETURNS STRING CLEANLY!) ----------
+  function getUserAddr() {
+    const a = (state.profile && state.profile.addressForm || "").trim();
+    if (a) return a;
+    const n = (state.profile && state.profile.name || "").trim();
+    return n || "друг";
+  }
+
+  const _origOpenHelperEditor = window.openHelperEditor;
+  window.openHelperEditor = function(isNew = false) {
+    if (_origOpenHelperEditor) _origOpenHelperEditor(isNew);
+    const addrInp = document.getElementById("bt-user-addr");
+    if (addrInp) addrInp.value = (state.profile && state.profile.addressForm) || "";
+  };
+  const _origSaveButlerSettings = window.saveButlerSettings;
+  window.saveButlerSettings = function() {
+    const addrInp = document.getElementById("bt-user-addr");
+    if (addrInp && addrInp.value.trim()) {
+      state.profile.addressForm = addrInp.value.trim();
+      const profAddr = document.getElementById("prof-addr");
+      if (profAddr) profAddr.value = state.profile.addressForm;
+    }
+    if (_origSaveButlerSettings) _origSaveButlerSettings();
+  };
+
+  function composeButlerPhrase(eventType, payload = {}) {
+    const h = getActiveHelper();
+    if (!h) return "";
+    const addr = getUserAddr();
+    const p = h.persona || "alfred";
+    const td = todayStr();
+    const todayTasks = state.tasks.filter(t => t.date === td);
+    const pending = todayTasks.filter(t => !t.done);
+
+    if (eventType === "hourly_reminder") {
+      const nm = payload.name || "задача";
+      const tm = payload.time || "";
+      if (p === "alfred") return `${addr}, пробило ${tm}. По расписанию сейчас: «${nm}».`;
+      if (p === "jarvis") return `${addr}, напоминание на ${tm}: ${nm}.`;
+      if (p === "akakiy") return `${addr}, уже ${tm}, не пропустите: «${nm}», я следил за часами.`;
+      return `${tm} — пора заняться: «${nm}», ${addr}.`;
+    }
+    if (eventType === "med_reminder") {
+      const nm = payload.name || "препарат";
+      const tm = payload.time || "";
+      if (p === "alfred") return `${addr}, ровно ${tm}. Пора принять: ${nm}.`;
+      if (p === "jarvis") return `${addr}, время приёма (${tm}): ${nm}.`;
+      if (p === "akakiy") return `${addr}, ${tm} на часах! Не забудьте принять: ${nm}.`;
+      return `Напоминание на ${tm}: ${nm}.`;
+    }
+    if (eventType === "task_postponed") {
+      const target = payload.targetDate || "завтра";
+      const cnt = state.tasks.filter(t => t.date === target && !t.done).length;
+      if (p === "alfred") return `Перенёс «${payload.name}» на ${target}, ${addr}. Там уже скопилось дел: ${cnt}.`;
+      if (p === "jarvis") return `Задача «${payload.name}» смещена на ${target}. Нагрузка на ту дату: ${cnt}.`;
+      if (p === "akakiy") return `Ох, ${addr}, переложили «${payload.name}» на ${target}... Там уже ${cnt} дел лежит.`;
+      return `Дело перенесено на ${target} (там уже ${cnt}).`;
+    }
+    if (eventType === "budget_over") {
+      const over = Math.round(payload.over || 0);
+      const sym = curSym();
+      if (p === "alfred") return `${addr}, мы вышли за дневной бюджет на ${over} ${sym}. Предлагаю придержать траты до завтра.`;
+      if (p === "jarvis") return `Внимание, ${addr}: превышение дневного лимита на ${over} ${sym}.`;
+      if (p === "akakiy") return `${addr}! Вышли за бюджет на целых ${over} ${sym}, Акакий всё подсчитал!`;
+      return `Бюджет дня превышен на ${over} ${sym}.`;
+    }
+    if (eventType === "day_complete") {
+      if (p === "alfred") return `Безупречно, ${addr}. Все запланированные дела на сегодня закрыты.`;
+      if (p === "jarvis") return `100% плана выполнено, ${addr}. Можно переходить в режим отдыха.`;
+      if (p === "akakiy") return `Всё вычеркнуто до последней строчки, ${addr}! Можно спокойно выдохнуть.`;
+      return `Все дела на сегодня выполнены, ${addr}.`;
+    }
+    if (eventType === "words_done") {
+      if (p === "alfred") return `Отличная работа со словарём, ${addr}. Сегодняшняя пачка слов закреплена.`;
+      if (p === "jarvis") return `Тренировка слов завершена, ${addr}. Все 4 этапа пройдены.`;
+      if (p === "akakiy") return `Слова легли в память как родные, ${addr}.`;
+      return `Пачка слов пройдена, ${addr}.`;
+    }
+
+    // Time-of-day contextual summary
+    const hr = new Date().getHours();
+    const focusQ = state.quests.find(q => q.focus) || state.quests[0];
+    const activeBook = (state.reader && state.reader.books || []).find(b => !b.isRead && calcBookOverallPct(b) > 0);
+    if (hr < 12) {
+      const firstTask = pending.find(t => !t.medKey) || pending[0];
+      const detail = firstTask ? `На сегодня в плане: «${firstTask.name}» (всего дел: ${pending.length}).` : (focusQ ? `Главный фокус: «${focusQ.title}».` : "План на день пока свободен.");
+      return `Доброе утро, ${addr}. ${detail}`;
+    }
+    if (hr >= 20) {
+      if (pending.length === 0) return `Добрый вечер, ${addr}. На сегодня невыполненных дел не осталось.`;
+      const names = pending.slice(0, 3).map(t => `«${t.name}»`).join(", ");
+      const tail = pending.length > 3 ? ` и ещё ${pending.length - 3}` : "";
+      return `Добрый вечер, ${addr}. На сегодня ещё остались дела: ${names}${tail}.`;
+    }
+    const readTask = pending.find(t => /чит|книг/i.test(t.name));
+    if (readTask && activeBook) {
+      return `${addr}, на сегодня запланировано чтение — книга «${activeBook.title}» (${calcBookOverallPct(activeBook)}%) ждёт вас.`;
+    }
+    if (pending.length) {
+      return `${addr}, осталось дел на сегодня: ${pending.length}. Ближайшее: «${pending[0].name}».`;
+    }
+    return `${addr}, на данный момент все дела на сегодня закрыты.`;
+  }
+
+  window.buildContextualHelperPhrase = function() {
+    return composeButlerPhrase("manual_summary");
+  };
+
+  window.triggerButlerEvent = function(eventType, payload = {}) {
+    if (!state.uiPrefs || !state.uiPrefs.showHelperFab) return;
+    const text = composeButlerPhrase(eventType, payload);
+    if (text) summonButler(text);
+  };
+
+  window.onCornerHelperTap = function() {
+    haptic(15);
+    triggerButlerEvent("manual_summary");
+  };
+
+  const _origPostpone = window.postponeTask;
+  window.postponeTask = function(id) {
+    const t = state.tasks.find(x => x.id === id);
+    const name = t ? t.name : "";
+    _origPostpone(id);
+    if (t) triggerButlerEvent("task_postponed", { name, targetDate: t.date });
+  };
+
+  const _origSaveTx = window.saveTx;
+  window.saveTx = function() {
+    const td = todayStr();
+    const budgetCats = new Set((state.finCategories.expense || []).filter(c => c.countsBudget !== false).map(c => c.name));
+    const prevExp = state.transactions.filter(t => t.date === td && t.type === "expense" && budgetCats.has(t.cat)).reduce((s, t) => s + t.amount, 0);
+    _origSaveTx();
+    const newExp = state.transactions.filter(t => t.date === td && t.type === "expense" && budgetCats.has(t.cat)).reduce((s, t) => s + t.amount, 0);
+    const lim = state.dailyBudget || 300;
+    if (newExp > lim && newExp > prevExp) {
+      triggerButlerEvent("budget_over", { over: newExp - lim });
+    }
+  };
+
+  const firedRemindersToday = new Set();
+  function checkScheduledButlerReminders() {
+    if (!state || !state.tasks) return;
+    const td = todayStr();
+    const now = new Date();
+    const curHM = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const todayTasks = state.tasks.filter(t => t.date === td && !t.done && t.time);
+    for (const t of todayTasks) {
+      const key = `${td}_${t.id}_${t.time}`;
+      if (t.time === curHM && !firedRemindersToday.has(key)) {
+        firedRemindersToday.add(key);
+        triggerButlerEvent(t.medKey ? "med_reminder" : "hourly_reminder", { name: t.name, time: t.time });
+        break;
+      }
+    }
+  }
+  setInterval(checkScheduledButlerReminders, 30000);
+
+
+  // ---------- 3. TIME-AWARE, MEDICATION & DOCTOR AWARE HELPERS (ALFRED & OTHERS) ----------
+  window.buildContextualHelperPhrase = function() {
+    const now = new Date();
+    const hr = now.getHours();
+    const minsNow = hr * 60 + now.getMinutes();
+    const td = todayStr();
+
+    // 1. Time-of-day greeting
+    let greet = "Добрый день";
+    if (hr >= 6 && hr < 12) greet = "Доброе утро";
+    else if (hr >= 18 && hr < 23) greet = "Добрый вечер";
+    else if (hr >= 23 || hr < 6) greet = "Уже поздно";
+
+    // 2. Priority check: due / overdue medication today
+    const dueMedTasks = (state.tasks || []).filter(t => !t.done && t.date === td && (t.isMed || t.cat === "Лекарства" || (t.title || "").toLowerCase().includes("приём:")));
+    if (dueMedTasks.length) {
+      const overdue = dueMedTasks.find(t => {
+        if (!t.time) return true;
+        const [mh, mm] = t.time.split(":").map(Number);
+        return (mh * 60 + (mm || 0)) <= minsNow + 30;
+      });
+      if (overdue) {
+        return `${greet}. Напоминаю про лекарство: «${overdue.title}»${overdue.time ? ` (${overdue.time})` : ""}. Не забудь отметить приём.`;
+      }
+    }
+
+    // 3. Open doctor items / appointments
+    const openDocs = (state.doctors || []).filter(d => (d.groups || []).some(g => (g.items && g.items.length) ? g.items.some(i => !i.done) : !g.done));
+    const openTasks = (state.tasks || []).filter(t => !t.done && (!t.date || t.date === td) && !t.isMed);
+
+    // 4. Late night: gentle wind-down
+    if (hr >= 23 || hr < 6) {
+      if (openTasks.length) return `${greet}. Осталось дел: ${openTasks.length}, но сейчас лучше отдохнуть — перенесём на утро.`;
+      return `${greet}. На сегодня всё закрыто, пора отдыхать.`;
+    }
+
+    // 5. Morning (06:00 - 11:59)
+    if (hr >= 6 && hr < 12) {
+      if (openTasks.length) {
+        const first = openTasks[0].title;
+        return `${greet}! На сегодня запланировано дел: ${openTasks.length}. Можно начать с «${first}».`;
+      }
+      if (openDocs.length) {
+        return `${greet}! Список дел пока пуст, но есть незакрытые пункты у врача: ${openDocs[0].name}.`;
+      }
+      return `${greet}! План на сегодня пока свободен — добавь пару главных задач на день.`;
+    }
+
+    // 6. Evening (18:00 - 22:59)
+    if (hr >= 18 && hr < 23) {
+      if (openTasks.length) {
+        return `${greet}. До конца дня осталось ${openTasks.length} дел(а), например «${openTasks[0].title}». Закроем хотя бы одно?`;
+      }
+      return `${greet}. Все сегодняшние дела закрыты — отличный результат, можно спокойно выдохнуть.`;
+    }
+
+    // 7. Daytime (12:00 - 17:59)
+    if (openTasks.length) {
+      return `${greet}. В плане на сегодня ещё ${openTasks.length} дел(а). Следующее по списку: «${openTasks[0].title}».`;
+    }
+    if (openDocs.length) {
+      return `${greet}. Основные дела сделаны. Напоминаю, что у врача «${openDocs[0].name}» ещё есть открытые пункты.`;
+    }
+    return `${greet}. На сегодня всё выполнено, идём строго по графику.`;
+  };
+})();

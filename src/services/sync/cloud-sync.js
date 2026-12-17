@@ -1,9 +1,6 @@
 /**
- * Вход через Supabase и фоновая отправка состояния.
- * Решение pull/push и состав JSON делегирует SyncPolicy. Книги и медфайлы в облако не кладёт.
+ * Облачная синхронизация через Supabase, проверка обновлений и единая точка старта приложения (bootstrapApp).
  */
-// ===== EXTRACTED: v9-t2000-patch =====
-// ==================== 23. V9: TREKER2000 (SUPABASE AUTH + SYNC, UPDATES, 320+ MOVIES, FOOD PORTIONS, PEDOMETER) ====================
 (function() {
   const APP_VERSION = "2.10.5";
   const VERSION_JSON_URLS = [
@@ -304,268 +301,28 @@
     }
   };
 
-  // ---------- 3. CALORIE CALCULATOR: REMEMBER DEFAULT PORTION GRAMS ----------
-  function getSavedPortionGrams(foodName) {
-    if (!foodName || !state || !state.foodDefaultGrams) return null;
-    const key = foodName.trim().toLowerCase();
-    const val = state.foodDefaultGrams[key];
-    return (typeof val === "number" && val > 0) ? val : null;
-  }
-  function savePortionGrams(foodName, grams) {
-    if (!foodName || !grams || grams <= 0) return;
-    if (!state.foodDefaultGrams) state.foodDefaultGrams = {};
-    state.foodDefaultGrams[foodName.trim().toLowerCase()] = Math.round(grams);
-  }
 
-  const _origOpenFoodItemV9 = window.openFoodItemEntry;
-  window.openFoodItemEntry = function(matchIdx) {
-    _origOpenFoodItemV9(matchIdx);
-    const name = (document.getElementById("fm-name")?.value || "").trim();
-    const savedG = getSavedPortionGrams(name);
-    if (savedG) {
-      const gEl = document.getElementById("fm-grams");
-      if (gEl) gEl.value = String(savedG);
-      if (window.updateFoodCalcPreview) updateFoodCalcPreview();
-    }
-  };
-
-  const _origCommitFoodV9 = window.commitFoodEntry;
-  window.commitFoodEntry = function() {
-    const name = (document.getElementById("fm-name")?.value || "").trim();
-    const grams = parseFloat(document.getElementById("fm-grams")?.value);
-    if (name && !isNaN(grams) && grams > 0) {
-      savePortionGrams(name, grams);
-    }
-    _origCommitFoodV9();
-  };
-
-  // ---------- 4. MOVIES OVERHAUL (310+ DB, GENRES/AGE/YEAR IN MY LIST, STRICT SORT, BATCH IMPORT) ----------
-  const ALL_MV_GENRES = ["Драма","Комедия","Триллер","Фантастика","Криминал","Детектив","Приключения","Боевик","Анимация","Мелодрама","Военный","Биография","Фэнтези","Ужасы","Авторское"];
-  let activeMyMovieGenre = "Все";
-  let modalPickedGenres = new Set();
-
-  // Retrieve full curated catalog (v8 140 + v9 170 = 310+)
-  // Note: v8's CURATED_MOVIES is scoped inside v8 IIFE, so we combine cleanly by overriding renderMovieRecs & actOnMovieRec with our complete list!
-  // Let's also keep the first 140 movies accessible by capturing them or storing full 310 directly?
-  // Wait: let's inject EXTRA_MOVIES_V9 directly into v8's CURATED_MOVIES via string merge below!
-
-  function renderMovieModalGenres() {
-    const box = document.getElementById("mv-modal-genres");
-    if (!box) return;
-    box.innerHTML = ALL_MV_GENRES.map(g => `
-      <span class="genre-chip ${modalPickedGenres.has(g) ? "active" : ""}" onclick="toggleMovieModalGenre('${g}')">${g}</span>
-    `).join("");
-  }
-  window.toggleMovieModalGenre = function(g) {
-    if (modalPickedGenres.has(g)) modalPickedGenres.delete(g);
-    else modalPickedGenres.add(g);
-    renderMovieModalGenres();
-  };
-
-  window.openMovieModal = function(editId = null) {
-    document.getElementById("mv-edit-id").value = editId || "";
-    modalPickedGenres = new Set();
-    if (editId) {
-      const m = (state.movies || []).find(x => String(x.id) === String(editId));
-      if (!m) return;
-      document.getElementById("mv-modal-title").textContent = "Редактировать фильм";
-      document.getElementById("mv-title").value = m.title || "";
-      document.getElementById("mv-year").value = m.year || "";
-      document.getElementById("mv-status").value = m.watched ? "watched" : (m.status || "want");
-      document.getElementById("mv-age").value = m.age || "";
-      document.getElementById("mv-rating").value = m.rating || "";
-      document.getElementById("mv-note").value = m.note || "";
-      document.getElementById("mv-is-ru").checked = !!m.ru;
-      (m.genres || []).forEach(g => modalPickedGenres.add(g));
-    } else {
-      document.getElementById("mv-modal-title").textContent = "Новый фильм или сериал";
-      document.getElementById("mv-title").value = "";
-      document.getElementById("mv-year").value = "";
-      document.getElementById("mv-status").value = "want";
-      document.getElementById("mv-age").value = "";
-      document.getElementById("mv-rating").value = "";
-      document.getElementById("mv-note").value = "";
-      document.getElementById("mv-is-ru").checked = false;
-    }
-    renderMovieModalGenres();
-    openModal("modal-movie");
-  };
-
-  window.saveMovieModal = function() {
-    const editId = document.getElementById("mv-edit-id").value;
-    const title = document.getElementById("mv-title").value.trim();
-    if (!title) return uiAlert("Введи название фильма.");
-    const year = document.getElementById("mv-year").value.trim();
-    const status = document.getElementById("mv-status").value;
-    const age = document.getElementById("mv-age").value;
-    const rating = document.getElementById("mv-rating").value.trim();
-    const note = document.getElementById("mv-note").value.trim();
-    const ru = !!document.getElementById("mv-is-ru").checked;
-    const genres = [...modalPickedGenres];
-    const watched = status === "watched";
-    if (!Array.isArray(state.movies)) state.movies = [];
-    if (editId) {
-      const m = state.movies.find(x => String(x.id) === String(editId));
-      if (m) Object.assign(m, { title, year, status, watched, age, rating, note, genres, ru });
-    } else {
-      state.movies.unshift({ id: Date.now(), title, year, status, watched, age, rating, note, genres, ru });
-    }
-    saveState(); closeModal("modal-movie"); renderMoviesList();
-    showToast("Фильм сохранён");
-  };
-
-  window.setMyMovieGenre = function(g) {
-    activeMyMovieGenre = g;
-    renderMoviesList();
-  };
-
-  function renderOneMovieRow(m) {
-    const statusLabels = { want: "В планах", watching: "Смотрю", watched: "Просмотрено" };
-    const st = m.watched ? "watched" : (m.status || "want");
-    return `
-      <div class="task-row">
-        <div class="task-left" style="cursor:pointer;" onclick="toggleMovieWatched(${m.id})">
-          <div class="chk ${m.watched ? 'done' : ''}">${m.watched ? '✓' : ''}</div>
-          <div style="min-width:0;">
-            <div class="task-name ${m.watched ? 'done' : ''}">${escapeHtml(m.title)}${m.year ? ` <span style="font-size:11px; color:var(--text-muted);">(${escapeHtml(String(m.year))})</span>` : ""}</div>
-            <div class="task-meta">
-              <span class="tag-pill">${statusLabels[st]}</span>
-              ${m.age ? `<span class="tag-pill">${escapeHtml(m.age)}</span>` : ""}
-              ${m.ru ? `<span class="tag-pill tag-green">Русское</span>` : ""}
-              ${(m.genres || []).map(g => `<span class="tag-pill">${escapeHtml(g)}</span>`).join("")}
-              ${m.rating ? `<span class="tag-pill">★ ${escapeHtml(m.rating)}/10</span>` : ""}
-              ${m.note ? `<span>${escapeHtml(m.note)}</span>` : ""}
-            </div>
-          </div>
-        </div>
-        <div style="display:flex; gap:4px;">
-          <button class="mini-icon" onclick="openMovieModal(${m.id})">✎</button>
-          <button class="mini-icon" onclick="deleteMovie(${m.id})">✕</button>
-        </div>
-      </div>`;
-  }
-
-  window.renderMoviesList = function() {
-    const box = document.getElementById("movies-list");
-    const pillsBox = document.getElementById("mv-my-genre-pills");
-    if (!box) return;
-    const all = state.movies || [];
-    if (pillsBox) {
-      const usedGenres = ["Все", ...ALL_MV_GENRES.filter(g => all.some(m => (m.genres || []).includes(g) || (m.note || "").includes(g)))];
-      pillsBox.innerHTML = usedGenres.map(g => `<button class="seg-pill ${activeMyMovieGenre === g ? "active" : ""}" onclick="setMyMovieGenre('${g}')">${g}</button>`).join("");
-    }
-    const q = (document.getElementById("mv-my-search")?.value || "").trim().toLowerCase();
-    const filtered = all.filter(m => {
-      if (activeMyMovieGenre !== "Все") {
-        const hasG = (m.genres || []).includes(activeMyMovieGenre) || (m.note || "").includes(activeMyMovieGenre);
-        if (!hasG) return false;
-      }
-      if (q && !(m.title || "").toLowerCase().includes(q) && !(m.note || "").toLowerCase().includes(q)) return false;
-      return true;
-    });
-    if (!filtered.length) {
-      box.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px;">Фильмов по фильтру нет. Нажми «+ Фильм» или загляни в «Рекомендации».</div>`;
-      return;
-    }
-    // Strict sorting: watching -> want -> watched!
-    const watching = filtered.filter(m => !m.watched && m.status === "watching");
-    const want = filtered.filter(m => !m.watched && m.status !== "watching");
-    const watched = filtered.filter(m => m.watched || m.status === "watched");
-
-    let out = "";
-    const activePart = [...watching, ...want];
-    if (activePart.length) {
-      out += activePart.map(renderOneMovieRow).join("");
-    }
-    if (watched.length) {
-      out += `<div class="mv-section-divider">Просмотрено (${watched.length})</div>`;
-      out += watched.map(renderOneMovieRow).join("");
-    }
-    box.innerHTML = out;
-  };
-
-  window.openMovieImportModal = function() {
-    document.getElementById("mvi-text").value = "";
-    openModal("modal-movie-import");
-  };
-
-  function parseMoviesTextAndAdd(rawText, defStatus, defGenre) {
-    if (!Array.isArray(state.movies)) state.movies = [];
-    const trimmed = (rawText || "").trim();
-    if (!trimmed) return 0;
-    let added = 0;
-    if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
-      try {
-        const parsed = JSON.parse(trimmed);
-        const arr = Array.isArray(parsed) ? parsed : (parsed.movies || []);
-        arr.forEach(item => {
-          if (!item || !item.title) return;
-          const st = item.status || defStatus;
-          state.movies.unshift({
-            id: Date.now() + Math.random(),
-            title: String(item.title).trim(),
-            year: item.year ? String(item.year) : "",
-            status: st, watched: st === "watched" || !!item.watched,
-            age: item.age || "", rating: item.rating || "", note: item.note || "",
-            genres: Array.isArray(item.genres) && item.genres.length ? item.genres : (defGenre ? [defGenre] : []),
-            ru: !!item.ru
-          });
-          added++;
-        });
-        return added;
-      } catch (e) {}
-    }
-    trimmed.split(/\r?\n/).map(s => s.trim()).filter(Boolean).forEach(line => {
-      const parts = line.split("|").map(p => p.trim());
-      let titleRaw = parts[0] || "";
-      let year = "";
-      const ym = titleRaw.match(/\((\d{4})\)\s*$/);
-      if (ym) { year = ym[1]; titleRaw = titleRaw.replace(/\(\d{4}\)\s*$/, "").trim(); }
-      if (!titleRaw) return;
-      const genres = parts[1] ? parts[1].split(/[,;]/).map(s => s.trim()).filter(Boolean) : (defGenre ? [defGenre] : []);
-      const age = parts[2] || "";
-      const note = parts[3] || "";
-      state.movies.unshift({
-        id: Date.now() + Math.random(),
-        title: titleRaw, year, status: defStatus, watched: defStatus === "watched",
-        age, rating: "", note, genres, ru: false
-      });
-      added++;
-    });
-    return added;
-  }
-
-  window.runMovieBatchImport = function() {
-    const raw = document.getElementById("mvi-text").value;
-    const defSt = document.getElementById("mvi-status").value;
-    const defG = document.getElementById("mvi-def-genre").value;
-    const cnt = parseMoviesTextAndAdd(raw, defSt, defG);
-    if (!cnt) return uiAlert("Не удалось распознать ни одного фильма.");
-    saveState(); closeModal("modal-movie-import"); renderMoviesList();
-    showToast(`Импортировано фильмов: ${cnt}`);
-  };
-
-  window.importMoviesFromFile = function(input) {
-    const file = input.files[0];
-    if (!file) return;
-    const defSt = document.getElementById("mvi-status").value;
-    const defG = document.getElementById("mvi-def-genre").value;
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const cnt = parseMoviesTextAndAdd(e.target.result, defSt, defG);
-      if (!cnt) return uiAlert("Файл пуст или не распознан.");
-      saveState(); closeModal("modal-movie-import"); renderMoviesList();
-      showToast(`Загружено фильмов из файла: ${cnt}`);
-    };
-    reader.readAsText(file);
-  };
-
-  // (v9 sec 5 removed — replaced by NativeStepPlugin)
-
-  // ---------- 6. BOOTSTRAP INTEGRATION ----------
-  const _origBootV9 = window.bootstrapApp;
+  // ---------- ЕДИНАЯ ИНИЦИАЛИЗАЦИЯ ПРИЛОЖЕНИЯ ----------
+  const _origBootstrapBase = window.bootstrapApp;
   window.bootstrapApp = async function() {
-    await _origBootV9();
+    if (typeof _origBootstrapBase === "function") await _origBootstrapBase();
+
+    if (typeof window.initThemeEngineOnBoot === "function") window.initThemeEngineOnBoot();
+    if (typeof window.applyCalorieVisibility === "function") window.applyCalorieVisibility();
+    if (typeof window.syncMaleCycleVisibility === "function") window.syncMaleCycleVisibility();
+    if (typeof window.ensureSalaryRules === "function") window.ensureSalaryRules();
+
+    setTimeout(() => {
+      if (!state.onboardingCompleted) {
+        const obEl = document.getElementById("modal-onboarding");
+        if (obEl && !obEl.classList.contains("show")) openOnboardingWizard(false);
+      } else {
+        if (typeof window.checkPartnerPhaseTransition === "function" && !window.checkPartnerPhaseTransition()) {
+          if (typeof window.triggerButlerEvent === "function") window.triggerButlerEvent("greet_auto");
+        }
+      }
+    }, 950);
+
     const sb = initSupabaseClient();
     if (sb) {
       try {

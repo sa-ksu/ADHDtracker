@@ -957,3 +957,358 @@ function deleteFinPlan() {
   state.finPlans = state.finPlans.filter(x => String(x.id) !== String(editId));
   saveState(); closeModal("modal-finplan"); renderFinance();
 }
+
+// --- Универсальные зарплатные правила, палитра категорий и блок сбережений ---
+(function() {
+  // ---------- 8. UNIVERSAL SALARY & BONUS RULES (WEEKLY CROSS-MONTH) ----------
+  function ensureSalaryRules() {
+    if (Array.isArray(state.salaryRules) && state.salaryRules.length) return state.salaryRules;
+    const sc = state.salaryConfig || {};
+    const rules = [];
+    if (sc.mode === "fixed") {
+      if (sc.advanceAmt > 0) rules.push({ id: 1, name: "Аванс", period: "half_1", calc: "fixed", amount: sc.advanceAmt, payDom: sc.advanceDay || 20, payDow: 5 });
+      if (sc.salaryAmt > 0) rules.push({ id: 2, name: "Основная зарплата", period: "monthly_prev", calc: "fixed", amount: sc.salaryAmt, payDom: sc.salaryDay || 5, payDow: 5 });
+    } else if (sc.mode !== "free") {
+      const baseRate = parseFloat(sc.shiftBaseRate);
+      const bonusRate = parseFloat(sc.dayRate);
+      if (baseRate > 0) rules.push({ id: 1, name: "Зарплата за неделю", period: "weekly", calc: "per_shift", amount: baseRate, payDow: sc.weekPayDow !== undefined ? parseInt(sc.weekPayDow, 10) : 5, payDom: 1 });
+      if (bonusRate > 0) rules.push({ id: 2, name: "Премия за месяц", period: "monthly_prev", calc: "per_shift", amount: bonusRate, payDow: 5, payDom: sc.bonusPayDay || 5 });
+    }
+    state.salaryRules = rules;
+    return state.salaryRules;
+  }
+
+  window.onSalRulePeriodChange = function() {
+    const p = document.getElementById("sr-period").value;
+    document.getElementById("sr-paydow-wrap").style.display = p === "weekly" ? "block" : "none";
+    document.getElementById("sr-paydom-wrap").style.display = p === "weekly" ? "none" : "block";
+  };
+
+  window.renderSalaryRulesList = function() {
+    const rules = ensureSalaryRules();
+    const box = document.getElementById("sal-rules-list");
+    if (!box) return;
+    if (!rules.length) {
+      box.innerHTML = `<div class="sub-card" style="font-size:12px; color:var(--text-muted); text-align:center;">Правил авторасчёта нет (свободный учёт). Добавь правило ниже.</div>`;
+      return;
+    }
+    const dowNames = ["Вс","Пн","Вт","Ср","Чт","Пт","Сб"];
+    const pLabels = { weekly: "Неделя (Пн–Вс)", monthly_prev: "Прошлый месяц", half_1: "1–15 числа", half_2_prev: "16–конец прошл. мес." };
+    box.innerHTML = rules.map(r => `
+      <div class="sub-card" style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+        <div style="min-width:0;">
+          <div style="font-weight:700; font-size:13px;">${escapeHtml(r.name)}</div>
+          <div style="font-size:11px; color:var(--text-muted);">
+            ${pLabels[r.period] || r.period} · ${r.calc === "fixed" ? (r.amount + " " + curSym() + " фикс.") : (r.amount + " " + curSym() + " / смена")} · Выплата: ${r.period === "weekly" ? dowNames[r.payDow] : (r.payDom + "-го числа")}
+          </div>
+        </div>
+        <button class="mini-icon" onclick="deleteSalaryRule(${r.id})" title="Удалить">✕</button>
+      </div>
+    `).join("");
+  };
+
+  window.ensureSalaryRules = ensureSalaryRules;
+
+  // ---------- 6. FINANCIAL PLANNING: FIX SHIFT-BASED WEEKLY PAY RULE CREATION ----------
+  window.addSalaryRuleFromForm = function() {
+    const nameEl = document.getElementById("sr-name");
+    const periodEl = document.getElementById("sr-period");
+    const calcEl = document.getElementById("sr-calc");
+    const amtEl = document.getElementById("sr-amount");
+    const dowEl = document.getElementById("sr-paydow");
+    const domEl = document.getElementById("sr-paydom");
+    const name = (nameEl && nameEl.value ? nameEl.value.trim() : "") || "Зарплата за неделю";
+    const period = periodEl ? periodEl.value : "weekly";
+    const calc = calcEl ? calcEl.value : "per_shift";
+    const rawAmt = (amtEl && amtEl.value ? String(amtEl.value) : "").replace(",", ".").replace(/\s+/g, "");
+    const amount = parseFloat(rawAmt) || 0;
+    const payDow = dowEl ? parseInt(dowEl.value, 10) : 5;
+    const payDom = Math.min(28, Math.max(1, parseInt(domEl ? domEl.value : "10", 10) || 10));
+    if (amount <= 0) {
+      uiAlert("Укажи сумму или ставку за смену больше нуля.");
+      return false;
+    }
+    if (!Array.isArray(state.salaryRules)) state.salaryRules = [];
+    state.salaryRules.push({
+      id: Date.now() + Math.floor(Math.random() * 1000),
+      name,
+      period,
+      calc,
+      amount,
+      payDow: isNaN(payDow) ? 5 : payDow,
+      payDom
+    });
+    if (nameEl) nameEl.value = "";
+    if (amtEl) amtEl.value = "";
+    saveState();
+    if (typeof renderSalaryRulesList === "function") renderSalaryRulesList();
+    if (typeof renderFinance === "function") renderFinance();
+    showToast(`Правило «${name}» добавлено`);
+    return true;
+  };
+
+  window.saveSalaryConfig = function() {
+    const amtEl = document.getElementById("sr-amount");
+    const rawAmt = (amtEl && amtEl.value ? String(amtEl.value) : "").replace(",", ".").replace(/\s+/g, "");
+    if (parseFloat(rawAmt) > 0) {
+      window.addSalaryRuleFromForm();
+    }
+    saveState();
+    closeModal("modal-salary-config");
+    if (typeof renderFinance === "function") renderFinance();
+    showToast("Правила выплат сохранены");
+  };
+
+
+  window.deleteSalaryRule = function(id) {
+    state.salaryRules = ensureSalaryRules().filter(r => r.id !== id);
+    saveState();
+    renderSalaryRulesList();
+    renderFinance();
+  };
+
+  window.openSalaryConfigModal = function() {
+    ensureSalaryRules();
+    onSalRulePeriodChange();
+    renderSalaryRulesList();
+    openModal("modal-salary-config");
+  };
+  window.buildMonthForecastTimelineSingle = function(year, monthIdx, startBal) {
+    const rules = ensureSalaryRules();
+    const shifts = Array.isArray(state.workShifts) ? state.workShifts : [];
+    const shiftSet = new Set(shifts);
+    const prefix = `${year}-${String(monthIdx + 1).padStart(2, "0")}-`;
+    const daysInM = new Date(year, monthIdx + 1, 0).getDate();
+
+    const prevM = monthIdx === 0 ? 11 : monthIdx - 1;
+    const prevY = monthIdx === 0 ? year - 1 : year;
+    const prevDaysInM = new Date(prevY, prevM + 1, 0).getDate();
+    const prevPrefix = `${prevY}-${String(prevM + 1).padStart(2, "0")}-`;
+    const prevMonthShifts = shifts.filter(ds => ds.startsWith(prevPrefix));
+    const curMonthShifts = shifts.filter(ds => ds.startsWith(prefix));
+
+    const dayEvents = {};
+    for (let d = 1; d <= daysInM; d++) {
+      const ds = `${year}-${String(monthIdx + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      dayEvents[ds] = { isShift: shiftSet.has(ds), autoItems: [], manualItems: [], inc: 0, exp: 0, endBal: 0 };
+      const dtObj = new Date(year, monthIdx, d);
+      const dow = dtObj.getDay();
+
+      rules.forEach(rule => {
+        if (rule.period === "weekly" && dow === rule.payDow) {
+          const isoDow = dow === 0 ? 7 : dow;
+          const mondayOffset = (dow >= 1 && dow <= 4) ? -(isoDow - 1 + 7) : -(isoDow - 1);
+          const monDs = addDaysToStr(ds, mondayOffset);
+          let wShifts = 0;
+          for (let k = 0; k < 7; k++) {
+            const chk = addDaysToStr(monDs, k);
+            if (shiftSet.has(chk)) wShifts++;
+          }
+          const amt = rule.calc === "fixed" ? rule.amount : (wShifts * rule.amount);
+          if (amt > 0) {
+            const sunDs = addDaysToStr(monDs, 6);
+            dayEvents[ds].autoItems.push({
+              kind: "week_pay",
+              title: `${rule.name} (${monDs.slice(5)}–${sunDs.slice(5)}: ${wShifts} см.)`,
+              amount: amt,
+              type: "income"
+            });
+            dayEvents[ds].inc += amt;
+          }
+        } else if (rule.period === "monthly_prev" && d === Math.min(daysInM, rule.payDom || 5)) {
+          const cnt = prevMonthShifts.length;
+          const amt = rule.calc === "fixed" ? rule.amount : (cnt * rule.amount);
+          if (amt > 0) {
+            dayEvents[ds].autoItems.push({
+              kind: "prev_bonus",
+              title: `${rule.name} (прошл. мес.: ${cnt} см.)`,
+              amount: amt,
+              type: "income"
+            });
+            dayEvents[ds].inc += amt;
+          }
+        } else if (rule.period === "half_1" && d === Math.min(daysInM, rule.payDom || 20)) {
+          const cnt = curMonthShifts.filter(s => parseInt(s.slice(8), 10) <= 15).length;
+          const amt = rule.calc === "fixed" ? rule.amount : (cnt * rule.amount);
+          if (amt > 0) {
+            dayEvents[ds].autoItems.push({
+              kind: "half_1",
+              title: `${rule.name} (1–15 числа${rule.calc === "per_shift" ? ": " + cnt + " см." : ""})`,
+              amount: amt,
+              type: "income"
+            });
+            dayEvents[ds].inc += amt;
+          }
+        } else if (rule.period === "half_2_prev" && d === Math.min(daysInM, rule.payDom || 5)) {
+          const cnt = prevMonthShifts.filter(s => parseInt(s.slice(8), 10) >= 16).length;
+          const amt = rule.calc === "fixed" ? rule.amount : (cnt * rule.amount);
+          if (amt > 0) {
+            dayEvents[ds].autoItems.push({
+              kind: "half_2",
+              title: `${rule.name} (16–${prevDaysInM} прошл. мес.${rule.calc === "per_shift" ? ": " + cnt + " см." : ""})`,
+              amount: amt,
+              type: "income"
+            });
+            dayEvents[ds].inc += amt;
+          }
+        }
+      });
+    }
+
+    (state.finForecast || []).forEach(item => {
+      if (item.committed) return;
+      const ds = item.date || todayStr();
+      if (!dayEvents[ds]) return;
+      dayEvents[ds].manualItems.push(item);
+      if (item.type === "income") dayEvents[ds].inc += (parseFloat(item.amount) || 0);
+      else dayEvents[ds].exp += (parseFloat(item.amount) || 0);
+    });
+
+    let running = startBal;
+    let totalPlannedInc = 0, totalPlannedExp = 0;
+    for (let d = 1; d <= daysInM; d++) {
+      const ds = `${year}-${String(monthIdx + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      running += dayEvents[ds].inc - dayEvents[ds].exp;
+      dayEvents[ds].endBal = running;
+      totalPlannedInc += dayEvents[ds].inc;
+      totalPlannedExp += dayEvents[ds].exp;
+    }
+
+    const monthlyBonusRule = rules.find(r => r.period === "monthly_prev");
+    const nextMonthBonus = monthlyBonusRule ? (monthlyBonusRule.calc === "fixed" ? monthlyBonusRule.amount : curMonthShifts.length * monthlyBonusRule.amount) : 0;
+    const nextM = monthIdx === 11 ? 0 : monthIdx + 1;
+    const nextY = monthIdx === 11 ? year + 1 : year;
+    const nextBonusDate = `${nextY}-${String(nextM + 1).padStart(2, "0")}-${String((monthlyBonusRule && monthlyBonusRule.payDom) || 5).padStart(2, "0")}`;
+
+    return {
+      dayEvents, startBal, endMonthBal: running, totalPlannedInc, totalPlannedExp,
+      curShiftCount: curMonthShifts.length, nextMonthBonus, nextBonusDate
+    };
+  };
+
+
+  // ---------- 10. FINANCE CATEGORIES: COLOR PALETTE + OPTIONAL EMOJIS ----------
+  const FIN_SWATCHES = [
+    "#7d6750", "#8aaec4", "#6e98eb", "#5c8a72", "#9b6b7a", "#b57c5c",
+    "#8e7bb0", "#5b7a8c", "#a38c5a", "#6d8c65", "#c4747e", "#788496"
+  ];
+  const COLOR_NAME_MAP = {
+    blush: "#c4747e", sky: "#8aaec4", mint: "#5c8a72", lavender: "#8e7bb0", peach: "#b57c5c", sage: "#6d8c65"
+  };
+  function getCatHex(c) {
+    if (c && c.hex) return c.hex;
+    if (c && c.color && COLOR_NAME_MAP[c.color]) return COLOR_NAME_MAP[c.color];
+    return "#8aaec4";
+  }
+
+  window.toggleFinCatEmojiMode = function(on) {
+    state.finUseEmoji = !!on;
+    saveState();
+    const iconInp = document.getElementById("fcm-new-icon");
+    if (iconInp) iconInp.style.display = on ? "block" : "none";
+    renderFinCatsManager(fcmActiveType || "expense");
+    renderTxCats();
+  };
+
+  window.renderTxCats = function() {
+    const cats = state.finCategories[curTxType] || [];
+    const useEmoji = !!state.finUseEmoji;
+    document.getElementById("tx-cat-grid").innerHTML = cats.map(c => {
+      const hex = getCatHex(c);
+      return `
+        <div class="cat-tile ${selectedTxCat === c.name ? "selected" : ""}" onclick="selectedTxCat='${escapeAttr(c.name)}'; renderTxCats();">
+          ${useEmoji && c.icon ? `<div style="font-size:15px; line-height:1.1; margin-bottom:3px;">${escapeHtml(c.icon)}</div>` : `<div class="cat-dot" style="background:${hex};"></div>`}
+          <div>${escapeHtml(c.name)}</div>
+        </div>
+      `;
+    }).join("");
+  };
+
+  window.renderFinCatsManager = function(type) {
+    fcmActiveType = type;
+    ["expense", "income", "transfer"].forEach(k => {
+      const el = document.getElementById("fcm-tab-" + k);
+      if (el) el.classList.toggle("active", k === type);
+    });
+    const useEmoji = !!state.finUseEmoji;
+    const chk = document.getElementById("fcm-use-emoji");
+    if (chk) chk.checked = useEmoji;
+    const iconInp = document.getElementById("fcm-new-icon");
+    if (iconInp) iconInp.style.display = useEmoji ? "block" : "none";
+
+    const swBox = document.getElementById("fcm-palette-swatches");
+    const curNewHex = document.getElementById("fcm-new-color")?.value || "#8aaec4";
+    if (swBox) {
+      swBox.innerHTML = FIN_SWATCHES.map(hex => `
+        <span class="swatch-dot ${curNewHex.toLowerCase() === hex.toLowerCase() ? "active" : ""}" style="background:${hex};" onclick="document.getElementById('fcm-new-color').value='${hex}'; renderFinCatsManager('${type}');"></span>
+      `).join("");
+    }
+
+    if (!Array.isArray(state.finCategories[type])) state.finCategories[type] = [];
+    const list = state.finCategories[type];
+    document.getElementById("fcm-list").innerHTML = list.map((c, idx) => {
+      const hex = getCatHex(c);
+      return `
+        <div class="task-row" style="padding:7px 2px; gap:6px;">
+          <input type="color" value="${hex}" style="width:28px; height:28px; border:none; background:transparent; cursor:pointer; flex-shrink:0;" onchange="updateFinCatInline('${type}', ${idx}, 'hex', this.value)" title="Цвет категории">
+          ${useEmoji ? `<input type="text" class="input" style="margin:0; width:40px; padding:4px; text-align:center; font-size:13px;" value="${escapeAttr(c.icon || "")}" onchange="updateFinCatInline('${type}', ${idx}, 'icon', this.value)" title="Эмодзи">` : ""}
+          <input type="text" class="input" style="margin:0; flex:1; padding:5px 8px; font-size:12.5px;" value="${escapeAttr(c.name)}" onchange="updateFinCatInline('${type}', ${idx}, 'name', this.value)">
+          ${type === "expense" ? `
+            <label style="display:flex; align-items:center; gap:3px; font-size:10px; color:var(--text-muted); cursor:pointer; white-space:nowrap;">
+              <input type="checkbox" ${c.countsBudget !== false ? "checked" : ""} onchange="toggleFinCatBudgetFlag(${idx}, this.checked)">
+              <span>Лимит</span>
+            </label>
+          ` : ""}
+          <button class="mini-icon" onclick="deleteFinCat('${type}', ${idx})" title="Удалить">✕</button>
+        </div>
+      `;
+    }).join("");
+  };
+
+  window.addFinCatFromMgr = function() {
+    const hex = document.getElementById("fcm-new-color")?.value || "#8aaec4";
+    const icon = (document.getElementById("fcm-new-icon")?.value || "").trim();
+    const name = (document.getElementById("fcm-new-name")?.value || "").trim();
+    if (!name) return uiAlert("Введи название категории.");
+    if (!Array.isArray(state.finCategories[fcmActiveType])) state.finCategories[fcmActiveType] = [];
+    state.finCategories[fcmActiveType].push({ name, hex, color: "sky", icon, countsBudget: fcmActiveType === "expense" });
+    document.getElementById("fcm-new-name").value = "";
+    saveState();
+    renderFinCatsManager(fcmActiveType);
+    renderTxCats();
+  };
+
+
+  // ---------- 7. FINANCE: SAVINGS -> HISTORY, MONTHLY ANALYTICS + SAVINGS + FULL HISTORY BUTTON ----------
+  window.openSavingsFocus = function() {
+    openFinTypeHistory("invest");
+  };
+
+  const _origRenderFinV10 = window.renderFinance;
+  window.renderFinance = function() {
+    _origRenderFinV10();
+    const chartBox = document.getElementById("fin-chart-bars");
+    if (!chartBox) return;
+    const y = finViewDate.getFullYear(), m = finViewDate.getMonth();
+    const prefix = `${y}-${String(m + 1).padStart(2, "0")}`;
+    const monthExp = (state.transactions || []).filter(t => t.date && t.date.startsWith(prefix) && t.type === "expense").reduce((s, t) => s + t.amount, 0);
+    const monthInv = (state.transactions || []).filter(t => t.date && t.date.startsWith(prefix) && (t.type === "transfer" || t.cat === "Сбережения" || t.cat === "Инвестиции")).reduce((s, t) => s + t.amount, 0);
+    const monthInc = (state.transactions || []).filter(t => t.date && t.date.startsWith(prefix) && t.type === "income").reduce((s, t) => s + t.amount, 0);
+    const invPct = monthInc > 0 ? Math.min(100, Math.round((monthInv / monthInc) * 100)) : (monthInv > 0 ? 100 : 0);
+
+    const savingsBlock = `
+      <div style="margin-top:12px; padding-top:10px; border-top:1px dashed var(--border-color);">
+        <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:700; color:var(--info); cursor:pointer;" onclick="openFinTypeHistory('invest')">
+          <span>Сбережения за месяц ▸</span>
+          <span>${monthInv.toLocaleString("ru-RU")} ₽${monthInc > 0 ? ` (${invPct}% от дохода)` : ""}</span>
+        </div>
+        <div class="bar-track"><div class="bar-fill" style="width:${invPct}%; background:var(--info);"></div></div>
+        <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); margin-top:4px;">
+          <span>Доходы: +${monthInc.toLocaleString("ru-RU")} ₽</span>
+          <span>Расходы: −${monthExp.toLocaleString("ru-RU")} ₽</span>
+        </div>
+        <button class="btn btn-ghost btn-sm" style="width:100%; margin-top:10px;" onclick="openFinTypeHistory('all')">Общая история (доходы, расходы, сбережения)</button>
+      </div>`;
+    chartBox.insertAdjacentHTML("beforeend", savingsBlock);
+  };
+})();

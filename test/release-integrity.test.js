@@ -27,3 +27,11 @@ test("www/index.html loads v2104-auth-fix and v2105-full-update", () => {
   assert.ok(html.includes('js/v2104-auth-fix.js'));
   assert.ok(html.includes('js/v2105-full-update.js'));
 });
+
+test("legacy v07-v14 layers are removed and app-services.js is wired", () => {
+  assert.equal(fs.existsSync(path.join(root, "src/legacy/layers")), false);
+  assert.equal(fs.existsSync(path.join(root, "www/js/legacy-patches.js")), false);
+  const html = fs.readFileSync(path.join(root, "www/index.html"), "utf8");
+  assert.ok(html.includes('js/app-services.js'));
+  assert.equal(html.includes('js/legacy-patches.js'), false);
+});

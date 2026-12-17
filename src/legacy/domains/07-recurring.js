@@ -156,3 +156,58 @@ function deleteRecurring(id) {
   state.recurring = state.recurring.filter(x => x.id !== id);
   saveState(); renderRecurringList();
 }
+
+// --- Прямая синхронизация регулярных дел с планом на сегодня ---
+(function() {
+  // ---------- 1. DIRECT SYNC: RECURRING <-> TODAY PLAN ----------
+  window.deleteRecurring = function(id) {
+    const td = todayStr();
+    SyncPolicy.noteDeleted(state, "recurring", id);
+    (state.tasks || []).filter(t => t.date === td && t.recId === id && !t.done).forEach(t => SyncPolicy.noteDeleted(state, "tasks", t.id));
+    state.recurring = (state.recurring || []).filter(x => x.id !== id);
+    // Remove uncompleted today tasks linked to this recurring rule (keep past completed history intact)
+    state.tasks = (state.tasks || []).filter(t => !(t.date === td && t.recId === id && !t.done));
+    saveState();
+    renderRecurringList();
+    renderToday();
+    renderProgressCalendar();
+    showToast("Регулярное дело удалено из правил и сегодняшнего списка");
+  };
+
+  const _origSaveRecurringV8 = window.saveRecurring;
+  window.saveRecurring = function() {
+    const editId = document.getElementById("rec-edit-id").value;
+    _origSaveRecurringV8();
+    const td = todayStr();
+    const dow = new Date().getDay();
+    if (editId) {
+      const rec = (state.recurring || []).find(r => String(r.id) === String(editId));
+      if (rec) {
+        const activeToday = Array.isArray(rec.days) && rec.days.includes(dow);
+        if (!activeToday) {
+          // Day of week removed -> remove uncompleted task from today
+          state.tasks = (state.tasks || []).filter(t => !(t.date === td && String(t.recId) === String(rec.id) && !t.done));
+        } else {
+          // Sync name & points on uncompleted today task
+          let found = false;
+          (state.tasks || []).forEach(t => {
+            if (t.date === td && String(t.recId) === String(rec.id)) {
+              found = true;
+              if (!t.done) { t.name = rec.name; t.pts = rec.pts; }
+            }
+          });
+          if (!found) {
+            state.tasks.push({ id: Date.now() + Math.random(), recId: rec.id, name: rec.name, pts: rec.pts, done: false, date: td, time: "", highEnergy: false, postpones: 0 });
+          }
+        }
+      }
+    } else {
+      checkNewDayRollover();
+    }
+    saveState();
+    renderRecurringList();
+    renderToday();
+    renderProgressCalendar();
+  };
+
+})();

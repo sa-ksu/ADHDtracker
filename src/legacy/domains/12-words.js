@@ -638,3 +638,432 @@ function gradeVerb(id, mode) {
   verbsCurId = null; verbsRevealed = false;
   saveState(); renderVerbsTrainer();
 }
+
+// --- Четырёхэтапный тренажёр слов и перемешанная колода русского словаря ---
+(function() {
+  // ---------- 12. REWORD 4-STAGE WORD TRAINER (EXACT SCHEMA MATCH) ----------
+  let rwSession = {
+    langId: null,
+    freeCram: false,
+    stage: "screen",
+    batchIds: [],
+    quizQueue: [],
+    matchRoundIdx: 0,
+    matchState: null,
+    typeQueue: [],
+    typeErrors: 0,
+    typeHintRevealed: 0
+  };
+
+  function _getEligibleNewWords(lang) {
+    const activeSet = new Set(lang.activeTopics || []);
+    return (lang.words || []).filter(w => {
+      if (w.status && w.status !== "NEW") return false;
+      if (rwSession.batchIds.includes(w.id)) return false;
+      if (activeSet.size && w.cat && !activeSet.has(w.cat)) return false;
+      return true;
+    });
+  }
+
+  window.toggleRwFreeCram = function() {
+    rwSession.freeCram = !rwSession.freeCram;
+    renderWordsWorkspace();
+  };
+
+  window.resetRwSession = function(startStage = "screen") {
+    rwSession.langId = activeLangId;
+    rwSession.stage = startStage;
+    rwSession.batchIds = [];
+    rwSession.quizQueue = [];
+    rwSession.matchRoundIdx = 0;
+    rwSession.matchState = null;
+    rwSession.typeQueue = [];
+    rwSession.typeErrors = 0;
+    rwSession.typeHintRevealed = 0;
+    renderWordsWorkspace();
+  };
+
+  function _startRwQuizStage() {
+    const lang = getCurLang();
+    const words = rwSession.batchIds.map(id => lang.words.find(w => w.id === id)).filter(Boolean);
+    if (!words.length) { rwSession.stage = "screen"; renderWordsWorkspace(); return; }
+    const q1 = words.map(w => ({ id: w.id, dir: "f2b" })).sort(() => 0.5 - Math.random());
+    const q2 = words.map(w => ({ id: w.id, dir: "b2f" })).sort(() => 0.5 - Math.random());
+    rwSession.quizQueue = [...q1, ...q2];
+    for (let i = 1; i < rwSession.quizQueue.length; i++) {
+      if (rwSession.quizQueue[i].id === rwSession.quizQueue[i - 1].id && i + 1 < rwSession.quizQueue.length) {
+        const tmp = rwSession.quizQueue[i];
+        rwSession.quizQueue[i] = rwSession.quizQueue[i + 1];
+        rwSession.quizQueue[i + 1] = tmp;
+      }
+    }
+    rwSession.stage = "quiz";
+    renderWordsWorkspace();
+  }
+
+  function _initRwMatchRound() {
+    const lang = getCurLang();
+    const words = rwSession.batchIds.map(id => lang.words.find(w => w.id === id)).filter(Boolean);
+    const chunkSize = 6;
+    const start = rwSession.matchRoundIdx * chunkSize;
+    const slice = words.slice(start, start + chunkSize);
+    if (!slice.length) { _startRwTypeStage(); return; }
+    const left = slice.map(w => ({ id: w.id, text: (w.f || (w.f || w.front || "") || "") })).sort(() => 0.5 - Math.random());
+    const right = slice.map(w => ({ id: w.id, text: (w.b || (w.b || w.back || "") || "") })).sort(() => 0.5 - Math.random());
+    rwSession.matchState = { left, right, pickedLeft: null, solved: new Set(), totalRounds: Math.ceil(words.length / chunkSize) };
+  }
+
+  function _startRwMatchStage() {
+    rwSession.stage = "match";
+    rwSession.matchRoundIdx = 0;
+    _initRwMatchRound();
+    renderWordsWorkspace();
+  }
+
+  function _startRwTypeStage() {
+    const lang = getCurLang();
+    const words = rwSession.batchIds.map(id => lang.words.find(w => w.id === id)).filter(Boolean);
+    rwSession.typeQueue = words.map(w => w.id).sort(() => 0.5 - Math.random());
+    rwSession.typeErrors = 0;
+    rwSession.typeHintRevealed = 0;
+    rwSession.stage = "type";
+    renderWordsWorkspace();
+  }
+
+  window.rwScreenKnow = function(wordId) {
+    const lang = getCurLang();
+    const w = lang.words.find(x => x.id === wordId);
+    if (w) { w.status = "KNOWN"; w.intervalDays = 90; w.nextReviewAt = Date.now() + 90 * 86400000; }
+    saveState();
+    renderWordsWorkspace();
+  };
+
+  window.rwScreenTake = function(wordId) {
+    const lang = getCurLang();
+    const w = lang.words.find(x => x.id === wordId);
+    if (w) { w.status = "LEARNING"; }
+    if (!rwSession.batchIds.includes(wordId)) rwSession.batchIds.push(wordId);
+    const goal = getEffectiveDailyWordGoal(lang);
+    saveState();
+    if (!rwSession.freeCram && rwSession.batchIds.length >= goal) _startRwQuizStage();
+    else renderWordsWorkspace();
+  };
+
+  window.rwStartTrainNow = function() {
+    if (!rwSession.batchIds.length) return uiAlert("Сначала отбери хотя бы одно слово для изучения.");
+    _startRwQuizStage();
+  };
+
+  window.rwAnswerQuiz = function(el, isCorrect, wordId, dir) {
+    if (el.dataset.locked) return;
+    el.parentElement.querySelectorAll(".quiz-opt").forEach(b => b.dataset.locked = "1");
+    el.classList.add(isCorrect ? "correct" : "wrong");
+    const lang = getCurLang();
+    const w = lang && lang.words.find(x => x.id === wordId);
+    const cur = rwSession.quizQueue.shift();
+    if (!isCorrect && cur) {
+      if (w) w.mistakesCount = (w.mistakesCount || 0) + 1;
+      const ins = Math.min(rwSession.quizQueue.length, 3);
+      rwSession.quizQueue.splice(ins, 0, cur);
+    }
+    setTimeout(() => {
+      if (rwSession.quizQueue.length === 0) _startRwMatchStage();
+      else renderWordsWorkspace();
+    }, isCorrect ? 360 : 820);
+  };
+
+  window.rwPickMatchLeft = function(id) {
+    if (!rwSession.matchState || rwSession.matchState.solved.has(id)) return;
+    rwSession.matchState.pickedLeft = id;
+    renderWordsWorkspace();
+  };
+
+  window.rwPickMatchRight = function(id) {
+    const ms = rwSession.matchState;
+    if (!ms || ms.pickedLeft === null || ms.solved.has(id)) return;
+    if (ms.pickedLeft === id) {
+      ms.solved.add(id);
+      ms.pickedLeft = null;
+      if (ms.solved.size >= ms.left.length) {
+        rwSession.matchRoundIdx++;
+        const lang = getCurLang();
+        const words = rwSession.batchIds.map(wid => lang.words.find(w => w.id === wid)).filter(Boolean);
+        if (rwSession.matchRoundIdx * 6 >= words.length) { _startRwTypeStage(); return; }
+        else _initRwMatchRound();
+      }
+      renderWordsWorkspace();
+    } else {
+      haptic(30);
+      ms.pickedLeft = null;
+      showToast("Неверная пара — попробуй ещё раз");
+      renderWordsWorkspace();
+    }
+  };
+
+  window.rwCheckTyping = function() {
+    const lang = getCurLang();
+    const wid = rwSession.typeQueue[0];
+    const w = lang.words.find(x => x.id === wid);
+    const inp = document.getElementById("rw-type-input");
+    const fb = document.getElementById("rw-type-fb");
+    const hintBtn = document.getElementById("rw-hint-btn");
+    if (!w || !inp) return;
+
+    const target = (w.f || (w.f || w.front || "") || "").trim();
+    const typed = inp.value.trim();
+
+    if (typed.toLowerCase() === target.toLowerCase()) {
+      w.status = "REVIEW";
+      w.intervalDays = Math.max(1, Math.round((w.intervalDays || 0) * 2) || 1);
+      w.nextReviewAt = Date.now() + w.intervalDays * 86400000;
+      if (!lang.learnedToday || lang.learnedToday.date !== todayStr()) lang.learnedToday = { date: todayStr(), count: 0 };
+      lang.learnedToday.count++;
+      rwSession.typeQueue.shift();
+      rwSession.typeErrors = 0;
+      rwSession.typeHintRevealed = 0;
+      saveState();
+
+      if (rwSession.typeQueue.length === 0) {
+        rwSession.stage = "done";
+        earnAction(5, `Слова (${lang.name}): пачка закреплена`);
+        triggerButlerEvent("words_done");
+      }
+      renderWordsWorkspace();
+      return;
+    }
+
+    let matchLen = 0;
+    const minL = Math.min(typed.length, target.length);
+    for (let i = 0; i < minL; i++) {
+      if (typed[i].toLowerCase() === target[i].toLowerCase()) matchLen++;
+      else break;
+    }
+    inp.value = target.slice(0, matchLen);
+    rwSession.typeErrors++;
+    w.mistakesCount = (w.mistakesCount || 0) + 1;
+    rwSession.typeHintRevealed = Math.max(rwSession.typeHintRevealed, matchLen);
+    if (fb) {
+      fb.style.display = "block";
+      fb.textContent = matchLen > 0
+        ? `Ошибка после «${target.slice(0, matchLen)}» — хвост стёрт. Допиши слово или нажми «Подсказка».`
+        : "Ошибка в начале слова — попробуй ещё раз или нажми «Подсказка».";
+    }
+    if (hintBtn) hintBtn.style.display = "inline-flex";
+    inp.focus();
+  };
+
+  window.rwRevealNextLetter = function() {
+    const lang = getCurLang();
+    const wid = rwSession.typeQueue[0];
+    const w = lang.words.find(x => x.id === wid);
+    const inp = document.getElementById("rw-type-input");
+    if (!w || !inp) return;
+    const target = (w.f || (w.f || w.front || "") || "").trim();
+    const cur = inp.value;
+    let validLen = 0;
+    for (let i = 0; i < Math.min(cur.length, target.length); i++) {
+      if (cur[i].toLowerCase() === target[i].toLowerCase()) validLen++;
+      else break;
+    }
+    const nextLen = Math.min(target.length, validLen + 1);
+    inp.value = target.slice(0, nextLen);
+    rwSession.typeHintRevealed = nextLen;
+    inp.focus();
+  };
+
+  const _origSetWordSessionMode = window.setWordSessionMode;
+  window.setWordSessionMode = function(mode) {
+    wordSessionMode = mode;
+    rwSession.batchIds = [];
+    rwSession.stage = "screen";
+    _origSetWordSessionMode(mode);
+  };
+
+  window.renderWordLearnStage = function(langArg, queuesArg) {
+    const lang = langArg || getCurLang();
+    const stageEl = document.getElementById("w-srs-stage");
+    if (!lang || !stageEl) return;
+
+    const shufBtn = document.getElementById("btn-w-shuffle");
+    if (shufBtn) shufBtn.classList.toggle("active", !!lang.shuffle);
+
+    if (rwSession.langId !== activeLangId) {
+      rwSession.langId = activeLangId;
+      rwSession.stage = "screen";
+      rwSession.batchIds = [];
+    }
+
+    const q = queuesArg || getWordQueues(lang);
+    if (wordSessionMode === "review" || wordSessionMode === "hard") {
+      const list = wordSessionMode === "review" ? q.dueReview : q.hardPool;
+      if (!list || !list.length) {
+        stageEl.innerHTML = `<div class="sub-card" style="text-align:center; padding:16px; color:var(--text-muted);">Слов для повторения сейчас нет.</div>`;
+        return;
+      }
+      if (!rwSession.batchIds.length || rwSession.stage === "screen") {
+        rwSession.batchIds = list.slice(0, rwSession.freeCram ? 50 : 12).map(w => w.id);
+        _startRwQuizStage();
+        return;
+      }
+    }
+
+    const stages = [
+      { id: "screen", label: "1. Отсев" },
+      { id: "quiz", label: "2. Тесты" },
+      { id: "match", label: "3. Пары" },
+      { id: "type", label: "4. Ввод" }
+    ];
+    const curOrder = stages.findIndex(s => s.id === rwSession.stage);
+    const barHtml = `
+      <div class="reword-stage-bar">
+        ${stages.map((s, idx) => `<div class="reword-stage-step ${s.id === rwSession.stage ? "active" : (idx < curOrder || rwSession.stage === "done" ? "done" : "")}">${s.label}</div>`).join("")}
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px; font-size:11px;">
+                <button type="button" class="seg-pill ${rwSession.freeCram ? "active" : ""}" style="font-size:11px; padding:4px 10px;" onclick="toggleRwFreeCram()">
+          ${rwSession.freeCram ? "✓ Свободный прогон" : "Свободный прогон"}
+        </button>
+        ${rwSession.batchIds.length ? `<span class="tag-pill">В пачке: ${rwSession.batchIds.length}</span>` : ""}
+      </div>
+    `;
+
+    if (rwSession.stage === "screen") {
+      const pool = _getEligibleNewWords(lang);
+      const goal = getEffectiveDailyWordGoal(lang);
+      if (!pool.length) {
+        stageEl.innerHTML = barHtml + `
+          <div class="sub-card" style="text-align:center; padding:16px;">
+            <div style="font-weight:700; margin-bottom:6px;">Новых слов в выбранных темах больше нет</div>
+            ${rwSession.batchIds.length ? `<button class="btn" onclick="rwStartTrainNow()">Перейти к тренировке (${rwSession.batchIds.length} сл.)</button>` : `<button class="btn btn-ghost btn-sm" onclick="openBulkImportWords()">Импортировать свой список слов</button>`}
+          </div>`;
+        return;
+      }
+      const w = lang.shuffle ? pool[Math.floor(Math.random() * pool.length)] : pool[0];
+      stageEl.innerHTML = barHtml + `
+        <div class="flash-box ${getGenderClass((w.f || w.front || ""), activeLangId)}" onclick="speakText('${escapeAttr((w.f || w.front || ""))}', '${lang.code || "en-US"}')">
+          <div style="font-size:10.5px; color:var(--text-muted); margin-bottom:6px;">${escapeHtml(w.cat || "Свой список")} ${w.lvl ? "· " + w.lvl : ""}</div>
+          <div class="flash-front">${escapeHtml((w.f || w.front || ""))}</div>
+          <div class="flash-back">${escapeHtml((w.b || w.back || ""))}</div>
+          ${w.img ? `<img class="word-card-img" src="${w.img}">` : ""}
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
+          <button class="btn btn-ghost" onclick="rwScreenKnow(${w.id})">Уже знаю</button>
+          <button class="btn" onclick="rwScreenTake(${w.id})">Не знаю — учить</button>
+        </div>
+        ${rwSession.batchIds.length ? `
+          <button class="btn btn-ghost btn-sm" style="width:100%;" onclick="rwStartTrainNow()">Начать тренировку сейчас (${rwSession.batchIds.length}${rwSession.freeCram ? "" : " / " + goal} сл.)</button>
+        ` : ""}
+      `;
+      return;
+    }
+
+    if (rwSession.stage === "quiz") {
+      const item = rwSession.quizQueue[0];
+      const w = item && lang.words.find(x => x.id === item.id);
+      if (!w) { _startRwMatchStage(); return; }
+      const isF2B = item.dir === "f2b";
+      const promptTxt = isF2B ? (w.f || w.front || "") : (w.b || w.back || "");
+      const correctTxt = isF2B ? (w.b || w.back || "") : (w.f || w.front || "");
+      const batchOthers = rwSession.batchIds.map(id => lang.words.find(x => x.id === id)).filter(x => x && x.id !== w.id);
+      const dictOthers = lang.words.filter(x => x.id !== w.id);
+      const pool = (batchOthers.length >= 3 ? batchOthers : dictOthers).sort(() => 0.5 - Math.random()).slice(0, 3);
+      const opts = [correctTxt, ...pool.map(x => isF2B ? (x.b || x.back || "") : (x.f || x.front || ""))].sort(() => 0.5 - Math.random());
+
+      stageEl.innerHTML = barHtml + `
+        <div class="flash-box ${isF2B ? getGenderClass((w.f || w.front || ""), activeLangId) : ""}" onclick="speakText('${escapeAttr((w.f || w.front || ""))}', '${lang.code || "en-US"}')">
+          <div style="font-size:10.5px; color:var(--text-muted); margin-bottom:6px;">${isF2B ? "Выбери перевод" : "Обратный перевод"} · Осталось шагов: ${rwSession.quizQueue.length}</div>
+          <div class="flash-front">${escapeHtml(promptTxt)}</div>
+        </div>
+        <div>
+          ${opts.map(o => `<div class="quiz-opt" onclick="rwAnswerQuiz(this, ${o === correctTxt}, ${w.id}, '${item.dir}')">${escapeHtml(o)}</div>`).join("")}
+        </div>
+      `;
+      return;
+    }
+
+    if (rwSession.stage === "match") {
+      const ms = rwSession.matchState;
+      if (!ms) { _initRwMatchRound(); return; }
+      stageEl.innerHTML = barHtml + `
+        <div style="font-size:12px; color:var(--text-muted); margin-bottom:8px; text-align:center;">
+          Соедини сегодняшние слова с их переводами (раунд ${rwSession.matchRoundIdx + 1} из ${ms.totalRounds})
+        </div>
+        <div class="match-grid">
+          <div style="display:flex; flex-direction:column; gap:7px;">
+            ${ms.left.map(x => `<div class="match-tile ${ms.solved.has(x.id) ? "solved" : (ms.pickedLeft === x.id ? "picked" : "")}" onclick="rwPickMatchLeft(${x.id})">${escapeHtml(x.text)}</div>`).join("")}
+          </div>
+          <div style="display:flex; flex-direction:column; gap:7px;">
+            ${ms.right.map(x => `<div class="match-tile ${ms.solved.has(x.id) ? "solved" : ""}" onclick="rwPickMatchRight(${x.id})">${escapeHtml(x.text)}</div>`).join("")}
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (rwSession.stage === "type") {
+      const wid = rwSession.typeQueue[0];
+      const w = lang.words.find(x => x.id === wid);
+      if (!w) { rwSession.stage = "done"; renderWordsWorkspace(); return; }
+      stageEl.innerHTML = barHtml + `
+        <div class="flash-box">
+          <div style="font-size:10.5px; color:var(--text-muted); margin-bottom:6px;">Финальный этап: введи слово по памяти (осталось ${rwSession.typeQueue.length})</div>
+          <div class="flash-front">${escapeHtml((w.b || w.back || ""))}</div>
+        </div>
+        <input type="text" id="rw-type-input" class="input" placeholder="Введи слово..." autocomplete="off" autocorrect="off" autocapitalize="off" onkeydown="if(event.key==='Enter'){event.preventDefault(); rwCheckTyping();}">
+        <div id="rw-type-fb" style="display:none; font-size:11.5px; color:var(--danger); margin-bottom:8px;"></div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn" style="flex:1;" onclick="rwCheckTyping()">Проверить</button>
+          <button class="btn btn-ghost btn-sm" id="rw-hint-btn" style="display:${rwSession.typeErrors > 0 ? "inline-flex" : "none"};" onclick="rwRevealNextLetter()">Подсказка (+1 буква)</button>
+        </div>
+      `;
+      setTimeout(() => { const el = document.getElementById("rw-type-input"); if (el) el.focus(); }, 30);
+      return;
+    }
+
+    if (rwSession.stage === "done") {
+      stageEl.innerHTML = barHtml + `
+        <div class="sub-card" style="text-align:center; padding:18px;">
+          <div style="font-size:16px; font-weight:800; margin-bottom:5px;">Пачка слов закреплена</div>
+          <div style="font-size:12px; color:var(--text-muted); margin-bottom:12px;">Отсев, тесты, соединение пар и ручной ввод пройдены.</div>
+          <button class="btn" onclick="resetRwSession('screen')">Набрать следующую пачку</button>
+        </div>`;
+    }
+  };
+
+
+  // ---------- 4. RUSSIAN VOCAB CARDS: TRUE SHUFFLED DECK ----------
+  let ruShuffledDeck = [];
+  let ruDeckCursor = 0;
+
+  function rebuildRuDeck(avoidIdx = -1) {
+    const n = (state.ruVocab || []).length;
+    ruShuffledDeck = Array.from({ length: n }, (_, i) => i);
+    for (let i = n - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [ruShuffledDeck[i], ruShuffledDeck[j]] = [ruShuffledDeck[j], ruShuffledDeck[i]];
+    }
+    if (n > 1 && ruShuffledDeck[0] === avoidIdx) {
+      [ruShuffledDeck[0], ruShuffledDeck[n - 1]] = [ruShuffledDeck[n - 1], ruShuffledDeck[0]];
+    }
+    ruDeckCursor = 0;
+  }
+
+  window.renderRuCard = function() {
+    const list = state.ruVocab || [];
+    if (!list.length) return;
+    if (ruShuffledDeck.length !== list.length || ruDeckCursor >= ruShuffledDeck.length) {
+      rebuildRuDeck(ruShuffledDeck[ruDeckCursor - 1] ?? -1);
+    }
+    const idx = ruShuffledDeck[ruDeckCursor];
+    const item = list[idx];
+    if (!item) return;
+    document.getElementById("ru-front").textContent = item.w;
+    document.getElementById("ru-back").textContent = item.d;
+    document.getElementById("ru-back").style.opacity = "0";
+  };
+
+  window.answerRuCard = function() {
+    ruDeckCursor++;
+    renderRuCard();
+  };
+
+})();

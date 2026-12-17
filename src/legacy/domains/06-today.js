@@ -510,3 +510,118 @@ function claimBudgetBonus() {
     earnAction(10, `Уложилась в бюджет ${state.dailyBudget || 300} ₽`);
   }
 }
+
+// --- Режим «Одно дело», горизонтальный свайп задач и полоска калорий ---
+(function() {
+  // ---------- 5. "ОДНО ДЕЛО" (RANDOM NON-MED TASK + DYNAMIC LABEL) ----------
+  let currentRandomFocusTaskId = null;
+  function pickRandomNonMedTask(todayTasks) {
+    const pool = todayTasks.filter(t => !t.done && !t.medKey);
+    if (!pool.length) return null;
+    if (pool.length === 1) return pool[0];
+    const filtered = pool.filter(t => t.id !== currentRandomFocusTaskId);
+    const pickFrom = filtered.length ? filtered : pool;
+    const chosen = pickFrom[Math.floor(Math.random() * pickFrom.length)];
+    currentRandomFocusTaskId = chosen.id;
+    return chosen;
+  }
+
+  window.toggleSingleFocusMode = function() {
+    singleFocusMode = !singleFocusMode;
+    if (singleFocusMode) {
+      const td = todayStr();
+      const todayTasks = state.tasks.filter(t => t.date === td);
+      pickRandomNonMedTask(todayTasks);
+    }
+    renderToday();
+  };
+  window.rerollSingleFocusTask = function() {
+    const td = todayStr();
+    const todayTasks = state.tasks.filter(t => t.date === td);
+    pickRandomNonMedTask(todayTasks);
+    renderToday();
+  };
+
+  TodayScreen.after(function () {
+    applyCalorieVisibility();
+    syncMaleCycleVisibility();
+
+    const btn = document.getElementById("btn-adhd-focus");
+    if (btn) btn.textContent = singleFocusMode ? "Дела на сегодня" : "Одно дело";
+
+    if (singleFocusMode) {
+      const td = todayStr();
+      const todayTasks = state.tasks.filter(t => t.date === td);
+      const nonMedPending = todayTasks.filter(t => !t.done && !t.medKey);
+      const focusPane = document.getElementById("single-focus-pane");
+      if (!focusPane) return;
+
+      let chosen = nonMedPending.find(t => t.id === currentRandomFocusTaskId);
+      if (!chosen && nonMedPending.length) chosen = pickRandomNonMedTask(todayTasks);
+      if (!chosen) {
+        focusPane.innerHTML = `
+          <div class="sub-card" style="text-align:center; padding:18px;">
+            <div style="font-size:15px; font-weight:800; margin-bottom:4px;">Свободных дел на сегодня нет</div>
+            <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Все обычные задачи закрыты (лекарства отображаются в общем списке по времени).</div>
+            <button class="btn btn-ghost btn-sm" onclick="toggleSingleFocusMode()">Открыть дела на сегодня</button>
+          </div>`;
+      } else {
+        focusPane.innerHTML = `
+          <div class="sub-card" style="padding:16px; border-color:var(--accent-soft);">
+            <div style="font-size:10.5px; color:var(--accent-soft); font-weight:700; text-transform:uppercase; margin-bottom:6px;">Случайное дело из списка (осталось ${nonMedPending.length})</div>
+            <div style="font-size:16px; font-weight:800; margin-bottom:6px;">${escapeHtml(chosen.name)}</div>
+            <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:12px;">${chosen.time ? "Ко времени: " + chosen.time + " · " : ""}${chosen.pts ? "+" + formatPts(chosen.pts) + " б." : "Без баллов"}</div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <button class="btn" onclick="toggleTask(${chosen.id}); rerollSingleFocusTask();">Выполнить</button>
+              <button class="btn btn-ghost" onclick="rerollSingleFocusTask()">Другое дело</button>
+            </div>
+          </div>`;
+      }
+    }
+  });
+
+
+  // ---------- 15. STRICT HORIZONTAL-ONLY TASK SWIPE (NO ACCIDENTAL SCROLL TRIGGERS) ----------
+  let _tSwipeX = 0, _tSwipeY = 0;
+  window.tTouchStart = function(e, id) {
+    if (!e.changedTouches || !e.changedTouches.length) return;
+    _tSwipeX = e.changedTouches[0].clientX;
+    _tSwipeY = e.changedTouches[0].clientY;
+  };
+  window.tTouchEnd = function(e, id) {
+    if (!e.changedTouches || !e.changedTouches.length) return;
+    const dx = e.changedTouches[0].clientX - _tSwipeX;
+    const dy = e.changedTouches[0].clientY - _tSwipeY;
+    // Trigger ONLY on a deliberate, almost-flat horizontal swipe (>= 110px sideways, <= 30px vertically)
+    if (Math.abs(dy) > 30 || Math.abs(dx) < 110 || Math.abs(dx) < Math.abs(dy) * 3) return;
+    if (dx > 110) toggleTask(id);
+    else if (dx < -110) postponeTask(id);
+  };
+
+
+  // ---------- 4. CALORIE PROGRESS BAR (REPLACING INTERACTIVE RANGE SLIDER) ----------
+  function updateTodayKcalBarV12() {
+    const bar = document.getElementById("kcal-day-bar");
+    if (!bar || typeof getKbzhuTargets !== "function") return;
+    const td = todayStr();
+    const tgt = getKbzhuTargets(td);
+    const list = (state.foodLog || []).filter(e => e.date === td);
+    const eatenK = list.reduce((s, it) => s + (it.kcal || 0), 0);
+    const targetK = Math.max(1, tgt.targetKcal || 1500);
+    const pct = Math.min(100, Math.max(0, Math.round((eatenK / targetK) * 100)));
+    bar.style.width = pct + "%";
+    bar.style.background = eatenK > targetK * 1.05
+      ? "var(--danger)"
+      : "linear-gradient(90deg, var(--accent-btn), var(--accent-mid))";
+  }
+
+  if (typeof window.renderTodayKcalWidget === "function") {
+    const _origKcalW = window.renderTodayKcalWidget;
+    window.renderTodayKcalWidget = function() {
+      _origKcalW();
+      updateTodayKcalBarV12();
+    };
+  }
+  TodayScreen.after(updateTodayKcalBarV12);
+  setTimeout(updateTodayKcalBarV12, 300);
+})();
