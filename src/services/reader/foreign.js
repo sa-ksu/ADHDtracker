@@ -427,7 +427,7 @@
     const area = document.getElementById("reader-text-area");
     if (!area) return;
     const wsBox = document.getElementById("reader-workspace-box");
-    if (wsBox) wsBox.classList.toggle("scroll-mode", wsBox.classList.contains("is-fullscreen") && readerFlowMode === "scroll");
+    if (wsBox) wsBox.classList.toggle("scroll-mode", readerFlowMode === "scroll");
     area.style.fontSize = readerFontSize + "px";
 
     const text = ch.text || "";
@@ -476,6 +476,11 @@
     const pct = Math.min(100, Math.round(((readerFlowMode === "pages" ? pageEnd : offset) / totalLen) * 100));
     const badge = document.getElementById("reader-pct-badge");
     if (badge) badge.textContent = pct + "%";
+    const fsTitle = document.getElementById("rdr-fs-topbar-title");
+    if (fsTitle) fsTitle.textContent = `${b.title || "Книга"} · ${ch.title || ""}`;
+    const fsPct = document.getElementById("rdr-fs-topbar-pct");
+    if (fsPct) fsPct.textContent = pct + "%";
+    if (typeof applyActiveReaderTheme === "function") applyActiveReaderTheme();
     if (typeof updateTimeTimerUI === "function") updateTimeTimerUI();
   };
 

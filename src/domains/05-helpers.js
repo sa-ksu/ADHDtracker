@@ -68,28 +68,28 @@ function buildContextualHelperPhrase(h) {
 
   if (h.persona === "akakiy") {
     pool.push(
-      `Акакий всё запер на ключ, даже те крошки, что закатились под плинтус, пусть лежат до часа икс.`,
-      `Ещё один маленький шаг — и в сундучке звякнет, Акакий сам слышал, как оно звякнуло.`,
+      `Все записи сохранены.`,
+      `Остался один шаг до выполнения цели.`,
       `Каждый сэкономленный рубль и каждое дожатое до конца дело — всё в копилку, всё к нам.`,
-      `Акакий посчитал по пальцам и по бумажкам: не хватает совсем чуть-чуть, а потом можно выдохнуть.`,
+      `До завершения плана осталось немного.`,
       `Не надо геройств на пустой желудок, ${addr}, тихонько дотянем до нормы и разойдёмся по углам.`,
-      `Акакий видел, как вы смотрели на лишнее — не надо, оно кусается, у нас своё есть.`,
-      `Один крошечный пункт вычеркнем — и на душе станет посвободнее, Акакий проверял.`,
-      `Всё до копейки, всё до единого очка — Акакий никому чужому не отдаст ни крошки.`,
-      `Чуть-чуть потерпите, ${addr}, ещё полшага, и Акакий выдаст вам заслуженную награду.`
+      `Лучше удержаться в рамках дневного бюджета.`,
+      `Можно закрыть один короткий пункт из списка.`,
+      `Учёт расходов и задач актуален.`,
+      `Осталось немного до закрытия дневного плана.`
     );
     if (remBudget <= 80) pool.push(`Шёпотом, чтобы никто не сглазил: лимит почти у самого дна (осталось ${Math.max(0, remBudget)} ₽), не тяните руку за добавкой.`);
     if (state.dayMode === "survival" || hr >= 22 || hr < 5) {
       pool.push(
-        `Руки не поднимаются, глаза слипаются? Включайте «Выживание», Акакий прикроет тылы и никому ни полслова.`,
+        `Если сил мало, можно включить «Лёгкий» режим и оставить только важное.`,
         `Вы сегодня устали, ${addr}? Надо себя беречь, иначе кто будет заботиться о бедном Акакие?`
       );
     }
     if (pending.length > 0) {
       pool.push(
-        `Акакий скребётся в дверь: одно маленькое дело сейчас избавит от большого воя к полуночи.`,
-        `Если день пошёл наперекосяк, Акакий всё равно соберёт по нитке то, что уцелело.`,
-        `Акакий притих в углу и ждёт знака: делаем ещё капельку или закругляем лавочку на сегодня?`
+        `Лучше закрыть одну задачу сейчас, чтобы не оставлять на вечер.`,
+        `Если день тяжёлый, оставьте только обязательные дела.`,
+        `Продолжаем по плану или завершаем дела на сегодня?`
       );
     }
   } else if (h.persona === "jarvis") {
@@ -421,7 +421,7 @@ function requestPhoneNotifications() {
       const sym = curSym();
       if (p === "alfred") return `${addr}, мы вышли за дневной бюджет на ${over} ${sym}. Предлагаю придержать траты до завтра.`;
       if (p === "jarvis") return `Внимание, ${addr}: превышение дневного лимита на ${over} ${sym}.`;
-      if (p === "akakiy") return `${addr}! Вышли за бюджет на целых ${over} ${sym}, Акакий всё подсчитал!`;
+      if (p === "akakiy") return `Превышение дневного бюджета на ${over} ${sym}.`;
       return `Бюджет дня превышен на ${over} ${sym}.`;
     }
     if (eventType === "day_complete") {
@@ -515,71 +515,4 @@ function requestPhoneNotifications() {
     }
   }
   setInterval(checkScheduledButlerReminders, 30000);
-
-
-  // ---------- 3. TIME-AWARE, MEDICATION & DOCTOR AWARE HELPERS (ALFRED & OTHERS) ----------
-  window.buildContextualHelperPhrase = function() {
-    const now = new Date();
-    const hr = now.getHours();
-    const minsNow = hr * 60 + now.getMinutes();
-    const td = todayStr();
-
-    // 1. Time-of-day greeting
-    let greet = "Добрый день";
-    if (hr >= 6 && hr < 12) greet = "Доброе утро";
-    else if (hr >= 18 && hr < 23) greet = "Добрый вечер";
-    else if (hr >= 23 || hr < 6) greet = "Уже поздно";
-
-    // 2. Priority check: due / overdue medication today
-    const dueMedTasks = (state.tasks || []).filter(t => !t.done && t.date === td && (t.isMed || t.cat === "Лекарства" || (t.title || "").toLowerCase().includes("приём:")));
-    if (dueMedTasks.length) {
-      const overdue = dueMedTasks.find(t => {
-        if (!t.time) return true;
-        const [mh, mm] = t.time.split(":").map(Number);
-        return (mh * 60 + (mm || 0)) <= minsNow + 30;
-      });
-      if (overdue) {
-        return `${greet}. Напоминаю про лекарство: «${overdue.title}»${overdue.time ? ` (${overdue.time})` : ""}. Не забудь отметить приём.`;
-      }
-    }
-
-    // 3. Open doctor items / appointments
-    const openDocs = (state.doctors || []).filter(d => (d.groups || []).some(g => (g.items && g.items.length) ? g.items.some(i => !i.done) : !g.done));
-    const openTasks = (state.tasks || []).filter(t => !t.done && (!t.date || t.date === td) && !t.isMed);
-
-    // 4. Late night: gentle wind-down
-    if (hr >= 23 || hr < 6) {
-      if (openTasks.length) return `${greet}. Осталось дел: ${openTasks.length}, но сейчас лучше отдохнуть — перенесём на утро.`;
-      return `${greet}. На сегодня всё закрыто, пора отдыхать.`;
-    }
-
-    // 5. Morning (06:00 - 11:59)
-    if (hr >= 6 && hr < 12) {
-      if (openTasks.length) {
-        const first = openTasks[0].title;
-        return `${greet}! На сегодня запланировано дел: ${openTasks.length}. Можно начать с «${first}».`;
-      }
-      if (openDocs.length) {
-        return `${greet}! Список дел пока пуст, но есть незакрытые пункты у врача: ${openDocs[0].name}.`;
-      }
-      return `${greet}! План на сегодня пока свободен — добавь пару главных задач на день.`;
-    }
-
-    // 6. Evening (18:00 - 22:59)
-    if (hr >= 18 && hr < 23) {
-      if (openTasks.length) {
-        return `${greet}. До конца дня осталось ${openTasks.length} дел(а), например «${openTasks[0].title}». Закроем хотя бы одно?`;
-      }
-      return `${greet}. Все сегодняшние дела закрыты — отличный результат, можно спокойно выдохнуть.`;
-    }
-
-    // 7. Daytime (12:00 - 17:59)
-    if (openTasks.length) {
-      return `${greet}. В плане на сегодня ещё ${openTasks.length} дел(а). Следующее по списку: «${openTasks[0].title}».`;
-    }
-    if (openDocs.length) {
-      return `${greet}. Основные дела сделаны. Напоминаю, что у врача «${openDocs[0].name}» ещё есть открытые пункты.`;
-    }
-    return `${greet}. На сегодня всё выполнено, идём строго по графику.`;
-  };
 })();

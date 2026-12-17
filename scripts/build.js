@@ -30,8 +30,8 @@ write("www/js/bundled.js", [
 write("www/js/core.js", [
   "00-utils.js",
   "01-themes.js",
-  "03-state.js",
-  "02-themes-engine.js",
+  "02-state.js",
+  "03-themes-engine.js",
   "04-points.js",
   "05-helpers.js",
   "06-today.js",

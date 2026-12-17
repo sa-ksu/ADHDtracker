@@ -90,13 +90,13 @@
     const dueMeds = (state.tasks || []).filter((t) => !t.done && t.date === td && !!t.medKey);
 
     if (dueMeds.length) {
-      if (p === "akakiy") return `Ой, ${addr}, Акакий на часы глянул — не забудьте принять «${dueMeds[0].name}»!`;
+      if (p === "akakiy") return `Напоминание: пора принять «${dueMeds[0].name}».`;
       if (p === "jarvis") return `${addr}, активное напоминание о приёме препарата: ${dueMeds[0].name}.`;
       return `Позвольте напомнить, ${addr}: пора принять «${dueMeds[0].name}».`;
     }
     if (hr >= 18) {
       if (!openTasks.length) {
-        if (p === "akakiy") return `Всё-всё закрыто, ${addr}! Акакий счастлив, можно отдыхать со спокойной душой.`;
+        if (p === "akakiy") return `Все дела на сегодня выполнены.`;
         if (p === "jarvis") return `Добрый вечер, ${addr}. План дня выполнен полностью.`;
         return `Добрый вечер, ${addr}. Безупречный день — все задачи закрыты.`;
       }
@@ -106,7 +106,7 @@
       return `Добрый вечер, ${addr}. На сегодня ещё значатся: ${names}.`;
     }
     if (openTasks.length) {
-      if (p === "akakiy") return `${addr}, Акакий всё записал: в плане ${openTasks.length} дел, начнём с «${openTasks[0].name}»?`;
+      if (p === "akakiy") return `В плане ${openTasks.length} дел. Следующее: «${openTasks[0].name}».`;
       if (p === "jarvis") return `${addr}, активных задач: ${openTasks.length}. Приоритет: «${openTasks[0].name}».`;
       return `К вашим услугам, ${addr}. В плане на сегодня ${openTasks.length} дел, ближайшее — «${openTasks[0].name}».`;
     }

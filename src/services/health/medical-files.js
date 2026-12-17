@@ -49,7 +49,16 @@
     } catch (e) {}
   }
 
-  // ---------- 2. HELPERS & STATE ----------
+  // ---------- 2. CLEAN SVG ICONS & STATE ----------
+  const SVG_FOLDER = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
+  const SVG_SUBFOLDER = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 10 20 15 15 20"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/></svg>';
+  const SVG_FILE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
+  const SVG_IMG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>';
+  const SVG_MOVE = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><polyline points="12 11 15 14 12 17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>';
+  const SVG_UPLOAD = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+  const SVG_CHEV_DOWN = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
+  const SVG_CHEV_RIGHT = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>';
+
   const collapsedMedFolders = new Set();
   let _pendingUploadFile = null;
   let _pendingPresetFolderId = "";
@@ -66,10 +75,10 @@
     const topFolders = state.medFolders.filter((f) => !f.parentId);
     let opts = `<option value=""${!selectedId ? " selected" : ""}>Без папки (общий список)</option>`;
     topFolders.forEach((fol) => {
-      opts += `<option value="${escapeHtml(fol.id)}"${selectedId === fol.id ? " selected" : ""}>📁 ${escapeHtml(fol.name)}</option>`;
+      opts += `<option value="${escapeHtml(fol.id)}"${selectedId === fol.id ? " selected" : ""}>${escapeHtml(fol.name)}</option>`;
       const subs = state.medFolders.filter((s) => s.parentId === fol.id);
       subs.forEach((sf) => {
-        opts += `<option value="${escapeHtml(sf.id)}"${selectedId === sf.id ? " selected" : ""}>&nbsp;&nbsp;&nbsp;↳ ${escapeHtml(sf.name)}</option>`;
+        opts += `<option value="${escapeHtml(sf.id)}"${selectedId === sf.id ? " selected" : ""}>— ${escapeHtml(sf.name)}</option>`;
       });
     });
     if (allowNewOption) {
@@ -91,25 +100,19 @@
             <button type="button" class="btn btn-ghost btn-pill" onclick="closeMedUploadModal()">✕</button>
           </div>
           <div id="mu-file-meta" style="font-size:11.5px; color:var(--text-muted); margin-bottom:10px;"></div>
-          <div class="field">
-            <label>Название</label>
-            <input type="text" id="mu-title" placeholder="Например: Общий анализ крови">
+          <label class="label">Название</label>
+          <input type="text" id="mu-title" class="input" placeholder="Например: Общий анализ крови">
+          <label class="label">Дата</label>
+          <input type="date" id="mu-date" class="input">
+          <label class="label">Папка</label>
+          <select id="mu-folder" class="select" onchange="onMedUploadFolderChange()"></select>
+          <div id="mu-new-folder-wrap" style="display:none;">
+            <label class="label">Название новой папки</label>
+            <input type="text" id="mu-new-folder-name" class="input" placeholder="Например: Терапевт или УЗИ">
           </div>
-          <div class="field">
-            <label>Дата</label>
-            <input type="date" id="mu-date">
-          </div>
-          <div class="field">
-            <label>Папка</label>
-            <select id="mu-folder" onchange="onMedUploadFolderChange()"></select>
-          </div>
-          <div class="field" id="mu-new-folder-wrap" style="display:none;">
-            <label>Название новой папки</label>
-            <input type="text" id="mu-new-folder-name" placeholder="Например: Терапевт или УЗИ">
-          </div>
-          <div style="display:flex; gap:8px; margin-top:12px;">
-            <button type="button" class="btn btn-ghost" style="flex:1;" onclick="closeMedUploadModal()">Отмена</button>
-            <button type="button" class="btn btn-primary" style="flex:1;" onclick="confirmMedFileUpload()">Сохранить</button>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px;">
+            <button type="button" class="btn btn-ghost" onclick="closeMedUploadModal()">Отмена</button>
+            <button type="button" class="btn" onclick="confirmMedFileUpload()">Сохранить</button>
           </div>
         </div>`;
       document.body.appendChild(wrap);
@@ -127,13 +130,11 @@
             <button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-med-folder-create')">✕</button>
           </div>
           <div id="mfc-quick-wrap" style="margin-bottom:10px;"></div>
-          <div class="field">
-            <label id="mfc-label">Своё название</label>
-            <input type="text" id="mfc-name" placeholder="Например: Стоматолог, Гинеколог">
-          </div>
-          <div style="display:flex; gap:8px; margin-top:12px;">
-            <button type="button" class="btn btn-ghost" style="flex:1;" onclick="closeModal('modal-med-folder-create')">Отмена</button>
-            <button type="button" class="btn btn-primary" style="flex:1;" onclick="confirmCreateMedicalFolder()">Создать</button>
+          <label class="label" id="mfc-label">Название папки</label>
+          <input type="text" id="mfc-name" class="input" placeholder="Например: Стоматолог, Гинеколог">
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px;">
+            <button type="button" class="btn btn-ghost" onclick="closeModal('modal-med-folder-create')">Отмена</button>
+            <button type="button" class="btn" onclick="confirmCreateMedicalFolder()">Создать</button>
           </div>
         </div>`;
       document.body.appendChild(wrap);
@@ -150,18 +151,16 @@
             <span>Переместить файл</span>
             <button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-med-move')">✕</button>
           </div>
-          <div id="mm-file-name" style="font-size:12.5px; font-weight:700; margin-bottom:10px;"></div>
-          <div class="field">
-            <label>Выберите папку</label>
-            <select id="mm-folder" onchange="onMedMoveFolderChange()"></select>
+          <div id="mm-file-name" style="font-size:13px; font-weight:700; margin-bottom:10px;"></div>
+          <label class="label">Папка назначения</label>
+          <select id="mm-folder" class="select" onchange="onMedMoveFolderChange()"></select>
+          <div id="mm-new-folder-wrap" style="display:none;">
+            <label class="label">Название новой папки</label>
+            <input type="text" id="mm-new-folder-name" class="input" placeholder="Например: Кардиолог">
           </div>
-          <div class="field" id="mm-new-folder-wrap" style="display:none;">
-            <label>Название новой папки</label>
-            <input type="text" id="mm-new-folder-name" placeholder="Например: Кардиолог">
-          </div>
-          <div style="display:flex; gap:8px; margin-top:12px;">
-            <button type="button" class="btn btn-ghost" style="flex:1;" onclick="closeModal('modal-med-move')">Отмена</button>
-            <button type="button" class="btn btn-primary" style="flex:1;" onclick="confirmMoveMedicalFile()">Переместить</button>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px;">
+            <button type="button" class="btn btn-ghost" onclick="closeModal('modal-med-move')">Отмена</button>
+            <button type="button" class="btn" onclick="confirmMoveMedicalFile()">Переместить</button>
           </div>
         </div>`;
       document.body.appendChild(wrap);
@@ -225,15 +224,15 @@
       );
       if (quickWrap) {
         quickWrap.innerHTML = presets.length
-          ? `<div style="font-size:11.5px; color:var(--text-muted); margin-bottom:6px;">Быстрый выбор:</div>
+          ? `<label class="label">Быстрый выбор</label>
              <div style="display:flex; flex-wrap:wrap; gap:6px;">
-               ${presets.map((p) => `<button type="button" class="btn btn-ghost btn-pill" style="font-size:11.5px; padding:4px 10px;" onclick="quickCreateMedFolder('${escapeHtml(p).replace(/'/g, "\\'")}')">+ ${escapeHtml(p)}</button>`).join("")}
+               ${presets.map((p) => `<button type="button" class="seg-pill" style="padding:5px 11px; font-size:11.5px;" onclick="quickCreateMedFolder('${escapeAttr(p)}')">+ ${escapeHtml(p)}</button>`).join("")}
              </div>`
           : "";
       }
     } else {
       if (titleEl) titleEl.textContent = "Новая папка врача";
-      if (labelEl) labelEl.textContent = "Или введите своё название";
+      if (labelEl) labelEl.textContent = "Своё название";
       if (nameEl) nameEl.placeholder = "Например: Стоматолог, Гинеколог";
 
       const existingTopNames = new Set(
@@ -251,9 +250,9 @@
 
       if (quickWrap) {
         quickWrap.innerHTML = doctorNames.length
-          ? `<div style="font-size:11.5px; color:var(--text-muted); margin-bottom:6px;">Создать из ваших врачей (в один клик):</div>
+          ? `<label class="label">Создать из списка врачей</label>
              <div style="display:flex; flex-wrap:wrap; gap:6px;">
-               ${doctorNames.map((nm) => `<button type="button" class="btn btn-ghost btn-pill" style="font-size:11.5px; padding:4px 10px;" onclick="quickCreateMedFolder('${escapeHtml(nm).replace(/'/g, "\\'")}')">📁 ${escapeHtml(nm)}</button>`).join("")}
+               ${doctorNames.map((nm) => `<button type="button" class="seg-pill" style="padding:5px 11px; font-size:11.5px;" onclick="quickCreateMedFolder('${escapeAttr(nm)}')">+ ${escapeHtml(nm)}</button>`).join("")}
              </div>`
           : "";
       }
@@ -292,7 +291,7 @@
     renderMedicalFilesList();
   };
 
-  // ---------- 4. UPLOAD MODAL (NO MANUAL FOLDER NUMBERS, ONE STEP) ----------
+  // ---------- 4. UPLOAD MODAL (SINGLE WINDOW, NATIVE SELECT) ----------
   window.closeMedUploadModal = function () {
     _pendingUploadFile = null;
     closeModal("modal-med-upload");
@@ -454,7 +453,7 @@
     showToast("Файл перемещён");
   };
 
-  // ---------- 6. RENDER LIST WITH DIRECT "+ ФАЙЛ" IN EVERY FOLDER ----------
+  // ---------- 6. CLEAN RENDER LIST ----------
   window.renderMedicalFilesList = function () {
     ensureMedFolders();
     const files = [...state.medicalFiles].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
@@ -463,24 +462,29 @@
     if (cntEl) cntEl.textContent = files.length;
     if (!box) return;
 
-    const renderFileRow = (f) => `
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:6px 0; border-bottom:1px solid var(--border-color);">
-        <div style="min-width:0; flex:1; cursor:pointer;" onclick="openMedicalFileViewer(${f.id})">
-          <div style="font-weight:700; font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(f.title)}</div>
-          <div style="font-size:10.5px; color:var(--text-muted);">${escapeHtml(f.date || "")} · ${escapeHtml(f.sizeLabel || "")}</div>
-        </div>
-        <div style="display:flex; gap:4px; flex-shrink:0;">
-          <button type="button" class="btn btn-ghost btn-pill" style="padding:3px 7px; font-size:10px;" title="Переместить в папку" onclick="openMoveMedFileModal(${f.id})">В папку</button>
-          <button type="button" class="btn btn-ghost btn-pill" style="padding:3px 8px; font-size:10.5px;" onclick="openMedicalFileViewer(${f.id})">Открыть</button>
-          <button type="button" class="mini-icon" style="width:24px; height:24px; font-size:10.5px;" onclick="deleteMedicalFile(${f.id})">✕</button>
-        </div>
-      </div>`;
+    const renderFileRow = (f) => {
+      const icon = f.mime && f.mime.startsWith("image/") ? SVG_IMG : SVG_FILE;
+      return `
+        <div class="med-file-row">
+          <div class="med-file-main" onclick="openMedicalFileViewer(${f.id})">
+            <span class="med-file-icon">${icon}</span>
+            <div style="min-width:0; flex:1;">
+              <div class="med-file-title">${escapeHtml(f.title)}</div>
+              <div class="med-file-meta">${escapeHtml(f.date || "")} · ${escapeHtml(f.sizeLabel || "")}</div>
+            </div>
+          </div>
+          <div class="med-folder-actions">
+            <button type="button" class="mini-icon" title="Переместить в папку" onclick="openMoveMedFileModal(${f.id})">${SVG_MOVE}</button>
+            <button type="button" class="mini-icon" title="Удалить" onclick="deleteMedicalFile(${f.id})">✕</button>
+          </div>
+        </div>`;
+    };
 
     const topFolders = state.medFolders.filter((f) => !f.parentId);
     let html = `
-      <div style="display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap;">
-        <button type="button" class="btn btn-ghost btn-pill" style="font-size:11px; padding:4px 9px;" onclick="createMedicalFolder('')">+ Папка врача</button>
-        <button type="button" class="btn btn-ghost btn-pill" style="font-size:11px; padding:4px 9px;" onclick="openHealthTemplatesModal()">Шаблоны чекапов и прививок</button>
+      <div class="med-toolbar">
+        <button type="button" class="btn btn-ghost btn-pill" onclick="createMedicalFolder('')">+ Папка врача</button>
+        <button type="button" class="btn btn-ghost btn-pill" onclick="openHealthTemplatesModal()">Шаблоны чекапов</button>
       </div>`;
 
     topFolders.forEach((fol) => {
@@ -491,43 +495,46 @@
 
       html += `
         <div class="med-folder-card">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:${isCollapsed ? "0" : "6px"};">
-            <div style="display:flex; align-items:center; gap:5px; min-width:0; flex:1; cursor:pointer;" onclick="toggleMedFolderCollapse('${fol.id}')">
-              <span style="font-size:11px; color:var(--text-muted);">${isCollapsed ? "▸" : "▾"}</span>
-              <strong style="font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">📁 ${escapeHtml(fol.name)}</strong>
-              <span style="font-size:11px; color:var(--text-muted);">(${totalInFolder})</span>
+          <div class="med-folder-head">
+            <div class="med-folder-toggle" onclick="toggleMedFolderCollapse('${fol.id}')">
+              <span style="color:var(--text-muted); display:inline-flex;">${isCollapsed ? SVG_CHEV_RIGHT : SVG_CHEV_DOWN}</span>
+              <span class="med-folder-icon">${SVG_FOLDER}</span>
+              <span class="med-folder-name">${escapeHtml(fol.name)}</span>
+              <span class="med-count-pill">${totalInFolder}</span>
             </div>
-            <div style="display:flex; gap:4px; flex-shrink:0;">
-              <button type="button" class="btn btn-ghost btn-pill" style="padding:2px 7px; font-size:10px;" onclick="triggerUploadToMedFolder('${fol.id}')">+ Файл</button>
-              <button type="button" class="btn btn-ghost btn-pill" style="padding:2px 7px; font-size:10px;" onclick="createMedicalFolder('${fol.id}')">+ Подпапка</button>
-              <button type="button" class="mini-icon" style="width:22px; height:22px; font-size:10px;" onclick="deleteMedicalFolder('${fol.id}')">✕</button>
+            <div class="med-folder-actions">
+              <button type="button" class="btn btn-ghost btn-pill" style="padding:3px 9px; font-size:11px;" title="Загрузить файл в эту папку" onclick="triggerUploadToMedFolder('${fol.id}')">+ Файл</button>
+              <button type="button" class="mini-icon" title="Создать подпапку" onclick="createMedicalFolder('${fol.id}')">${SVG_SUBFOLDER}</button>
+              <button type="button" class="mini-icon" title="Удалить папку" onclick="deleteMedicalFolder('${fol.id}')">✕</button>
             </div>
           </div>
           ${isCollapsed ? "" : `
-            ${folFiles.length ? folFiles.map(renderFileRow).join("") : (!subs.length ? `<div style="font-size:11px; color:var(--text-muted); padding:2px 0;">Пока пусто — нажмите «+ Файл»</div>` : "")}
-            ${subs.map((sf) => {
-              const sfFiles = files.filter((f) => f.folderId === sf.id);
-              return `
-                <div class="med-subfolder-card">
-                  <div style="display:flex; justify-content:space-between; align-items:center; gap:4px; margin-bottom:3px;">
-                    <span style="font-size:12px; font-weight:700; color:var(--accent-soft);">↳ ${escapeHtml(sf.name)} <span style="font-weight:400; color:var(--text-muted);">(${sfFiles.length})</span></span>
-                    <div style="display:flex; gap:4px; flex-shrink:0;">
-                      <button type="button" class="btn btn-ghost btn-pill" style="padding:1px 6px; font-size:9.5px;" onclick="triggerUploadToMedFolder('${sf.id}')">+ Файл</button>
-                      <button type="button" class="mini-icon" style="width:20px; height:20px; font-size:9.5px;" onclick="deleteMedicalFolder('${sf.id}')">✕</button>
+            <div class="med-folder-body">
+              ${folFiles.length ? folFiles.map(renderFileRow).join("") : (!subs.length ? `<div class="med-empty-hint">В папке пока нет файлов</div>` : "")}
+              ${subs.map((sf) => {
+                const sfFiles = files.filter((f) => f.folderId === sf.id);
+                return `
+                  <div class="med-subfolder-card">
+                    <div class="med-subfolder-head">
+                      <span class="med-subfolder-name">${SVG_SUBFOLDER} ${escapeHtml(sf.name)} <span class="med-count-pill">${sfFiles.length}</span></span>
+                      <div class="med-folder-actions">
+                        <button type="button" class="mini-icon" style="width:24px; height:24px;" title="Добавить файл в подпапку" onclick="triggerUploadToMedFolder('${sf.id}')">${SVG_UPLOAD}</button>
+                        <button type="button" class="mini-icon" style="width:24px; height:24px; font-size:10px;" title="Удалить подпапку" onclick="deleteMedicalFolder('${sf.id}')">✕</button>
+                      </div>
                     </div>
-                  </div>
-                  ${sfFiles.length ? sfFiles.map(renderFileRow).join("") : `<div style="font-size:10.5px; color:var(--text-muted);">Пусто</div>`}
-                </div>`;
-            }).join("")}
+                    ${sfFiles.length ? sfFiles.map(renderFileRow).join("") : `<div class="med-empty-hint">Пусто</div>`}
+                  </div>`;
+              }).join("")}
+            </div>
           `}
         </div>`;
     });
 
     const unfiled = files.filter((f) => !f.folderId || !state.medFolders.some((fol) => fol.id === f.folderId));
     if (unfiled.length) {
-      html += `<div style="font-size:11px; color:var(--text-muted); margin:6px 0 3px;">Без папки:</div>` + unfiled.map(renderFileRow).join("");
+      html += `<div class="med-section-label">Без папки</div>` + unfiled.map(renderFileRow).join("");
     } else if (!topFolders.length) {
-      html += `<div style="font-size:11.5px; color:var(--text-muted); text-align:center; padding:8px;">Создайте папку врача или загрузите фото/PDF анализа.</div>`;
+      html += `<div class="med-empty-hint" style="text-align:center; padding:10px 4px;">Создайте папку врача или загрузите фото или PDF анализа.</div>`;
     }
     box.innerHTML = html;
   };

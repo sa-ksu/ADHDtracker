@@ -50,7 +50,7 @@ function openMorningCheckin() {
   const tdInfo = getCycleDayAndPhase(todayStr());
   const hintEl = document.getElementById("morning-cycle-hint");
   if (tdInfo.isPeriod || tdInfo.isPms) {
-    hintEl.textContent = `Сегодня ${tdInfo.day}-й день цикла (${tdInfo.phase}). Можно включить режим «Выживание» и сократить норму новых слов вдвое.`;
+    hintEl.textContent = `Сегодня ${tdInfo.day}-й день цикла (${tdInfo.phase}). Можно включить «Лёгкий» режим и сократить норму новых слов вдвое.`;
   } else {
     hintEl.textContent = `Сегодня ${tdInfo.day}-й день цикла (${tdInfo.phase}). Выбери темп по текущему запасу энергии:`;
   }
@@ -63,7 +63,7 @@ function renderToday() {
     ? `${focusQuest.title} (${Math.round((focusQuest.cur / Math.max(1, focusQuest.target)) * 100)}%)`
     : "Выбрать цель в разделе «Ориентиры»";
 
-  const modeLabels = { survival: "Выживание", normal: "Обычный", turbo: "Турбо" };
+  const modeLabels = { survival: "Лёгкий", normal: "Обычный", turbo: "Активный" };
   document.getElementById("mode-pill-btn").textContent = modeLabels[state.dayMode] || "Обычный";
   document.getElementById("btn-adhd-focus").classList.toggle("active", singleFocusMode);
 

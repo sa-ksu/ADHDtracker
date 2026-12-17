@@ -44,3 +44,14 @@ test("www/index.html preserves all core modal dialogs", () => {
     assert.ok(html.includes(`id="${id}"`), `missing ${id} in www/index.html`);
   }
 });
+
+test("APP_VERSION in cloud-sync.js, www/index.html and build-apk.yml match package.json", () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+  const v = pkg.version;
+  const syncJs = fs.readFileSync(path.join(root, "src/services/sync/cloud-sync.js"), "utf8");
+  const html = fs.readFileSync(path.join(root, "www/index.html"), "utf8");
+  const wf = fs.readFileSync(path.join(root, ".github/workflows/build-apk.yml"), "utf8");
+  assert.ok(syncJs.includes(`const APP_VERSION = "${v}"`), "APP_VERSION mismatch in cloud-sync.js");
+  assert.ok(html.includes(`Версия v${v}`), "Version label mismatch in www/index.html");
+  assert.ok(wf.includes(`versionName \"${v}\"`) || wf.includes(`versionName "${v}"`), "versionName mismatch in build-apk.yml");
+});

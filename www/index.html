@@ -565,10 +565,11 @@
 
         <!-- Экран 3: Чтение главы -->
         <div id="rdr-screen-read" style="display:none; flex:1; flex-direction:column;">
-          <button class="btn btn-ghost btn-pill fs-exit-float" onclick="toggleReaderFullscreen()" title="Свернуть" aria-label="Свернуть">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
-            <span>Свернуть</span>
-          </button>
+          <div class="rdr-fs-topbar" id="rdr-fs-topbar">
+            <span class="rdr-fs-topbar-title" id="rdr-fs-topbar-title">Чтение</span>
+            <span class="rdr-fs-topbar-pct" id="rdr-fs-topbar-pct">0%</span>
+            <button type="button" class="rdr-fs-close-btn" onclick="toggleReaderFullscreen()" title="Выйти из полноэкранного режима" aria-label="Выйти">✕</button>
+          </div>
           <div class="hide-in-fs" style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
             <button class="btn btn-ghost btn-pill" onclick="showReaderScreen('book')">← Главы</button>
             <span id="rdr-active-ch-title" style="font-size:12px; font-weight:700; color:var(--accent-soft); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; text-align:center;"></span>
@@ -604,18 +605,17 @@
               <button class="btn btn-ghost btn-pill" onclick="changeReaderFont(2)">А+</button>
             </div>
             <div style="display:flex; gap:4px;">
-              <button class="btn btn-ghost btn-pill" onclick="setReaderPaper('theme')">Тема</button>
-              <button class="btn btn-ghost btn-pill" onclick="setReaderPaper('sepia')">Сепия</button>
-              <button class="btn btn-ghost btn-pill" onclick="setReaderPaper('oled')">OLED</button>
+              <button class="btn btn-ghost btn-pill" id="btn-rdr-theme-picker" onclick="openReaderThemeModal()">Тема чтения</button>
             </div>
           </div>
 
           <!-- Всплывающая панель при выделении текста -->
-          <div class="reader-sel-bar hide-in-fs" id="reader-selection-bar">
-            <span id="rdr-sel-preview" style="font-size:11px; color:var(--accent-soft); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;"></span>
-            <div style="display:flex; gap:5px; flex-shrink:0;">
-              <button class="btn btn-ghost btn-pill" onclick="openInlineDictPopup(true)">+ В словарь</button>
-              <button class="btn btn-pill" onclick="openBookQuoteModal(true)">❝ В заметки</button>
+          <div class="reader-sel-bar" id="reader-selection-bar">
+            <span id="rdr-sel-preview" style="font-size:11.5px; color:var(--accent-soft); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;"></span>
+            <div style="display:flex; gap:5px; flex-shrink:0; align-items:center;">
+              <button type="button" class="btn btn-ghost btn-pill" style="padding:4px 9px; font-size:11px;" onclick="openInlineDictPopup(true)">В словарь</button>
+              <button type="button" class="btn btn-pill" style="padding:4px 9px; font-size:11px;" onclick="openBookQuoteModal(true)">В заметки</button>
+              <button type="button" class="mini-icon" style="width:24px; height:24px; font-size:11px;" onclick="hideReaderSelectionBar()">✕</button>
             </div>
           </div>
 
@@ -1047,72 +1047,134 @@
       <div class="sub-card" style="margin-bottom:10px; padding:9px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <div style="min-width:0; flex:1;">
           <div style="font-weight:700; font-size:12.5px;">Обновление приложения</div>
-          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.10.5</div>
+          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.11.0</div>
         </div>
         <button class="btn btn-ghost btn-pill" onclick="checkForAppUpdate(true)">Проверить</button>
       </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <div><label class="label">Имя</label><input type="text" id="prof-name" class="input" value="" placeholder="Твоё имя"></div>
-        <div><label class="label">Возраст</label><input type="number" id="prof-age" class="input" value="" placeholder="25"></div>
-      </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <div>
-          <label class="label">Обращение помощников</label>
-          <input type="text" id="prof-addr" class="input" list="addr-presets" placeholder="мисс / сэр / мадам">
-          <datalist id="addr-presets"><option value="мисс"><option value="сэр"><option value="мадам"></datalist>
-        </div>
-        <div><label class="label">Живой остаток на карте (₽)</label><input type="number" id="set-init-bal" class="input" value="0"></div>
-      </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;">
-        <div><label class="label">Рост (см)</label><input type="number" id="prof-height" class="input" value="" placeholder="170"></div>
-        <div><label class="label">Вес (кг)</label><input type="number" step="0.1" id="prof-weight" class="input" value="" placeholder="65"></div>
-        <div><label class="label">Цель веса (кг)</label><input type="number" step="0.1" id="prof-goal-w" class="input" value="" placeholder="60"></div>
-      </div>
-      <div style="display:grid; grid-template-columns:1.4fr 1fr; gap:8px;">
-        <div>
-          <label class="label">Режим питания и расчёта КБЖУ</label>
-          <select id="prof-kbzhu-mode" class="select">
-            <option value="lose">Похудеть (дефицит)</option>
-            <option value="maintain">Питаться на норму (поддержание)</option>
-            <option value="gain">Набрать вес (профицит)</option>
-          </select>
-        </div>
-        <div>
-          <label class="label">Дефицит / профицит (%)</label>
-          <input type="number" min="0" max="50" id="prof-deficit-pct" class="input" value="15" placeholder="15">
-        </div>
-      </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px;">
-        <div><label class="label">Шаги/день (0=авто)</label><input type="number" id="prof-steps-avg" class="input"></div>
-        <div><label class="label">Зал (раз/нед)</label><input type="number" id="prof-gym-days" class="input"></div>
-        <div><label class="label">Силовая (мин)</label><input type="number" id="prof-gym-min" class="input"></div>
-      </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <div><label class="label">Дневной бюджет (₽)</label><input type="number" id="set-daily-budget" class="input" value="300"></div>
-        <div><label class="label">Бонус за 100% дня (б.)</label><input type="number" step="any" id="set-daily-bonus" class="input" value="15"></div>
-      </div>
-      <label class="label">Акценты и стремления</label>
-      <textarea id="prof-aspirations" class="textarea" style="min-height:54px;" placeholder="Свобода, финансы, здоровье, языки..."></textarea>
 
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <div>
-          <label class="label">Пол</label>
-          <select id="prof-gender" class="select" onchange="onProfileGenderChange()">
-            <option value="female">Женский</option>
-            <option value="male">Мужской</option>
-            <option value="other">Другой / не указывать</option>
+      <div id="energy-prompt-settings-card" class="sub-card" style="margin-bottom:10px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+          <div>
+            <div style="font-weight:700; font-size:12.5px;">Утренний выбор энергии</div>
+            <div style="font-size:11px; color:var(--text-muted);">Спрашивать состояние при первом входе после указанного часа</div>
+          </div>
+          <input type="checkbox" id="chk-energy-prompt" checked onchange="updateEnergyPromptPrefs()">
+        </div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <span style="font-size:11.5px; color:var(--text-muted);">Начало дня (час):</span>
+          <select id="sel-energy-wake-hour" class="select" style="width:auto; margin:0; padding:4px 8px; font-size:12px;" onchange="updateEnergyPromptPrefs()">
+            <option value="4">с 04:00</option><option value="5">с 05:00</option><option value="6" selected>с 06:00</option>
+            <option value="7">с 07:00</option><option value="8">с 08:00</option><option value="9">с 09:00</option>
+            <option value="10">с 10:00</option><option value="11">с 11:00</option><option value="12">с 12:00</option>
           </select>
         </div>
-        <div>
-          <label class="label">Валюта</label>
-          <select id="prof-currency" class="select">
-            <option value="₽">₽ (Рубль)</option>
-            <option value="$">$ (Доллар)</option>
-            <option value="€">€ (Евро)</option>
-            <option value="₸">₸ (Тенге)</option>
-            <option value="Br">Br (Бел. рубль)</option>
+        <div style="margin-top:8px; display:flex; gap:6px;">
+          <button type="button" class="btn btn-ghost btn-sm" style="flex:1; font-size:11px;" onclick="resetContextualHints()">Показать подсказки снова</button>
+          <button type="button" id="btn-reopen-onboarding-v210" class="btn btn-ghost btn-sm" style="flex:1; font-size:11px;" onclick="closeModal('modal-settings'); if (typeof openOnboardingWizard === 'function') { openOnboardingWizard(true); setTimeout(() => { if (typeof goObStep === 'function') goObStep(2); }, 50); }">Анкета разделов</button>
+        </div>
+      </div>
+
+      <div id="today-widgets-settings-card" class="sub-card" style="margin-bottom:10px;">
+        <div style="font-weight:700; font-size:12.5px; margin-bottom:8px;">Блоки на экране «Сегодня»</div>
+        <label style="display:flex; justify-content:space-between; align-items:center; font-size:12px; margin-bottom:7px; cursor:pointer;">
+          <span>Бюджет дня</span>
+          <input type="checkbox" id="tw-chk-budget" checked onchange="saveTodayWidgetPrefs()">
+        </label>
+        <label style="display:flex; justify-content:space-between; align-items:center; font-size:12px; margin-bottom:7px; cursor:pointer;">
+          <span>Рабочие смены в календаре</span>
+          <input type="checkbox" id="tw-chk-shifts" checked onchange="saveTodayWidgetPrefs()">
+        </label>
+        <label style="display:flex; justify-content:space-between; align-items:center; font-size:12px; margin-bottom:7px; cursor:pointer;">
+          <span>Цитата дня</span>
+          <input type="checkbox" id="tw-chk-quotes" checked onchange="saveTodayWidgetPrefs()">
+        </label>
+        <label style="display:flex; justify-content:space-between; align-items:center; font-size:12px; margin-bottom:8px; cursor:pointer;">
+          <span>Блок недели (сводка / план на 7 дней)</span>
+          <input type="checkbox" id="tw-chk-weekly" checked onchange="saveTodayWidgetPrefs()">
+        </label>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <span style="font-size:11.5px; color:var(--text-muted);">Формат блока недели:</span>
+          <select id="tw-sel-weekly-mode" class="select" style="width:auto; margin:0; padding:4px 8px; font-size:11.5px;" onchange="saveTodayWidgetPrefs()">
+            <option value="tasks" selected>Задачи на 7 дней</option>
+            <option value="stats">Сводка баллов</option>
           </select>
         </div>
+      </div>
+      <div class="sub-card" style="margin-bottom:10px;">
+        <div class="profile-group-title">Личные данные</div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div><label class="label">Имя</label><input type="text" id="prof-name" class="input" value="" placeholder="Ваше имя"></div>
+          <div><label class="label">Дата рождения</label><input type="date" id="prof-dob" class="input"><input type="hidden" id="prof-age" value=""></div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div>
+            <label class="label">Пол</label>
+            <select id="prof-gender" class="select" onchange="onProfileGenderChange()">
+              <option value="female">Женский</option>
+              <option value="male">Мужской</option>
+              <option value="other">Не указывать</option>
+            </select>
+          </div>
+          <div>
+            <label class="label">Валюта</label>
+            <select id="prof-currency" class="select">
+              <option value="₽">₽ (Рубль)</option>
+              <option value="$">$ (Доллар)</option>
+              <option value="€">€ (Евро)</option>
+              <option value="₸">₸ (Тенге)</option>
+              <option value="Br">Br (Бел. рубль)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="sub-card" style="margin-bottom:10px;">
+        <div class="profile-group-title">Тело и расчёт КБЖУ</div>
+        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;">
+          <div><label class="label">Рост (см)</label><input type="number" id="prof-height" class="input" value="" placeholder="170"></div>
+          <div><label class="label">Вес (кг)</label><input type="number" step="0.1" id="prof-weight" class="input" value="" placeholder="65"></div>
+          <div><label class="label">Цель (кг)</label><input type="number" step="0.1" id="prof-goal-w" class="input" value="" placeholder="60"></div>
+        </div>
+        <div style="display:grid; grid-template-columns:1.4fr 1fr; gap:8px;">
+          <div>
+            <label class="label">Режим питания</label>
+            <select id="prof-kbzhu-mode" class="select">
+              <option value="lose">Снижение (дефицит)</option>
+              <option value="maintain">Поддержание нормы</option>
+              <option value="gain">Набор (профицит)</option>
+            </select>
+          </div>
+          <div>
+            <label class="label">Дефицит / профицит (%)</label>
+            <input type="number" min="0" max="50" id="prof-deficit-pct" class="input" value="15" placeholder="15">
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px;">
+          <div><label class="label">Шаги/день (0=авто)</label><input type="number" id="prof-steps-avg" class="input"></div>
+          <div><label class="label">Зал (раз/нед)</label><input type="number" id="prof-gym-days" class="input"></div>
+          <div><label class="label">Силовая (мин)</label><input type="number" id="prof-gym-min" class="input"></div>
+        </div>
+      </div>
+
+      <div class="sub-card" style="margin-bottom:10px;">
+        <div class="profile-group-title">Финансы и баллы</div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div><label class="label">Остаток на карте</label><input type="number" id="set-init-bal" class="input" value="0"></div>
+          <div><label class="label">Дневной бюджет</label><input type="number" id="set-daily-budget" class="input" value="300"></div>
+        </div>
+        <div class="pts-hide-when-no-farm">
+          <label class="label">Бонус за 100% дня (баллы)</label>
+          <input type="number" step="any" id="set-daily-bonus" class="input" value="15">
+        </div>
+      </div>
+
+      <div class="sub-card" style="margin-bottom:10px;">
+        <div class="profile-group-title">Помощник и цели</div>
+        <label class="label">Обращение помощников</label>
+        <input type="text" id="prof-addr" class="input" list="addr-presets" placeholder="Например: по имени">
+        <datalist id="addr-presets"><option value="мисс"><option value="сэр"><option value="мадам"></datalist>
+        <label class="label">Акценты и цели</label>
+        <textarea id="prof-aspirations" class="textarea" style="min-height:54px;" placeholder="Здоровье, учёба, финансы..."></textarea>
       </div>
       <div id="prof-partner-cycle-box" class="sub-card" style="display:none; margin-bottom:10px;">
         <label style="display:flex; align-items:center; justify-content:space-between; font-size:12.5px; font-weight:700; cursor:pointer;">
@@ -1161,11 +1223,11 @@
       <div class="sub-card" style="margin-bottom:12px;">
         <div style="font-weight:700; font-size:13px; margin-bottom:4px;">Резервные копии и перенос</div>
         <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:10px; line-height:1.45;">
-          Сохрани все данные в файл или перенеси их на другое устройство. Если Сейф зашифрован, пароли выгружаются только в зашифрованном виде.
+          Файл сохраняется локально на ваше устройство или в ваше личное облако. Для автоматической синхронизации между устройствами используется ваш облачный аккаунт Supabase.
         </div>
         <label class="label" id="backup-status-label" style="margin-top:0;">Перенос и резервная копия (JSON)</label>
         <div style="margin-bottom:8px;">
-          <button class="btn btn-sm" style="width:100%;" onclick="shareBackupToGoogleDrive()">Поделиться копией</button>
+          <button class="btn btn-sm" style="width:100%;" onclick="shareBackupToGoogleDrive()">Поделиться файлом копии</button>
         </div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
           <button class="btn btn-ghost btn-sm" style="width:100%;" onclick="exportBackup()">Скачать JSON</button>
@@ -1182,6 +1244,19 @@
         <div style="font-weight:700; font-size:13px; margin-bottom:4px;">Снимки памяти за 7 дней</div>
         <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:8px;">Локальные точки отката на случай случайного удаления данных.</div>
         <div id="snapshots-list"></div>
+      </div>
+      <div id="v2105-settings-gear" class="sub-card settings-gear-card">
+        <div style="display:flex; align-items:center; gap:7px; font-weight:800; font-size:13.5px; margin-bottom:10px;">
+          <span>⚙ Настройки и разделы</span>
+        </div>
+        <label style="display:flex; justify-content:space-between; align-items:center; font-size:12.5px; margin-bottom:10px; cursor:pointer;">
+          <span>Система баллов и вкладка «Фарм»</span>
+          <input type="checkbox" id="v2105-chk-farm" checked onchange="toggleFarmModuleTotal(this.checked)">
+        </label>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('modal-settings'); openSectionConfig('all');">Вкладки и модули</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('modal-settings'); openOnboardingWizard(true);">Анкета разделов</button>
+        </div>
       </div>
     </div>
 
@@ -1260,7 +1335,8 @@
 <!-- Настройка модулей вкладок -->
 <div class="modal-backdrop" id="modal-section-config">
   <div class="modal-sheet">
-    <div class="modal-title"><span id="sc-modal-title">Настройка раздела</span><button class="btn btn-ghost btn-pill" onclick="closeModal('modal-section-config')">✕</button></div>
+    <div class="modal-title"><span id="sc-modal-title">Модули и вкладки</span><button class="btn btn-ghost btn-pill" onclick="closeModal('modal-section-config')">✕</button></div>
+    <div class="pill-row" id="sc-tabs-row" style="margin-bottom:10px;"></div>
     <div id="sc-toggles-list" style="margin-bottom:12px;"></div>
     <div id="sc-custom-lang-box" style="display:none; border-top:1px dashed var(--border-color); padding-top:10px; margin-bottom:12px;">
       <label class="label">Добавить свой язык в Учёбу</label>
@@ -1394,13 +1470,13 @@
     <p style="font-size:12px; color:var(--text-muted); margin-bottom:12px;" id="morning-cycle-hint"></p>
     <div style="display:flex; flex-direction:column; gap:8px;">
       <button class="btn btn-ghost" style="justify-content:flex-start; text-align:left;" onclick="selectMorningMode('survival')">
-        <div><div style="font-weight:700;">Выживание</div><div style="font-size:11px; color:var(--text-muted);">Мало сил / цикл. 1 защищённый перенос без снижения награды.</div></div>
+        <div><div style="font-weight:700;">Лёгкий</div><div style="font-size:11px; color:var(--text-muted);">Мало сил. Только основные дела, один перенос без штрафа.</div></div>
       </button>
       <button class="btn btn-ghost" style="justify-content:flex-start; text-align:left;" onclick="selectMorningMode('normal')">
-        <div><div style="font-weight:700;">Обычный</div><div style="font-size:11px; color:var(--text-muted);">Рабочий ритм «Скули, но делай» без перегруза.</div></div>
+        <div><div style="font-weight:700;">Обычный</div><div style="font-size:11px; color:var(--text-muted);">Стандартный рабочий день.</div></div>
       </button>
       <button class="btn btn-ghost" style="justify-content:flex-start; text-align:left;" onclick="selectMorningMode('turbo')">
-        <div><div style="font-weight:700;">Турбо (полно энергии)</div><div style="font-size:11px; color:var(--text-muted);">Подтягивает твои дела с меткой «Для ресурсного дня» — любую можно убрать крестиком без санкций.</div></div>
+        <div><div style="font-weight:700;">Активный</div><div style="font-size:11px; color:var(--text-muted);">Добавляет задачи из списка для высокой энергии. Лишнее можно убрать.</div></div>
       </button>
     </div>
   </div>
@@ -1638,27 +1714,68 @@
 </div>
 
 <!-- Словарь поверх читалки -->
-<div class="modal-backdrop" id="modal-inline-dict">
+<div class="modal-backdrop" id="modal-inline-dict" style="z-index:4480;">
   <div class="modal-sheet">
-    <div class="modal-title"><span>В словарь из книги</span><button class="btn btn-ghost btn-pill" onclick="closeModal('modal-inline-dict')">✕</button></div>
-    <div style="display:flex; gap:6px; margin-bottom:8px;">
-      <input type="text" id="ild-word" class="input" style="margin-bottom:0;">
-      <button class="btn btn-ghost btn-sm" style="white-space:nowrap;" id="btn-ild-lookup" onclick="lookupInlineWord()">Найти</button>
+    <div class="modal-title"><span>Добавить в словарь</span><button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-inline-dict')">✕</button></div>
+    <label class="label">Слово или выражение</label>
+    <div style="display:flex; gap:6px; margin-bottom:10px;">
+      <input type="text" id="ild-word" class="input" style="margin-bottom:0;" placeholder="Слово">
+      <button type="button" class="btn btn-ghost btn-sm" style="white-space:nowrap;" id="btn-ild-lookup" onclick="lookupInlineWord()">Найти</button>
     </div>
-    <textarea id="ild-def" class="textarea" placeholder="Значение или перевод подтянется из сети..."></textarea>
-    <button class="btn" onclick="saveInlineWordAndReturn()">Сохранить в словарь</button>
+    <div id="ild-suggestion-wrap" style="display:none;">
+      <label class="label" id="ild-suggestion-label">Найденный вариант (нажмите, чтобы подставить)</label>
+      <div id="ild-suggestion-card" class="ild-suggest-card" onclick="acceptInlineSuggestion()"></div>
+    </div>
+    <label class="label">Значение или перевод</label>
+    <textarea id="ild-def" class="textarea" style="min-height:76px;" placeholder="Введите значение вручную или выберите предложенный вариант"></textarea>
+    <label class="label">Куда сохранить</label>
+    <select id="ild-target-dict" class="select"></select>
+    <button type="button" class="btn" onclick="saveInlineWordAndReturn()">Сохранить в словарь</button>
   </div>
 </div>
 
 <!-- Заметка / цитата по книге -->
-<div class="modal-backdrop" id="modal-book-quote">
+<div class="modal-backdrop" id="modal-book-quote" style="z-index:4480;">
   <div class="modal-sheet">
-    <div class="modal-title"><span>Заметка по книге</span><button class="btn btn-ghost btn-pill" onclick="closeModal('modal-book-quote')">✕</button></div>
+    <div class="modal-title"><span>В заметки и цитаты</span><button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-book-quote')">✕</button></div>
     <label class="label">Выделенный фрагмент / цитата</label>
-    <textarea id="bq-quote-text" class="textarea" style="min-height:80px;" placeholder="Цитата из текста..."></textarea>
-    <label class="label">Твой комментарий / мысль (необязательно)</label>
-    <input type="text" id="bq-note-text" class="input" placeholder="Вывод или пояснение...">
-    <button class="btn" onclick="commitBookQuote()">Сохранить в заметки книги</button>
+    <textarea id="bq-quote-text" class="textarea" style="min-height:84px;" placeholder="Цитата из текста..."></textarea>
+    <label class="label">Ваш комментарий или мысль (необязательно)</label>
+    <textarea id="bq-note-text" class="textarea" style="min-height:56px;" placeholder="Комментарий..."></textarea>
+    <button type="button" class="btn" onclick="commitBookQuote()">Сохранить</button>
+  </div>
+</div>
+
+<!-- Темы оформления читалки -->
+<div class="modal-backdrop" id="modal-reader-theme" style="z-index:4480;">
+  <div class="modal-sheet">
+    <div class="modal-title"><span>Оформление читалки</span><button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-reader-theme')">✕</button></div>
+    <div class="rdr-theme-grid" id="rdr-theme-grid">
+      <button type="button" class="rdr-theme-swatch" data-rdr-theme="white" style="background:#ffffff; color:#1a1a1a;" onclick="setReaderPaper('white')">Белая</button>
+      <button type="button" class="rdr-theme-swatch" data-rdr-theme="paper" style="background:#faf5e8; color:#2c241b;" onclick="setReaderPaper('paper')">Бумажная</button>
+      <button type="button" class="rdr-theme-swatch" data-rdr-theme="sepia" style="background:#efe2c8; color:#312518;" onclick="setReaderPaper('sepia')">Сепия</button>
+      <button type="button" class="rdr-theme-swatch" data-rdr-theme="darkgray" style="background:#1e2024; color:#d8dce2;" onclick="setReaderPaper('darkgray')">Тёмно-серая</button>
+      <button type="button" class="rdr-theme-swatch" data-rdr-theme="oled" style="background:#000000; color:#d4d4d4;" onclick="setReaderPaper('oled')">Чёрная</button>
+      <button type="button" class="rdr-theme-swatch" data-rdr-theme="theme" style="background:var(--bg-input); color:var(--text-primary);" onclick="setReaderPaper('theme')">Как в приложении</button>
+    </div>
+    <div class="sub-card" style="margin-bottom:10px;">
+      <div style="font-size:12px; font-weight:700; margin-bottom:8px;">Свои цвета</div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; align-items:center;">
+        <label style="display:flex; align-items:center; justify-content:space-between; font-size:12px; gap:6px;">
+          <span>Фон</span>
+          <input type="color" id="rdr-custom-bg" value="#faf5e8" onchange="applyCustomReaderColors()">
+        </label>
+        <label style="display:flex; align-items:center; justify-content:space-between; font-size:12px; gap:6px;">
+          <span>Текст</span>
+          <input type="color" id="rdr-custom-text" value="#2c241b" onchange="applyCustomReaderColors()">
+        </label>
+      </div>
+    </div>
+    <label class="sub-card" style="display:flex; justify-content:space-between; align-items:center; cursor:pointer; margin-bottom:12px;">
+      <span style="font-size:12.5px; font-weight:600;">Применить ко всем книгам</span>
+      <input type="checkbox" id="rdr-theme-apply-all" onchange="toggleReaderThemeApplyAll(this.checked)">
+    </label>
+    <button type="button" class="btn" onclick="closeModal('modal-reader-theme')">Готово</button>
   </div>
 </div>
 
@@ -2275,6 +2392,11 @@
           <button class="seg-pill" style="padding:4px 9px; font-size:11px;" onclick="setFoodGramsPreset(250)">250 г</button>
         </div>
         <input type="number" step="any" id="fm-grams" class="input" value="100" oninput="updateFoodCalcPreview()">
+        <div id="fm-default-portion-hint" style="font-size:11px; color:var(--accent-soft); margin:-4px 0 6px; display:none;"></div>
+        <label style="display:flex; align-items:center; gap:8px; font-size:12px; margin-bottom:10px; cursor:pointer;">
+          <input type="checkbox" id="fm-save-default-portion" checked>
+          <span>Запомнить этот вес как порцию по умолчанию</span>
+        </label>
       </div>
 
       <div class="sub-card" style="margin-bottom:10px; border-color:var(--accent-soft);">
@@ -2812,14 +2934,14 @@
       <button type="button" class="btn btn-ghost btn-pill" onclick="dismissMorningEnergyToday()">Позже</button>
     </div>
     <div style="font-size:12px; color:var(--text-muted); margin-bottom:14px; line-height:1.45;">
-      Выбери состояние на день — режим и нагрузка подстроятся сами.
+      Выберите уровень энергии на сегодня.
     </div>
     <div class="me-options-list">
       <button type="button" class="me-option-card me-low" onclick="selectMorningEnergy('survival')">
         <div class="me-option-head">
           <span class="me-dot" style="background:#e08a6d;"></span>
           <span class="me-option-title">Низкая энергия</span>
-          <span class="me-option-tag">Выживание</span>
+          <span class="me-option-tag">Лёгкий</span>
         </div>
         <div class="me-option-desc">Только минимум дел, дневная норма слов снижена вдвое.</div>
       </button>
@@ -2835,9 +2957,9 @@
         <div class="me-option-head">
           <span class="me-dot" style="background:#56c496;"></span>
           <span class="me-option-title">Высокая энергия</span>
-          <span class="me-option-tag">Турбо</span>
+          <span class="me-option-tag">Активный</span>
         </div>
-        <div class="me-option-desc">Полный план, можно брать сложные задачи и закрывать хвосты.</div>
+        <div class="me-option-desc">Полный план и дополнительные задачи.</div>
       </button>
     </div>
     <button type="button" class="me-disable-link" onclick="disableMorningEnergyPrompt()">Не спрашивать по утрам (можно вернуть в Профиле)</button>
