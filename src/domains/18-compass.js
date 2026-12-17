@@ -268,3 +268,36 @@ function deleteCompassItem(secId, idx) {
   const sec = state.orientirs.find(s => s.id === secId);
   if (sec) { sec.items.splice(idx, 1); saveState(); renderCompass(); }
 }
+
+// --- Пакетный ввод пунктов в Ориентирах ---
+(function() {
+  // ---------- 6. ORIENTIRS BATCH LIST INPUT ----------
+  function upgradeOrientirModal() {
+    const inp = document.getElementById("ci-text");
+    if (!inp || inp.tagName === "TEXTAREA") return;
+    const ta = document.createElement("textarea");
+    ta.id = "ci-text";
+    ta.className = "textarea";
+    ta.style.minHeight = "120px";
+    ta.placeholder = "Введи один пункт или вставь сразу весь список (каждый пункт с новой строки)...";
+    inp.replaceWith(ta);
+  }
+
+  window.addCompassItem = function () {
+    const secId = document.getElementById("ci-sec")?.value;
+    const raw = (document.getElementById("ci-text")?.value || "").trim();
+    if (!raw) return;
+    const lines = raw.split(/\r?\n/).map((s) => s.replace(/^[\s•\-*—\d.)]+/, "").trim()).filter(Boolean);
+    const sec = (state.orientirs || []).find((s) => s.id === secId);
+    if (sec && lines.length) {
+      sec.items.push(...lines);
+      document.getElementById("ci-text").value = "";
+      saveState();
+      closeModal("modal-compass-item");
+      renderCompass();
+      showToast(lines.length > 1 ? `Добавлено пунктов: ${lines.length}` : "Ориентир добавлен");
+    }
+  };
+
+  window.upgradeOrientirModal = upgradeOrientirModal;
+})();

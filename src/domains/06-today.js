@@ -625,3 +625,85 @@ function claimBudgetBonus() {
   TodayScreen.after(updateTodayKcalBarV12);
   setTimeout(updateTodayKcalBarV12, 300);
 })();
+
+// --- Пул ресурсных задач (высокая энергия) и быстрое удаление из бэклога ---
+(function() {
+  window.renderHighEnergyPool = function() {
+    const el = document.getElementById("bl-pane-energy");
+    if (!el || !state) return;
+    const allHeTasks = (state.tasks || []).filter(t => t.highEnergy && !t.done);
+    const poolHabits = (state.habits || []).filter(h => h.type === "earn" && h.highEnergy);
+
+    let out = `
+      <button type="button" class="btn btn-sm" style="width:100%; margin-bottom:10px;" onclick="openNewHighEnergyTask()">+ Добавить дело для высокой энергии</button>
+    `;
+
+    if (!allHeTasks.length && !poolHabits.length) {
+      out += `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px;">Список пока пуст. Добавь сюда дела, которые удобно брать в дни с высокой энергией.</div>`;
+    } else {
+      out += allHeTasks.map(t => {
+        const isInPlan = !!t.date;
+        return `
+          <div class="sub-card" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <div style="min-width:0; flex:1;">
+              <div style="font-weight:700; font-size:13px;">${escapeHtml(t.name)}</div>
+              <div style="font-size:11px; color:var(--text-muted);">
+                ${isInPlan ? `В плане: ${formatShortDateRu(t.date)}` : "В запасе (для режима «Турбо»)"}
+              </div>
+            </div>
+            <div style="display:flex; gap:5px; flex-shrink:0;">
+              ${!isInPlan ? `<button type="button" class="btn btn-ghost btn-pill" onclick="moveBacklogToToday(${t.id})">+ На сегодня</button>` : ""}
+              <button type="button" class="mini-icon" onclick="deleteBacklogItem(${t.id})" title="Удалить">✕</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      out += poolHabits.map(h => `
+        <div class="sub-card" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <div style="min-width:0; flex:1;">
+            <div style="font-weight:700; font-size:13px;">${escapeHtml(h.name)}</div>
+            <div style="font-size:11px; color:var(--text-muted);">Из привычек</div>
+          </div>
+          <button type="button" class="btn btn-ghost btn-pill" onclick="addHabitToTodayPlan(${h.id}, true)">+ В план</button>
+        </div>
+      `).join("");
+    }
+
+    el.innerHTML = out;
+  };
+
+
+  // ---------- 5. HIGH-ENERGY / RESOURCE TASKS FIX (NO KICKOUT + INSTANT DELETE) ----------
+  let _returnToEnergyModal = false;
+
+  window.openNewHighEnergyTask = function () {
+    _returnToEnergyModal = true;
+    closeModal("modal-backlog");
+    if (typeof openTaskModal === "function") {
+      openTaskModal(null, "", 5, null, "");
+      const chk = document.getElementById("nt-high-energy");
+      if (chk) chk.checked = true;
+    }
+  };
+
+  const _origSaveTask = window.saveTask;
+  window.saveTask = function () {
+    if (typeof _origSaveTask === "function") _origSaveTask();
+    if (_returnToEnergyModal) {
+      _returnToEnergyModal = false;
+      openBacklogAndTemplates("energy");
+    }
+  };
+
+  window.deleteBacklogItem = function (id) {
+    if (window.SyncPolicy) SyncPolicy.noteDeleted(state, "tasks", id);
+    state.tasks = (state.tasks || []).filter((x) => String(x.id) !== String(id));
+    saveState();
+    if (typeof renderBacklogList === "function") renderBacklogList();
+    if (typeof renderHighEnergyPool === "function") renderHighEnergyPool();
+    if (typeof renderToday === "function") renderToday();
+    showToast("Дело удалено");
+  };
+
+})();

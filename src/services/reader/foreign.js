@@ -703,3 +703,75 @@
 
   ensureReaderCategoryFolders();
 })();
+
+// --- Сохранение таймера чтения и синхронизация статуса книг с библиотекой ---
+(function() {
+  // ---------- 1. PERSISTENT READER TIMER ----------
+  function restoreReaderTimerFromState() {
+    if (!state) return;
+    const savedMin = parseInt(state.readerTimerPresetMin, 10);
+    if (!isNaN(savedMin) && savedMin >= 1 && savedMin <= 240) {
+      if (typeof readerTimerPresetMin !== "undefined") {
+        readerTimerPresetMin = savedMin;
+        if (!readerTimerInterval) {
+          readerTimerRemSec = savedMin * 60;
+        }
+      }
+      if (typeof updateTimeTimerUI === "function") updateTimeTimerUI();
+    }
+  }
+
+  const _origSetTimerV210 = window.setCustomReaderTimerMinutes;
+  window.setCustomReaderTimerMinutes = async function() {
+    if (typeof _origSetTimerV210 === "function") {
+      await _origSetTimerV210();
+    }
+    if (state && typeof readerTimerPresetMin === "number" && readerTimerPresetMin >= 1) {
+      state.readerTimerPresetMin = readerTimerPresetMin;
+      saveState();
+    }
+  };
+
+  const _origShowRdrScreenV210 = window.showReaderScreen;
+  if (typeof _origShowRdrScreenV210 === "function") {
+    window.showReaderScreen = function(screen) {
+      if (screen === "read") restoreReaderTimerFromState();
+      _origShowRdrScreenV210(screen);
+    };
+  }
+  setTimeout(restoreReaderTimerFromState, 400);
+
+
+  // ---------- 6. SYNC BOOKS <-> READERBOOKS & STEPSLOG <-> STEPSHISTORY ----------
+  const _origToggleBookReadV2103 = window.toggleCurrentBookReadStatus;
+  if (typeof _origToggleBookReadV2103 === "function") {
+    window.toggleCurrentBookReadStatus = function() {
+      _origToggleBookReadV2103();
+      const rb = (state.readerBooks || []).find(x => x.id === activeReaderBookId);
+      if (rb && Array.isArray(state.books)) {
+        const linked = state.books.find(b => b.readerBookId === rb.id || (b.title && b.title.toLowerCase() === (rb.title || "").toLowerCase()));
+        if (linked) {
+          linked.shelf = rb.isRead ? "read" : "reading";
+          saveState();
+          if (typeof renderBooks === "function") renderBooks();
+        }
+      }
+    };
+  }
+
+  const _origDelReaderBookV2103 = window.deleteCurrentReaderBook;
+  if (typeof _origDelReaderBookV2103 === "function") {
+    window.deleteCurrentReaderBook = async function() {
+      const delId = activeReaderBookId;
+      await _origDelReaderBookV2103();
+      const stillExists = (state.readerBooks || []).some(x => x.id === delId);
+      if (!stillExists && Array.isArray(state.books)) {
+        state.books.forEach(b => {
+          if (b.readerBookId === delId) delete b.readerBookId;
+        });
+        saveState();
+        if (typeof renderBooks === "function") renderBooks();
+      }
+    };
+  }
+})();

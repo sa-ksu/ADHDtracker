@@ -349,3 +349,39 @@
     checkForAppUpdate(false);
   };
 })();
+
+// --- Суточный интервал проверки обновлений и кнопка «Обновить» в шапке ---
+(function() {
+  // ---------- 1. 24-HOUR AUTOMATIC UPDATE CHECK + HEADER "ОБНОВИТЬ" BUTTON ----------
+  const UPD_CHECK_KEY = "t2000_last_upd_check_ts";
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  const _origCheckForAppUpdate = window.checkForAppUpdate;
+  window.checkForAppUpdate = async function(manual = false) {
+    try { localStorage.setItem(UPD_CHECK_KEY, String(Date.now())); } catch (e) {}
+    if (typeof _origCheckForAppUpdate === "function") {
+      await _origCheckForAppUpdate(manual);
+    }
+    const banner = document.getElementById("app-update-banner");
+    const link = document.getElementById("upd-banner-link");
+    const hdrBtn = document.getElementById("header-update-btn");
+    if (hdrBtn && banner && banner.classList.contains("show")) {
+      if (link && link.href) hdrBtn.href = link.href;
+      hdrBtn.classList.add("show");
+    }
+  };
+
+  function maybeRunDailyUpdateCheck() {
+    let last = 0;
+    try { last = parseInt(localStorage.getItem(UPD_CHECK_KEY) || "0", 10) || 0; } catch (e) {}
+    if (Date.now() - last >= DAY_MS) {
+      window.checkForAppUpdate(false);
+    }
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") maybeRunDailyUpdateCheck();
+  });
+  setInterval(maybeRunDailyUpdateCheck, 60 * 60 * 1000);
+
+})();

@@ -749,3 +749,85 @@ bootstrapApp = async function() {
     syncMaleCycleVisibility();
   };
 })();
+
+// --- Анкета быстрого выбора разделов в онбординге ---
+(function() {
+  // ---------- 5. INTUITIVE ONBOARDING QUESTIONNAIRE (PLANNER / ALL / CUSTOM PRIORITIES) ----------
+  let obQuickMode = "all";
+
+  window.syncObFitnessCheck = function(isOn) {
+    const calChk = document.getElementById("ob-mod-calories");
+    if (calChk) calChk.checked = !!isOn;
+  };
+
+  window.selectObQuickMode = function(mode) {
+    obQuickMode = mode;
+    ["planner", "all", "custom"].forEach(m => {
+      const btn = document.getElementById("ob-mode-" + m);
+      if (btn) btn.classList.toggle("active", m === mode);
+    });
+    const customBox = document.getElementById("ob-custom-priorities");
+    if (customBox) customBox.style.display = mode === "custom" ? "block" : "none";
+
+    const setChk = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.checked = !!val;
+    };
+
+    if (mode === "planner") {
+      setChk("ob-mod-farm", true);
+      setChk("ob-mod-study", false);
+      setChk("ob-mod-vuz", false);
+      setChk("ob-mod-body", false);
+      setChk("ob-mod-cycle", false);
+      setChk("ob-mod-finance", false);
+      setChk("ob-mod-calories", false);
+    } else if (mode === "all") {
+      const isMale = typeof obSelectedGender !== "undefined" && obSelectedGender === "male";
+      const partnerOn = !!(document.getElementById("ob-partner-enabled")?.checked);
+      setChk("ob-mod-farm", true);
+      setChk("ob-mod-study", true);
+      setChk("ob-mod-vuz", false);
+      setChk("ob-mod-body", true);
+      setChk("ob-mod-cycle", isMale ? partnerOn : true);
+      setChk("ob-mod-finance", true);
+      setChk("ob-mod-calories", true);
+    }
+  };
+
+  const _origFinishObV210 = window.finishOnboarding;
+  window.finishOnboarding = function() {
+    const bodyFitnessOn = !!(document.getElementById("ob-mod-body")?.checked);
+    const cycleHealthOn = !!(document.getElementById("ob-mod-cycle")?.checked);
+    const vuzOn = !!(document.getElementById("ob-mod-vuz")?.checked);
+    const studyOn = !!(document.getElementById("ob-mod-study")?.checked) || vuzOn;
+
+    // If user enabled health/cycle without fitness, keep body tab visible but hide weight/steps
+    if (cycleHealthOn && !bodyFitnessOn) {
+      const bEl = document.getElementById("ob-mod-body");
+      if (bEl) bEl.checked = true;
+    }
+    if (vuzOn) {
+      const sEl = document.getElementById("ob-mod-study");
+      if (sEl) sEl.checked = true;
+    }
+
+    if (typeof _origFinishObV210 === "function") _origFinishObV210();
+
+    if (state && state.sectionConfig) {
+      if (!state.sectionConfig.body) state.sectionConfig.body = {};
+      state.sectionConfig.body.weight = bodyFitnessOn;
+      state.sectionConfig.body.steps = bodyFitnessOn;
+      state.sectionConfig.body.doctors = cycleHealthOn || bodyFitnessOn;
+      state.sectionConfig.calories = bodyFitnessOn && !!(document.getElementById("ob-mod-calories")?.checked);
+      if (!state.sectionConfig.nav) state.sectionConfig.nav = {};
+      state.sectionConfig.nav.body = bodyFitnessOn || cycleHealthOn;
+      state.sectionConfig.nav.study = studyOn;
+      saveState();
+      if (typeof applySectionVisibility === "function") applySectionVisibility();
+      if (typeof syncGlobalNavigation === "function") syncGlobalNavigation();
+      if (typeof applyCalorieVisibility === "function") applyCalorieVisibility();
+      if (typeof renderAll === "function") renderAll();
+    }
+  };
+})();

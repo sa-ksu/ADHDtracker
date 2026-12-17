@@ -377,3 +377,117 @@
     }
   }, 1500);
 })();
+
+// --- Кликабельные дни на графике 7/30 дней и объединение хранилищ шагов ---
+(function() {
+  // ---------- 2. CLICKABLE DAYS IN PEDOMETER CHART (7D & 30D) ----------
+  let pedSelectedDate = null;
+
+  window.selectPedometerDay = function(ds) {
+    pedSelectedDate = ds;
+    if (typeof window.renderPedometerModal === "function") {
+      window.renderPedometerModal();
+    }
+  };
+
+  function formatShortRuDate(ds) {
+    if (!ds) return "сегодня";
+    const td = todayStr();
+    if (ds === td) return "сегодня";
+    const parts = ds.split("-");
+    return parts.length === 3 ? `${parts[2]}.${parts[1]}` : ds;
+  }
+
+  const _origRenderPedModalV207 = window.renderPedometerModal;
+  window.renderPedometerModal = function() {
+    if (typeof _origRenderPedModalV207 === "function") _origRenderPedModalV207();
+    if (!state || !state.body) return;
+    const td = todayStr();
+    if (!pedSelectedDate) pedSelectedDate = td;
+
+    const log = state.body.stepsLog || {};
+    const legacy = state.stepsHistory || {};
+    const todaySteps = state.body.stepsDate === td ? (state.body.steps || 0) : (log[td] || 0);
+
+    function getStepsForDate(ds) {
+      if (ds === td) return Math.max(todaySteps, log[ds] || 0);
+      if (typeof log[ds] === "number") return log[ds];
+      if (typeof legacy[ds] === "number") return legacy[ds];
+      return 0;
+    }
+
+    const selSteps = getStepsForDate(pedSelectedDate);
+    const weightKg = parseFloat(state.body.weight) || 62;
+    const heightCm = parseFloat(state.profile && state.profile.height) || 168;
+    const strideM = (heightCm * 0.415) / 100;
+    const km = (selSteps * strideM) / 1000;
+    const kcal = Math.round(selSteps * 0.04 * (weightKg / 65));
+
+    const elToday = document.getElementById("ped-today-val");
+    const elKcal = document.getElementById("ped-kcal-val");
+    const elKm = document.getElementById("ped-km-val");
+    if (elToday) {
+      elToday.textContent = selSteps.toLocaleString("ru-RU");
+      const lbl = elToday.nextElementSibling;
+      if (lbl) lbl.textContent = `Шагов (${formatShortRuDate(pedSelectedDate)})`;
+    }
+    if (elKcal) elKcal.textContent = `${kcal} ккал`;
+    if (elKm) elKm.textContent = `${km.toFixed(2)} км`;
+
+    // Re-render clickable chart bars
+    const svg = document.getElementById("ped-modal-chart");
+    if (svg) {
+      const is30 = document.getElementById("ped-range-30")?.classList.contains("active");
+      const n = is30 ? 30 : 7;
+      const data = [];
+      for (let i = n - 1; i >= 0; i--) {
+        const ds = addDaysToStr(td, -i);
+        data.push({ ds, v: getStepsForDate(ds) });
+      }
+      const maxV = Math.max(3000, ...data.map(x => x.v));
+      const W = 320, H = 90, padB = 18, padT = 8;
+      const barW = Math.max(5, Math.floor((W - 16) / data.length) - (data.length > 10 ? 2 : 8));
+      const stepX = (W - 16) / data.length;
+      svg.innerHTML = data.map((it, idx) => {
+        const bh = Math.max(4, Math.round(((H - padB - padT) * it.v) / maxV));
+        const x = Math.round(8 + idx * stepX + (stepX - barW) / 2);
+        const y = H - padB - bh;
+        const isSel = it.ds === pedSelectedDate;
+        const fill = isSel ? "var(--accent-btn)" : (it.ds === td ? "var(--accent-main)" : "var(--accent-soft)");
+        const showLbl = data.length <= 7 || idx % 5 === 0 || idx === data.length - 1;
+        return `
+          <g class="ped-bar-hit" onclick="selectPedometerDay('${it.ds}')">
+            <rect x="${Math.round(8 + idx * stepX)}" y="0" width="${Math.ceil(stepX)}" height="${H}" fill="transparent"></rect>
+            <rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="${data.length > 10 ? 2 : 4}" fill="${fill}" opacity="${it.v > 0 || isSel ? 0.96 : 0.25}" ${isSel ? 'stroke="var(--text-primary)" stroke-width="1.2"' : ''}></rect>
+            ${showLbl ? `<text x="${x + barW/2}" y="${H - 4}" text-anchor="middle" font-size="8.5" font-weight="${isSel ? '800' : '400'}" fill="${isSel ? 'var(--text-primary)' : 'var(--text-muted)'}">${it.ds.slice(8)}</text>` : ''}
+          </g>
+        `;
+      }).join("");
+    }
+  };
+
+  const _origOpenPedV207 = window.openPedometerModal;
+  window.openPedometerModal = function() {
+    pedSelectedDate = todayStr();
+    if (typeof _origOpenPedV207 === "function") _origOpenPedV207();
+  };
+
+
+  function unifyStepsStores() {
+    if (!state || !state.body) return;
+    if (!state.body.stepsLog) state.body.stepsLog = {};
+    if (!state.stepsHistory) state.stepsHistory = {};
+    const allDates = new Set([...Object.keys(state.body.stepsLog), ...Object.keys(state.stepsHistory)]);
+    allDates.forEach(ds => {
+      const v1 = Number(state.body.stepsLog[ds]) || 0;
+      const v2 = Number(state.stepsHistory[ds]) || 0;
+      const best = Math.max(v1, v2);
+      if (best > 0) {
+        state.body.stepsLog[ds] = best;
+        state.stepsHistory[ds] = best;
+      }
+    });
+  }
+
+  setTimeout(unifyStepsStores, 550);
+})();
