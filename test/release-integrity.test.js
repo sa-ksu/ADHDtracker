@@ -22,16 +22,18 @@ test("health-templates.json is valid and has age-scoped packs", () => {
   }
 });
 
-test("www/index.html loads v2104-auth-fix and v2105-full-update", () => {
-  const html = fs.readFileSync(path.join(root, "www/index.html"), "utf8");
-  assert.ok(html.includes('js/v2104-auth-fix.js'));
-  assert.ok(html.includes('js/v2105-full-update.js'));
+test("legacy patch folders and versioned scripts are removed", () => {
+  assert.equal(fs.existsSync(path.join(root, "src/legacy")), false);
+  assert.equal(fs.existsSync(path.join(root, "src/services/features")), false);
+  assert.equal(fs.existsSync(path.join(root, "www/js/legacy-patches.js")), false);
+  const wwwJs = fs.readdirSync(path.join(root, "www/js"));
+  assert.deepEqual(wwwJs.sort(), ["app-services.js", "bundled.js", "core.js", "services.js"]);
 });
 
-test("legacy v07-v14 layers are removed and app-services.js is wired", () => {
-  assert.equal(fs.existsSync(path.join(root, "src/legacy/layers")), false);
-  assert.equal(fs.existsSync(path.join(root, "www/js/legacy-patches.js")), false);
+test("www/index.html loads the 4 clean bundles only", () => {
   const html = fs.readFileSync(path.join(root, "www/index.html"), "utf8");
-  assert.ok(html.includes('js/app-services.js'));
-  assert.equal(html.includes('js/legacy-patches.js'), false);
+  for (const bundle of ["js/services.js", "js/bundled.js", "js/core.js", "js/app-services.js"]) {
+    assert.ok(html.includes(bundle), `missing ${bundle}`);
+  }
+  assert.equal(/js\/v2\d+/.test(html), false);
 });

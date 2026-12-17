@@ -232,3 +232,147 @@ function renderWeeklyStats() {
     </div>
   `;
 }
+
+// --- Сводный календарь: подсветка сегодня, удаление задач и скрытие смен ---
+(function() {
+  const MONTHS_SHORT_RU = ["янв","фев","мар","апр","май","июн","июл","авг","сен","окт","ноя","дек"];
+
+  function formatShortDateRu(ds) {
+    if (!ds || ds.length < 10) return ds || "";
+    const parts = ds.split("-");
+    const mIdx = parseInt(parts[1], 10) - 1;
+    const dNum = parseInt(parts[2], 10);
+    return `${dNum} ${MONTHS_SHORT_RU[mIdx] || parts[1]}`;
+  }
+  // ---------- 3. SUMMARY CALENDAR: HIGHLIGHT TODAY, DELETE TASKS (SINGLE OR SERIES), HIDE SHIFTS WHEN OFF ----------
+  window.deleteTaskFromCalendar = async function(taskId, ds) {
+    const t = (state.tasks || []).find(x => String(x.id) === String(taskId));
+    if (!t) return;
+    const isRepeating = (t.repeat && t.repeat !== "none") || !!t.repKey || !!t.recId;
+    if (isRepeating) {
+      const delAll = await uiConfirm(`«${t.name}» — это повторяющаяся задача. Удалить все её повторы? (Нажми «Отмена», чтобы удалить только за ${formatShortDateRu(ds)}.)`);
+      if (delAll) {
+        const baseName = t.name;
+        const recId = t.recId;
+        state.tasks.filter(x => {
+          if (String(x.id) === String(taskId)) return true;
+          if (recId && x.recId === recId && !x.done) return true;
+          if (x.name === baseName && ((x.repeat && x.repeat !== "none") || x.repKey)) return true;
+          return false;
+        }).forEach(x => SyncPolicy.noteDeleted(state, "tasks", x.id));
+        if (recId) SyncPolicy.noteDeleted(state, "recurring", recId);
+        state.tasks = state.tasks.filter(x => {
+          if (String(x.id) === String(taskId)) return false;
+          if (recId && x.recId === recId && !x.done) return false;
+          if (x.name === baseName && ((x.repeat && x.repeat !== "none") || x.repKey)) return false;
+          return true;
+        });
+        if (recId && Array.isArray(state.recurring)) {
+          state.recurring = state.recurring.filter(r => r.id !== recId);
+        }
+        saveState();
+        if (typeof renderAll === "function") renderAll();
+        showToast(`Все повторы «${baseName}» удалены`);
+        return;
+      }
+    }
+    SyncPolicy.noteDeleted(state, "tasks", taskId);
+    state.tasks = state.tasks.filter(x => String(x.id) !== String(taskId));
+    saveState();
+    if (typeof renderAll === "function") renderAll();
+    showToast("Задача удалена");
+  };
+
+  window.jumpSummaryCalendarToToday = function() {
+    if (typeof calViewDate !== "undefined") calViewDate = new Date();
+    if (typeof selectedCalDay !== "undefined") selectedCalDay = todayStr();
+    if (typeof renderProgressCalendar === "function") renderProgressCalendar();
+  };
+
+  function enhanceSummaryCalendarV2102() {
+    const td = todayStr();
+    const grid = document.getElementById("progress-calendar");
+    if (grid) {
+      // Highlight today's cell clearly
+      grid.querySelectorAll(".month-day").forEach(cell => {
+        const oc = cell.getAttribute("onclick") || "";
+        if (oc.includes(`'${td}'`)) cell.classList.add("is-today-cell");
+      });
+    }
+
+    // Add quick "Сегодня" button in calendar controls if viewing another month/day
+    const calLbl = document.getElementById("cal-month-label");
+    if (calLbl && calLbl.parentNode && !document.getElementById("btn-sumcal-today")) {
+      const btn = document.createElement("button");
+      btn.id = "btn-sumcal-today";
+      btn.type = "button";
+      btn.className = "btn btn-ghost btn-pill";
+      btn.style.cssText = "font-size:10px; padding:3px 7px;";
+      btn.textContent = "Сегодня";
+      btn.onclick = (e) => { e.stopPropagation(); window.jumpSummaryCalendarToToday(); };
+      calLbl.parentNode.appendChild(btn);
+    }
+
+    // Enhance #calendar-day-detail with interactive task rows + delete buttons + conditional shift button
+    const box = document.getElementById("calendar-day-detail");
+    const ds = (typeof selectedCalDay === "string" && selectedCalDay) ? selectedCalDay : td;
+    if (!box || !state) return;
+
+    const dayTasks = (state.tasks || []).filter(t => t.date === ds);
+    const layers = state.calLayers || {};
+    const finOn = !(state.sectionConfig && state.sectionConfig.nav && state.sectionConfig.nav.finance === false);
+    const shiftsVisible = finOn && layers.shifts !== false;
+
+    // Hide "Отметить смену" / "Убрать смену" button if shifts layer is off
+    box.querySelectorAll("button").forEach(b => {
+      const oc = b.getAttribute("onclick") || "";
+      if (oc.includes("toggleWorkShift") && !shiftsVisible) {
+        b.style.display = "none";
+      }
+    });
+
+    // Inject interactive list of tasks with delete buttons for the selected day
+    let listEl = document.getElementById("cal-day-tasks-interactive");
+    if (!listEl) {
+      listEl = document.createElement("div");
+      listEl.id = "cal-day-tasks-interactive";
+      listEl.style.marginTop = "6px";
+      const footerBtns = box.querySelector('div[style*="justify-content:space-between"][style*="margin-top:8px"]');
+      if (footerBtns) box.insertBefore(listEl, footerBtns);
+      else box.appendChild(listEl);
+    }
+
+    if (dayTasks.length) {
+      listEl.innerHTML = dayTasks.map(t => {
+        const repBadge = ((t.repeat && t.repeat !== "none") || t.repKey || t.recId) ? ` <span class="tag-pill" style="font-size:9.5px;">повтор</span>` : "";
+        return `
+          <div class="cal-day-task-row">
+            <span style="flex:1; min-width:0; ${t.done ? 'text-decoration:line-through; color:var(--text-muted);' : ''}">
+              ${t.done ? "✓ " : "• "}${t.time ? t.time + " " : ""}${escapeHtml(t.name)}${repBadge}
+            </span>
+            <button type="button" class="mini-icon" style="width:24px; height:24px; font-size:11px;" title="Удалить задачу" onclick="deleteTaskFromCalendar('${t.id}', '${ds}')">✕</button>
+          </div>
+        `;
+      }).join("");
+    } else {
+      listEl.innerHTML = "";
+    }
+
+    if (typeof window.syncModuleVisibilityV2102 === "function") window.syncModuleVisibilityV2102();
+  }
+
+  const _origRenderProgCal = window.renderProgressCalendar;
+  if (typeof _origRenderProgCal === "function") {
+    window.renderProgressCalendar = function() {
+      _origRenderProgCal();
+      enhanceSummaryCalendarV2102();
+    };
+  }
+  TodayScreen.after(function () {
+    if (typeof window.updateTodayDateBadge === "function") window.updateTodayDateBadge();
+    enhanceSummaryCalendarV2102();
+    if (typeof window.syncModuleVisibilityV2102 === "function") window.syncModuleVisibilityV2102();
+  });
+
+  window.enhanceSummaryCalendarV2102 = enhanceSummaryCalendarV2102;
+})();

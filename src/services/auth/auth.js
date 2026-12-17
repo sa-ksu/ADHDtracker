@@ -247,3 +247,24 @@
     initAuthFix();
   }
 })();
+
+// --- Проверка ссылки сброса пароля при холодном старте приложения ---
+(function() {
+  // Cold-start deep link check for password reset
+  async function checkColdStartRecoveryLink() {
+    try {
+      const CapApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+      if (CapApp && typeof CapApp.getLaunchUrl === "function") {
+        const res = await CapApp.getLaunchUrl();
+        if (res && res.url && res.url.includes("reset-password") && typeof window.openNewPasswordModal === "function") {
+          window.openNewPasswordModal();
+        }
+      }
+    } catch (e) {}
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", checkColdStartRecoveryLink);
+  } else {
+    setTimeout(checkColdStartRecoveryLink, 400);
+  }
+})();

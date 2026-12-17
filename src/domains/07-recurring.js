@@ -211,3 +211,52 @@ function deleteRecurring(id) {
   };
 
 })();
+
+// --- Отображение и удаление серий повторяющихся задач в «Регулярных делах» ---
+(function() {
+  // ---------- 4. SHOW REPEATING TASKS (t.repeat) INSIDE "РЕГУЛЯРНЫЕ ДЕЛА" ----------
+  const _origRenderRecV2103 = window.renderRecurringList;
+  if (typeof _origRenderRecV2103 === "function") {
+    window.renderRecurringList = function() {
+      _origRenderRecV2103();
+      const box = document.getElementById("recurring-list");
+      if (!box || !state) return;
+      const repTasks = (state.tasks || []).filter(t => t.repeat && t.repeat !== "none");
+      // Deduplicate by name+repeat
+      const seen = new Set();
+      const uniqRep = [];
+      repTasks.forEach(t => {
+        const key = `${t.name}|${t.repeat}`;
+        if (!seen.has(key)) { seen.add(key); uniqRep.push(t); }
+      });
+      const badge = document.getElementById("rec-count-badge");
+      if (badge) badge.textContent = (state.recurring || []).length + uniqRep.length;
+      if (!uniqRep.length) return;
+
+      const repLbls = { daily: "Каждый день", weekly: "Каждую неделю", monthly: "Каждый месяц" };
+      const sec = document.createElement("div");
+      sec.style.marginTop = "8px";
+      sec.innerHTML = `<div style="font-size:11px; font-weight:700; color:var(--text-muted); margin-bottom:5px;">Повторяющиеся задачи из плана:</div>` +
+        uniqRep.map(t => `
+          <div class="sub-card" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <div style="min-width:0; flex:1;">
+              <div style="font-weight:700; font-size:12.5px;">${escapeHtml(t.name)}</div>
+              <div style="font-size:11px; color:var(--text-muted);">${repLbls[t.repeat] || t.repeat}</div>
+            </div>
+            <button type="button" class="mini-icon" title="Удалить серию повторов" onclick="deleteRepeatingTaskSeries('${escapeAttr(t.name)}')">✕</button>
+          </div>
+        `).join("");
+      box.appendChild(sec);
+    };
+  }
+
+  window.deleteRepeatingTaskSeries = async function(name) {
+    if (!await uiConfirm(`Удалить все повторы задачи «${name}»?`)) return;
+    (state.tasks || []).filter(t => t.name === name && ((t.repeat && t.repeat !== "none") || t.repKey || !t.done)).forEach(t => SyncPolicy.noteDeleted(state, "tasks", t.id));
+    state.tasks = (state.tasks || []).filter(t => !(t.name === name && ((t.repeat && t.repeat !== "none") || t.repKey || !t.done)));
+    saveState();
+    if (typeof renderAll === "function") renderAll();
+    showToast(`Повторы «${name}» удалены`);
+  };
+
+})();

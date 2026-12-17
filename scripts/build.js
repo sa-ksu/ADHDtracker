@@ -48,30 +48,25 @@ write("www/js/core.js", [
   "17-finance.js",
   "18-compass.js",
   "19-profile.js",
-  "20-extras.js"
-].map((name) => read("src/legacy/domains/" + name)).join("\n"));
-
-write("www/js/onboarding.js", read("src/legacy/onboarding.js"));
+  "20-extras.js",
+  "21-onboarding.js"
+].map((name) => read("src/domains/" + name)).join("\n"));
 
 write("www/js/app-services.js", [
   read("src/services/native/bridge.js"),
   read("src/services/pedometer/pedometer.js"),
-  read("src/services/sync/cloud-sync.js")
+  read("src/services/sync/cloud-sync.js"),
+  read("src/services/auth/auth.js"),
+  read("src/services/vault/crypto.js"),
+  read("src/services/reader/formats.js"),
+  read("src/services/reader/foreign.js"),
+  read("src/services/ui/color-picker.js"),
+  read("src/services/health/cycle-and-meds.js"),
+  read("src/services/health/medical-files.js"),
+  read("src/services/helpers/ai-assistant.js"),
+  read("src/services/ui/ux-enhancements.js")
 ].join("\n"));
 
-const copies = [
-  ["src/legacy/v207-core.js", "www/js/v207-core.js"],
-  ["src/legacy/v208-vault-crypto.js", "www/js/v208-vault-crypto.js"],
-  ["src/legacy/v208-reader-formats.js", "www/js/v208-reader-formats.js"],
-  ["src/legacy/v209-reader-foreign.js", "www/js/v209-reader-foreign.js"],
-  ["src/legacy/v210-polish.js", "www/js/v210-polish.js"],
-  ["src/legacy/v2101-ui-polish.js", "www/js/v2101-ui-polish.js"],
-  ["src/legacy/v2102-user-fixes.js", "www/js/v2102-user-fixes.js"],
-  ["src/legacy/v2103-sync-and-today.js", "www/js/v2103-sync-and-today.js"],
-  ["src/services/auth/auth-fix.js", "www/js/v2104-auth-fix.js"],
-  ["src/services/features/v2105-update.js", "www/js/v2105-full-update.js"],
-  ["src/data/health-templates.json", "www/data/health-templates.json"]
-];
-for (const [from, to] of copies) write(to, read(from));
+write("www/data/health-templates.json", read("src/data/health-templates.json"));
 
 console.log("built www/js from src");
