@@ -227,6 +227,7 @@ function openFoodItemEntry(matchIdx) {
   document.getElementById("fm-save-base").checked = false;
   updateFoodCalcPreview();
   showFoodScreen("entry");
+  if (typeof window.applySavedPortionToFoodModal === "function") window.applySavedPortionToFoodModal();
 }
 
 function openCustomFoodEntry() {
@@ -317,6 +318,7 @@ function updateFoodCalcPreview() {
 }
 
 function commitFoodEntry() {
+  if (typeof window.rememberPortionFromFoodModal === "function") window.rememberPortionFromFoodModal();
   const editId = document.getElementById("fm-edit-id").value;
   const p = parseFloat(document.getElementById("fm-p").value) || 0;
   const f = parseFloat(document.getElementById("fm-f").value) || 0;
@@ -510,6 +512,7 @@ function onTaskRepeatSelectChange() {
 }
 
 function renderAll() {
+  if (typeof syncGlobalNavigation === "function") syncGlobalNavigation();
   document.getElementById("header-points").textContent = `${formatPts(state.points)} б.`;
   syncCornerWidgets();
   updateBackupStatusUI();
@@ -523,6 +526,15 @@ function renderAll() {
   renderFinance();
   renderQuests();
   renderCompass();
+  if (typeof curSym === "function") {
+    const sym = curSym();
+    if (sym !== "₽") {
+      ["budget-numbers", "budget-badge", "fin-balance", "fin-inc", "fin-exp", "fin-invested", "fin-exp-goal-txt", "fin-inv-goal-txt", "savings-progress-txt", "fin-forecast-summary", "fin-cal-day-detail"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = el.innerHTML.replace(/₽/g, sym);
+      });
+    }
+  }
 }
 
 window.addEventListener("DOMContentLoaded", () => bootstrapApp());

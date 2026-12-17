@@ -6,9 +6,7 @@
   const HEALTH_TPL_URL = "https://raw.githubusercontent.com/sa-ksu/ADHDtracker/main/www/data/health-templates.json";
 
   // ---------- 1. CYCLE CALENDAR: PHASE COLORS + INTERACTIVE HERO ----------
-  const _origRenderCycle = window.renderCycleCalendar;
-  window.renderCycleCalendar = function() {
-    if (typeof _origRenderCycle === "function") _origRenderCycle();
+  window.enhanceCycleCalendarHero = function() {
     if (typeof getCycleDayAndPhase !== "function") return;
 
     const td = todayStr();
@@ -90,9 +88,7 @@
     if (typeof renderCycleCalendar === "function") renderCycleCalendar();
   };
 
-  const _origRenderCycleBar = window.renderCycleDayBar;
-  window.renderCycleDayBar = function() {
-    if (typeof _origRenderCycleBar === "function") _origRenderCycleBar();
+  window.enhanceCycleDayBarUI = function() {
       const bar = document.getElementById("cycle-selected-day-bar");
       if (!bar || !state) return;
       const ds = selectedCycleDayStr || todayStr();
@@ -172,21 +168,7 @@
     }
   };
 
-  const _origGynSummary = window.showGynecologistSummary;
-  window.showGynecologistSummary = function () {
-    const medLines = [];
-    Object.entries(state.cycle.logs || {}).forEach(([ds, l]) => {
-      if (l && Array.isArray(l.unplannedMeds) && l.unplannedMeds.length) {
-        medLines.push(`${ds}: ${l.unplannedMeds.map((m) => m.name + (m.dose ? " " + m.dose : "")).join(", ")}`);
-      }
-    });
-    if (!medLines.length && typeof _origGynSummary === "function") return _origGynSummary();
-    const blocks = typeof getCycleBlocks === "function" ? getCycleBlocks() : [];
-    const lastBlk = blocks[blocks.length - 1];
-    uiAlert(
-      `Сводка для врача:\n• Последние месячные: ${lastBlk ? `${lastBlk.start} — ${lastBlk.end} (${lastBlk.duration} дн.)` : state.cycle.lastStart || "—"}\n• Средняя длина цикла: ${state.cycle.length || 28} дн.\n• Незапланированные лекарства:\n${medLines.slice(-10).join("\n")}`
-    );
-  };
+
 
 
   // ---------- 8. DATE OF BIRTH + MALE/FEMALE BMR FIX + CLOUD HEALTH TEMPLATES ----------
@@ -211,23 +193,7 @@
     };
   }
 
-  // Fix BMR gender constant (+5 for male, -161 for female) & use DOB age
-  const _origGetKbzhu = window.getKbzhuTargets;
-  window.getKbzhuTargets = function (dateStr = todayStr()) {
-    if (state && state.profile && state.profile.dob) {
-      state.profile.age = calcAgeFromDob(state.profile.dob, state.profile.age);
-    }
-    const res = typeof _origGetKbzhu === "function" ? _origGetKbzhu(dateStr) : null;
-    if (res && state && state.profile && state.profile.gender === "male") {
-      // Original formula subtracted 161; male Mifflin-St Jeor adds +5 (diff +166)
-      res.bmr += 166;
-      res.tdee += 166;
-      const pctVal = typeof state.body.deficitPct === "number" ? state.body.deficitPct : 15;
-      const gm = state.body.goalMode || "lose";
-      res.targetKcal = gm === "lose" ? Math.round(res.tdee * Math.max(0.5, 1 - pctVal / 100)) : gm === "gain" ? Math.round(res.tdee * (1 + pctVal / 100)) : res.tdee;
-    }
-    return res;
-  };
+
 
   // Fallback embedded health templates (loaded from cloud JSON first, falls back here if offline)
   const FALLBACK_HEALTH_TEMPLATES = {
