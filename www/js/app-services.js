@@ -621,10 +621,11 @@
 })();
 
 /**
- * Облачная синхронизация через Supabase, проверка обновлений и единая точка старта приложения (bootstrapApp).
+ * Облачная синхронизация через Supabase (автоматическая двусторонняя синхронизация между устройствами),
+ * проверка обновлений и единая точка старта приложения (bootstrapApp).
  */
 (function() {
-  const APP_VERSION = "2.11.0";
+  const APP_VERSION = "2.11.1";
   const VERSION_JSON_URLS = [
     "https://raw.githubusercontent.com/sa-ksu/ADHDtracker/main/version.json",
     "https://raw.githubusercontent.com/sa-ksu/AHDHtracker/main/version.json"
@@ -637,10 +638,19 @@
   let authMode = "login";
   let cloudSyncTimer = null;
   let isApplyingCloudState = false;
+  let isSyncInFlight = false;
+  let lastKnownCloudTs = 0;
+  let lastAutoPullCheckAt = 0;
+  let realtimeChannel = null;
+  let autoSyncBound = false;
 
-  // ---------- 1. SUPABASE INIT (PERSISTENT SESSION + AUTO REFRESH) ----------
+  // ---------- 1. SUPABASE INIT (SINGLE SHARED INSTANCE) ----------
   function initSupabaseClient() {
     if (sbClient) return sbClient;
+    if (window.__t2000Supabase) {
+      sbClient = window.__t2000Supabase;
+      return sbClient;
+    }
     if (window.supabase && typeof window.supabase.createClient === "function") {
       sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
         auth: {
@@ -650,6 +660,7 @@
           storage: window.localStorage
         }
       });
+      window.__t2000Supabase = sbClient;
     }
     return sbClient;
   }
@@ -663,14 +674,14 @@
 
     if (sbUser) {
       emailEl.textContent = sbUser.email || "Аккаунт подключён";
-      if (statusEl) statusEl.textContent = statusMsg || "Синхронизация активна";
+      if (statusEl) statusEl.textContent = statusMsg || "Автосинхронизация активна";
       if (syncBtn) syncBtn.style.display = "inline-flex";
       actBtn.textContent = "Выйти";
       actBtn.className = "btn btn-ghost btn-pill";
       actBtn.onclick = signOutCloud;
     } else {
       emailEl.textContent = "Локальный режим (без входа)";
-      if (statusEl) statusEl.textContent = statusMsg || "Войди, чтобы данные сохранялись в облаке";
+      if (statusEl) statusEl.textContent = statusMsg || "Войдите, чтобы данные синхронизировались между устройствами";
       if (syncBtn) syncBtn.style.display = "none";
       actBtn.textContent = "Войти";
       actBtn.className = "btn btn-pill";
@@ -695,8 +706,8 @@
     if (tR) tR.classList.toggle("active", mode === "register");
     if (btn) btn.textContent = mode === "login" ? "Войти в аккаунт" : "Создать аккаунт";
     if (desc) desc.textContent = mode === "login"
-      ? "Войди по почте и паролю, чтобы восстановить и синхронизировать данные на всех устройствах."
-      : "Создай свой личный аккаунт — текущие локальные данные трекера автоматически перенесутся в облако.";
+      ? "Войдите по почте и паролю, чтобы восстановить и синхронизировать данные на всех устройствах."
+      : "Создайте личный аккаунт — текущие локальные данные автоматически перенесутся в облако.";
   };
 
   function showAuthError(msg) {
@@ -706,10 +717,10 @@
 
   window.submitAuthForm = async function() {
     const sb = initSupabaseClient();
-    if (!sb) return showAuthError("Нет подключения к облачному модулю (проверь интернет).");
+    if (!sb) return showAuthError("Нет подключения к облачному модулю (проверьте интернет).");
     const email = (document.getElementById("auth-email")?.value || "").trim();
     const password = (document.getElementById("auth-password")?.value || "");
-    if (!email || !email.includes("@")) return showAuthError("Введи корректный Email.");
+    if (!email || !email.includes("@")) return showAuthError("Введите корректный Email.");
     if (password.length < 6) return showAuthError("Пароль должен быть не короче 6 символов.");
 
     const btn = document.getElementById("btn-auth-submit");
@@ -723,18 +734,23 @@
         res = await sb.auth.signInWithPassword({ email, password });
       }
       if (res.error) {
-        showAuthError(res.error.message || "Ошибка входа.");
+        const msg = typeof window.translateAuthError === "function"
+          ? window.translateAuthError(res.error.message)
+          : (res.error.message || "Ошибка входа.");
+        showAuthError(msg);
       } else if (res.data && res.data.user) {
         sbUser = res.data.user;
+        lastKnownCloudTs = 0;
         closeModal("modal-auth");
         updateCloudAccountUI("Синхронизация...");
-        await syncCloudOnLogin();
+        await syncCloudOnLogin(false);
+        subscribeRealtimeSync();
         showToast(authMode === "register" ? "Аккаунт создан и синхронизирован" : "Вход выполнен");
       } else {
-        showAuthError("Проверь почту для подтверждения или попробуй войти.");
+        showAuthError("Проверьте почту для подтверждения или попробуйте войти.");
       }
     } catch (e) {
-      showAuthError("Ошибка сети. Проверь подключение к интернету.");
+      showAuthError("Ошибка сети. Проверьте подключение к интернету.");
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = oldTxt; }
     }
@@ -743,22 +759,24 @@
   window.sendPasswordReset = async function() {
     const sb = initSupabaseClient();
     if (!sb) return uiAlert("Нет подключения к сети.");
-    const email = (document.getElementById("auth-email")?.value || "").trim() || await uiPrompt("Введи почту, на которую зарегистрирован аккаунт:", "", "Восстановление пароля");
-    if (!email || !email.includes("@")) return uiAlert("Введи корректный Email.");
+    const email = (document.getElementById("auth-email")?.value || "").trim() || await uiPrompt("Введите почту, на которую зарегистрирован аккаунт:", "", "Восстановление пароля");
+    if (!email || !email.includes("@")) return uiAlert("Введите корректный Email.");
     try {
       const { error } = await sb.auth.resetPasswordForEmail(email);
       if (error) return uiAlert("Ошибка: " + error.message);
-      uiAlert("Письмо для сброса пароля отправлено на " + email + ". Проверь входящие и папку «Спам».");
+      uiAlert("Письмо для сброса пароля отправлено на " + email + ". Проверьте входящие и папку «Спам».");
     } catch (e) {
-      uiAlert("Не удалось отправить письмо. Проверь интернет.");
+      uiAlert("Не удалось отправить письмо. Проверьте интернет.");
     }
   };
 
   window.signOutCloud = async function() {
     if (!await uiConfirm("Выйти из облачного аккаунта на этом устройстве? Локальная копия останется в памяти.")) return;
+    unsubscribeRealtimeSync();
     const sb = initSupabaseClient();
     if (sb) await sb.auth.signOut();
     sbUser = null;
+    lastKnownCloudTs = 0;
     updateCloudAccountUI("Выход выполнен (локальный режим)");
     showToast("Выход из аккаунта выполнен");
   };
@@ -767,26 +785,75 @@
     return SyncPolicy.hasMeaningfulLocalData(state);
   }
 
-  function buildCloudStatePayload() {
-    return SyncPolicy.sanitizeCloudPayload(state);
+  function buildCloudStatePayload(ts) {
+    return SyncPolicy.sanitizeCloudPayload(state, ts);
   }
 
-  async function pushStateToCloud(silent = true) {
-    if (!sbUser || !sbClient || isApplyingCloudState) return;
+  function applyMergedOrPulledState(nextState, cloudTs, isPullOnly) {
+    isApplyingCloudState = true;
     try {
-      const payload = buildCloudStatePayload();
+      const localBooks = Array.isArray(state.readerBooks) ? state.readerBooks : [];
+      const localMedFiles = Array.isArray(state.medicalFiles) ? state.medicalFiles : [];
+      state = mergeWithDefaults(nextState);
+      if (localBooks.length && (!Array.isArray(state.readerBooks) || !state.readerBooks.length)) {
+        state.readerBooks = localBooks;
+      }
+      if (localMedFiles.length && (!Array.isArray(state.medicalFiles) || !state.medicalFiles.length)) {
+        state.medicalFiles = localMedFiles;
+      }
+      if (cloudTs > 0) {
+        state._updatedAt = isPullOnly ? cloudTs : Math.max(state._updatedAt || 0, cloudTs);
+        lastKnownCloudTs = Math.max(lastKnownCloudTs, cloudTs);
+      }
+      applyTheme(state.theme);
+      saveState();
+      renderAll();
+    } finally {
+      isApplyingCloudState = false;
+    }
+  }
+
+  async function pushStateToCloud(silent = true, skipPreCheck = false) {
+    if (!sbUser || !sbClient || isApplyingCloudState) return;
+    if (isSyncInFlight && !skipPreCheck) return;
+
+    const ownLock = !isSyncInFlight;
+    if (ownLock) isSyncInFlight = true;
+    try {
+      // Перед отправкой проверяем, не обновило ли облако другое устройство
+      if (!skipPreCheck && lastKnownCloudTs > 0) {
+        try {
+          const { data: head } = await sbClient
+            .from("user_states")
+            .select("updated_at")
+            .eq("user_id", sbUser.id)
+            .maybeSingle();
+          const remoteTs = head && head.updated_at ? new Date(head.updated_at).getTime() : 0;
+          if (remoteTs > lastKnownCloudTs) {
+            await syncCloudOnLogin(true, true);
+            return;
+          }
+        } catch (e) {}
+      }
+
+      const nowMs = Math.max(Date.now(), lastKnownCloudTs + 1);
+      const nowIso = new Date(nowMs).toISOString();
+      const payload = buildCloudStatePayload(nowMs);
       const { error } = await sbClient.from("user_states").upsert({
         user_id: sbUser.id,
         email: sbUser.email || "",
         state: payload,
-        updated_at: new Date().toISOString()
+        updated_at: nowIso
       }, { onConflict: "user_id" });
+
       if (!error) {
-        updateCloudAccountUI("Сохранено в облаке: " + new Date().toLocaleTimeString().slice(0,5));
+        lastKnownCloudTs = nowMs;
+        if (state) state._updatedAt = nowMs;
+        updateCloudAccountUI("Синхронизировано: " + new Date(nowMs).toLocaleTimeString().slice(0, 5));
         if (!silent) showToast("Данные синхронизированы с облаком");
       } else {
         const msg = (error.message || "").toLowerCase().includes("jwt")
-          ? "Сессия истекла — войди заново"
+          ? "Сессия истекла — войдите заново"
           : ("Ошибка записи: " + (error.message || error.code || "сбой"));
         updateCloudAccountUI(msg);
         if (!silent) showToast(msg);
@@ -795,85 +862,202 @@
       const em = (e && e.message) ? e.message : "нет сети";
       updateCloudAccountUI("Нет связи с облаком: " + em);
       if (!silent) showToast("Нет связи с облаком: " + em);
+    } finally {
+      if (ownLock) isSyncInFlight = false;
     }
   }
 
-  async function syncCloudOnLogin() {
+  async function syncCloudOnLogin(silent = true, holdLock = false) {
     if (!sbUser || !sbClient) return;
+    if (isSyncInFlight && !holdLock) return;
+
+    const ownLock = !holdLock;
+    if (ownLock) isSyncInFlight = true;
     try {
-      const { data, error } = await sbClient.from("user_states").select("state, updated_at").eq("user_id", sbUser.id).maybeSingle();
+      const { data, error } = await sbClient
+        .from("user_states")
+        .select("state, updated_at")
+        .eq("user_id", sbUser.id)
+        .maybeSingle();
       if (error) {
         updateCloudAccountUI("Ошибка облака: " + (error.message || error.code || "нет ответа"));
         return;
       }
       if (!data || !data.state) {
-        // Cloud is empty! Safely preserve & upload existing local data (Section 7)
-        if (hasMeaningfulLocalData()) {
-          await pushStateToCloud(true);
-          updateCloudAccountUI("Локальные данные перенесены в облако");
-        } else {
-          await pushStateToCloud(true);
-        }
+        await pushStateToCloud(true, true);
+        if (hasMeaningfulLocalData()) updateCloudAccountUI("Локальные данные перенесены в облако");
         return;
       }
+
       const cloudTs = data.updated_at ? new Date(data.updated_at).getTime() : 0;
       const localTs = (state && state._updatedAt) || 0;
+
+      // Если облако не менялось с нашей последней синхронизации и локальных новых правок нет — ничего не делаем
+      if (silent && lastKnownCloudTs > 0 && cloudTs <= lastKnownCloudTs && localTs <= lastKnownCloudTs) {
+        return;
+      }
+
       const cloudDecision = SyncPolicy.decide({
         cloudHasState: true,
         cloudTs: cloudTs,
         localTs: localTs,
         localHasData: hasMeaningfulLocalData()
       });
+
       if (cloudDecision === "pull") {
-        isApplyingCloudState = true;
-        const localBooks = Array.isArray(state.readerBooks) ? state.readerBooks : [];
-        const localMedFiles = Array.isArray(state.medicalFiles) ? state.medicalFiles : [];
-        state = mergeWithDefaults(data.state);
-        if (localBooks.length && (!Array.isArray(state.readerBooks) || !state.readerBooks.length)) {
-          state.readerBooks = localBooks;
-        }
-        if (localMedFiles.length && (!Array.isArray(state.medicalFiles) || !state.medicalFiles.length)) {
-          state.medicalFiles = localMedFiles;
-        }
-        state._updatedAt = cloudTs || Date.now();
-        applyTheme(state.theme);
-        saveState();
-        renderAll();
-        isApplyingCloudState = false;
-        updateCloudAccountUI("Загружено из облака");
+        applyMergedOrPulledState(data.state, cloudTs, true);
+        updateCloudAccountUI("Загружено из облака: " + new Date().toLocaleTimeString().slice(0, 5));
       } else if (cloudDecision === "merge") {
-        isApplyingCloudState = true;
+        const prevKnownCloudTs = lastKnownCloudTs;
         const merged = SyncPolicy.mergeStates(state, data.state, localTs, cloudTs);
-        state = mergeWithDefaults(merged);
-        if (Array.isArray(merged.readerBooks)) state.readerBooks = merged.readerBooks;
-        if (Array.isArray(merged.medicalFiles)) state.medicalFiles = merged.medicalFiles;
-        applyTheme(state.theme);
-        renderAll();
-        isApplyingCloudState = false;
-        saveState();
-        updateCloudAccountUI("Облако и это устройство сведены");
+        let mergedDiffersFromCloud = false;
+        try {
+          const remoteSnap = JSON.stringify(SyncPolicy.sanitizeCloudPayload(data.state, 0));
+          const mergedSnap = JSON.stringify(SyncPolicy.sanitizeCloudPayload(merged, 0));
+          mergedDiffersFromCloud = remoteSnap !== mergedSnap;
+        } catch (e) {
+          mergedDiffersFromCloud = localTs > prevKnownCloudTs;
+        }
+        applyMergedOrPulledState(merged, cloudTs, false);
+        // Если после склейки итог отличается от облака (включая офлайн-правки) — сразу отправляем обратно
+        if (mergedDiffersFromCloud || localTs > prevKnownCloudTs || localTs > cloudTs) {
+          await pushStateToCloud(true, true);
+        } else {
+          lastKnownCloudTs = Math.max(lastKnownCloudTs, cloudTs);
+          updateCloudAccountUI("Синхронизировано: " + new Date().toLocaleTimeString().slice(0, 5));
+        }
       } else {
-        await pushStateToCloud(true);
+        await pushStateToCloud(true, true);
       }
     } catch (e) {
-      updateCloudAccountUI("Нет связи с облаком: " + ((e && e.message) || "проверь сеть"));
+      if (!silent) updateCloudAccountUI("Нет связи с облаком: " + ((e && e.message) || "проверьте сеть"));
+    } finally {
+      if (ownLock) isSyncInFlight = false;
     }
+  }
+
+  // Лёгкая фоновая проверка: сначала читаем только updated_at, и только если другое устройство сохранило новее — тянем state
+  async function checkAndPullRemoteChanges(force = false) {
+    if (!sbUser || !sbClient || isApplyingCloudState || isSyncInFlight) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    const now = Date.now();
+    if (!force && now - lastAutoPullCheckAt < 4000) return;
+    lastAutoPullCheckAt = now;
+
+    try {
+      const { data: head, error } = await sbClient
+        .from("user_states")
+        .select("updated_at")
+        .eq("user_id", sbUser.id)
+        .maybeSingle();
+      if (error || !head || !head.updated_at) return;
+      const remoteTs = new Date(head.updated_at).getTime();
+      if (remoteTs > lastKnownCloudTs) {
+        await syncCloudOnLogin(true);
+      } else if (state && (state._updatedAt || 0) > lastKnownCloudTs) {
+        // Если локально были офлайн-правки, которые ещё не ушли — доотправляем
+        await pushStateToCloud(true);
+      }
+    } catch (e) {}
+  }
+
+  function unsubscribeRealtimeSync() {
+    if (realtimeChannel && sbClient) {
+      try { sbClient.removeChannel(realtimeChannel); } catch (e) {}
+    }
+    realtimeChannel = null;
+  }
+
+  function subscribeRealtimeSync() {
+    unsubscribeRealtimeSync();
+    if (!sbClient || !sbUser || typeof sbClient.channel !== "function") return;
+    try {
+      realtimeChannel = sbClient
+        .channel("t2000_user_state_" + sbUser.id)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "user_states", filter: "user_id=eq." + sbUser.id },
+          (payload) => {
+            const newRow = payload && payload.new;
+            const remoteTs = newRow && newRow.updated_at ? new Date(newRow.updated_at).getTime() : 0;
+            if (!remoteTs || remoteTs > lastKnownCloudTs) {
+              checkAndPullRemoteChanges(true);
+            }
+          }
+        )
+        .subscribe();
+    } catch (e) {}
+  }
+
+  function bindAutoSyncLifecycle() {
+    if (autoSyncBound) return;
+    autoSyncBound = true;
+
+    // 1. Возврат во вкладку / сворачивание
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        checkAndPullRemoteChanges(false);
+      } else if (cloudSyncTimer) {
+        clearTimeout(cloudSyncTimer);
+        cloudSyncTimer = null;
+        pushStateToCloud(true);
+      }
+    });
+
+    // 2. Фокус окна и восстановление сети
+    window.addEventListener("focus", () => checkAndPullRemoteChanges(false));
+    window.addEventListener("online", () => checkAndPullRemoteChanges(true));
+    window.addEventListener("pagehide", () => {
+      if (cloudSyncTimer) {
+        clearTimeout(cloudSyncTimer);
+        cloudSyncTimer = null;
+        pushStateToCloud(true);
+      }
+    });
+
+    // 3. Нативный возврат из фона в Android (Capacitor App plugin)
+    try {
+      const CapApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+      if (CapApp && typeof CapApp.addListener === "function") {
+        CapApp.addListener("appStateChange", (st) => {
+          if (st && st.isActive) {
+            checkAndPullRemoteChanges(true);
+          } else if (cloudSyncTimer) {
+            clearTimeout(cloudSyncTimer);
+            cloudSyncTimer = null;
+            pushStateToCloud(true);
+          }
+        });
+      }
+    } catch (e) {}
+
+    // 4. Фоновый лёгкий опрос каждые 20 секунд, пока приложение открыто
+    setInterval(() => {
+      if (document.visibilityState === "visible") {
+        checkAndPullRemoteChanges(false);
+      }
+    }, 20000);
   }
 
   window.syncCloudNow = async function(manual = false) {
     if (!sbUser) return openAuthModal("login");
-    await syncCloudOnLogin();
+    await syncCloudOnLogin(!manual);
     if (manual) await pushStateToCloud(false);
   };
 
-  // Метка времени и отложенная отправка. Саму запись делает Persist.
+  // Метка времени и автоматическая отправка при каждом изменении
   Persist.beforeSave(function () {
-    if (state) state._updatedAt = Date.now();
+    if (state && !isApplyingCloudState && !window.__t2000Booting) {
+      state._updatedAt = Math.max(Date.now(), lastKnownCloudTs + 1);
+    }
   });
   Persist.afterSave(function () {
-    if (sbUser && !isApplyingCloudState) {
+    if (sbUser && !isApplyingCloudState && !window.__t2000Booting) {
       clearTimeout(cloudSyncTimer);
-      cloudSyncTimer = setTimeout(() => pushStateToCloud(true), 2200);
+      cloudSyncTimer = setTimeout(() => {
+        cloudSyncTimer = null;
+        pushStateToCloud(true);
+      }, 1500);
     }
   });
 
@@ -935,6 +1119,7 @@
           if (n) n.textContent = info.notes || "Новая версия Трекер2000 готова к установке";
           if (l) l.href = dlUrl;
           if (b) b.classList.add("show");
+          syncHeaderUpdateBtn();
           if (statusEl) statusEl.innerHTML = `Есть v${escapeHtml(info.version)} — <a href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener" style="color:var(--accent-soft); font-weight:700;">скачать APK</a>`;
           if (manual) showToast(`Доступна версия v${info.version}`);
         } else {
@@ -946,31 +1131,25 @@
     }
     if (!checked && manual) {
       if (statusEl) statusEl.textContent = `Версия v${APP_VERSION} (нет сети)`;
-      showToast("Не удалось проверить обновления — проверь интернет");
+      showToast("Не удалось проверить обновления — проверьте интернет");
     }
   };
 
-
-  // ---------- ЕДИНАЯ ИНИЦИАЛИЗАЦИЯ ПРИЛОЖЕНИЯ ----------
+  // ---------- 3. ЕДИНАЯ ИНИЦИАЛИЗАЦИЯ ПРИЛОЖЕНИЯ ----------
   const _origBootstrapBase = window.bootstrapApp;
   window.bootstrapApp = async function() {
-    if (typeof _origBootstrapBase === "function") await _origBootstrapBase();
+    window.__t2000Booting = true;
+    try {
+      if (typeof _origBootstrapBase === "function") await _origBootstrapBase();
+      if (typeof window.initThemeEngineOnBoot === "function") window.initThemeEngineOnBoot();
+      if (typeof window.applyCalorieVisibility === "function") window.applyCalorieVisibility();
+      if (typeof window.syncMaleCycleVisibility === "function") window.syncMaleCycleVisibility();
+      if (typeof window.ensureSalaryRules === "function") window.ensureSalaryRules();
+    } finally {
+      window.__t2000Booting = false;
+    }
 
-    if (typeof window.initThemeEngineOnBoot === "function") window.initThemeEngineOnBoot();
-    if (typeof window.applyCalorieVisibility === "function") window.applyCalorieVisibility();
-    if (typeof window.syncMaleCycleVisibility === "function") window.syncMaleCycleVisibility();
-    if (typeof window.ensureSalaryRules === "function") window.ensureSalaryRules();
-
-    setTimeout(() => {
-      if (!state.onboardingCompleted) {
-        const obEl = document.getElementById("modal-onboarding");
-        if (obEl && !obEl.classList.contains("show")) openOnboardingWizard(false);
-      } else {
-        if (typeof window.checkPartnerPhaseTransition === "function" && !window.checkPartnerPhaseTransition()) {
-          if (typeof window.triggerButlerEvent === "function") window.triggerButlerEvent("greet_auto");
-        }
-      }
-    }, 950);
+    bindAutoSyncLifecycle();
 
     const sb = initSupabaseClient();
     if (sb) {
@@ -979,22 +1158,52 @@
         if (data && data.session && data.session.user) {
           sbUser = data.session.user;
           updateCloudAccountUI("Подключено");
-          await syncCloudOnLogin();
+          await syncCloudOnLogin(true);
+          subscribeRealtimeSync();
+          if (state && !state.onboardingCompleted) {
+            state.onboardingCompleted = true;
+            saveState();
+          }
+          closeModal("modal-onboarding");
         } else {
           updateCloudAccountUI();
-          if (!state.onboardingCompleted && !sessionStorage.getItem("t2000_auth_prompted")) {
+          if (!state.onboardingCompleted && !hasMeaningfulLocalData() && !sessionStorage.getItem("t2000_auth_prompted")) {
             sessionStorage.setItem("t2000_auth_prompted", "1");
             setTimeout(() => { openAuthModal("login"); }, 450);
           }
         }
         sb.auth.onAuthStateChange((event, session) => {
+          const prevId = sbUser && sbUser.id;
           sbUser = session && session.user ? session.user : null;
           updateCloudAccountUI();
+          if (sbUser && sbUser.id !== prevId) {
+            subscribeRealtimeSync();
+            checkAndPullRemoteChanges(true);
+          } else if (!sbUser) {
+            unsubscribeRealtimeSync();
+          }
         });
       } catch (e) {
         updateCloudAccountUI("Офлайн-режим");
       }
     }
+
+    if (state && !state.onboardingCompleted && (sbUser || hasMeaningfulLocalData())) {
+      state.onboardingCompleted = true;
+      saveState();
+    }
+
+    setTimeout(() => {
+      if (!state.onboardingCompleted && !sbUser && !hasMeaningfulLocalData()) {
+        const obEl = document.getElementById("modal-onboarding");
+        if (obEl && !obEl.classList.contains("show")) openOnboardingWizard(false);
+      } else {
+        if (typeof window.checkPartnerPhaseTransition === "function" && !window.checkPartnerPhaseTransition()) {
+          if (typeof window.triggerButlerEvent === "function") window.triggerButlerEvent("greet_auto");
+        }
+      }
+    }, 600);
+
     checkForAppUpdate(false);
   };
 })();
@@ -1007,6 +1216,7 @@
 
   let authSb = null;
   function getAuthSb() {
+    if (window.__t2000Supabase) return window.__t2000Supabase;
     if (authSb) return authSb;
     if (window.supabase && typeof window.supabase.createClient === "function") {
       authSb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -1017,6 +1227,7 @@
           storage: window.localStorage,
         },
       });
+      window.__t2000Supabase = authSb;
     }
     return authSb;
   }
@@ -3971,10 +4182,10 @@
   function ensureHelperVisibleInHeader() {
     if (!state || !state.uiPrefs) return;
     const wrap = document.getElementById("corner-helper-wrap");
-    if (wrap && state.uiPrefs.showHelperFab !== false) {
-      wrap.classList.remove("dismissed");
-      wrap.style.display = "inline-flex";
-    }
+    if (!wrap) return;
+    const show = state.uiPrefs.showHelperFab !== false;
+    wrap.classList.toggle("dismissed", !show);
+    wrap.style.display = show ? "inline-flex" : "none";
   }
 
   // Fix broken v11 buildContextualHelperPhrase (t.title -> t.name, t.isMed -> t.medKey, g.items -> g.subitems)
@@ -4520,7 +4731,6 @@
     if (f) f.style.display = "none";
     saveState();
     renderTodayReminders();
-    if (typeof renderRemindersList === "function") renderRemindersList();
     showToast("Напоминание добавлено");
   };
 
@@ -4633,8 +4843,6 @@
       if (avgLbl && avgLbl.textContent.includes("б.")) {
         avgLbl.textContent = avgLbl.textContent.replace(/\s*·\s*15 б\. за 10 000.*$/, "");
       }
-      const bonusInp = document.getElementById("set-daily-bonus")?.parentElement;
-      if (bonusInp) bonusInp.classList.add("pts-hide-when-no-farm");
     }
 
     // Separate Finance module toggle from Today budget widget toggle
@@ -4696,7 +4904,7 @@
 
   const _origOpenModalUx = window.openModal;
   window.openModal = function (id) {
-    if (id === "modal-settings") {
+    if (id === "modal-settings" || id === "modal-app-settings") {
       if (typeof window.syncDobInProfile === "function") window.syncDobInProfile();
       syncEnergySettingsUI();
       syncTodayWidgetsUI();

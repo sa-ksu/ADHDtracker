@@ -55,3 +55,12 @@ test("APP_VERSION in cloud-sync.js, www/index.html and build-apk.yml match packa
   assert.ok(html.includes(`Версия v${v}`), "Version label mismatch in www/index.html");
   assert.ok(wf.includes("versionName \\\"" + v + "\\\"") || wf.includes("versionName \"" + v + "\""), "versionName mismatch in build-apk.yml");
 });
+
+test("Profile removes duplicate reminders tab and wires Helper, App Settings and KBZHU modals", () => {
+  const html = fs.readFileSync(path.join(root, "www/index.html"), "utf8");
+  assert.equal(html.includes('id="set-tab-reminders"'), false);
+  assert.equal(html.includes('id="set-pane-reminders"'), false);
+  for (const id of ["set-tab-helper", "set-pane-helper", "modal-app-settings", "modal-kbzhu", "modal-finance-budget", "modal-farm-bonus"]) {
+    assert.ok(html.includes(`id="${id}"`), `missing ${id} in www/index.html`);
+  }
+});

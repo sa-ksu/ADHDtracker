@@ -370,7 +370,6 @@
     if (f) f.style.display = "none";
     saveState();
     renderTodayReminders();
-    if (typeof renderRemindersList === "function") renderRemindersList();
     showToast("Напоминание добавлено");
   };
 
@@ -483,8 +482,6 @@
       if (avgLbl && avgLbl.textContent.includes("б.")) {
         avgLbl.textContent = avgLbl.textContent.replace(/\s*·\s*15 б\. за 10 000.*$/, "");
       }
-      const bonusInp = document.getElementById("set-daily-bonus")?.parentElement;
-      if (bonusInp) bonusInp.classList.add("pts-hide-when-no-farm");
     }
 
     // Separate Finance module toggle from Today budget widget toggle
@@ -546,7 +543,7 @@
 
   const _origOpenModalUx = window.openModal;
   window.openModal = function (id) {
-    if (id === "modal-settings") {
+    if (id === "modal-settings" || id === "modal-app-settings") {
       if (typeof window.syncDobInProfile === "function") window.syncDobInProfile();
       syncEnergySettingsUI();
       syncTodayWidgetsUI();

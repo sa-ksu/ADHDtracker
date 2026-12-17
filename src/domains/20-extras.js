@@ -496,37 +496,11 @@ function renderMoviesList() {
   `).join("");
 }
 
-function addReminder() {
-  const title = document.getElementById("rem-title").value.trim();
-  const freq = document.getElementById("rem-freq").value;
-  const when = document.getElementById("rem-when").value.trim();
-  if (!title || !when) return uiAlert("Заполни текст напоминания и число/день/дату.");
-  if (!Array.isArray(state.reminders)) state.reminders = [];
-  state.reminders.push({ id: Date.now(), title, freq, when });
-  document.getElementById("rem-title").value = "";
-  document.getElementById("rem-when").value = "";
-  checkNewDayRollover();
-  saveState(); renderRemindersList(); renderToday();
-  showToast("Напоминание добавлено");
-}
-
 function deleteReminder(id) {
   SyncPolicy.noteDeleted(state, "reminders", id);
   state.reminders = (state.reminders || []).filter(x => x.id !== id);
-  saveState(); renderRemindersList();
-}
-
-function renderRemindersList() {
-  const box = document.getElementById("reminders-list");
-  if (!box) return;
-  const list = state.reminders || [];
-  box.innerHTML = list.length ? list.map(r => {
-    const fLbl = r.freq === "monthly" ? `Ежемесячно (${r.when}-е)` : r.freq === "weekly" ? `Еженедельно (день ${r.when})` : `Дата ${r.when}`;
-    return `<div class="sub-card" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-      <div><strong style="font-size:12.5px;">${escapeHtml(r.title)}</strong><div style="font-size:11px; color:var(--text-muted);">${fLbl}</div></div>
-      <button class="mini-icon" onclick="deleteReminder(${r.id})">✕</button>
-    </div>`;
-  }).join("") : `<div style="font-size:11.5px; color:var(--text-muted);">Напоминаний пока нет.</div>`;
+  saveState();
+  if (typeof window.renderTodayReminders === "function") window.renderTodayReminders();
 }
 
 function onTaskRepeatSelectChange() {
@@ -552,4 +526,3 @@ function renderAll() {
 }
 
 window.addEventListener("DOMContentLoaded", () => bootstrapApp());
-

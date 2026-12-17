@@ -73,10 +73,10 @@
   function ensureHelperVisibleInHeader() {
     if (!state || !state.uiPrefs) return;
     const wrap = document.getElementById("corner-helper-wrap");
-    if (wrap && state.uiPrefs.showHelperFab !== false) {
-      wrap.classList.remove("dismissed");
-      wrap.style.display = "inline-flex";
-    }
+    if (!wrap) return;
+    const show = state.uiPrefs.showHelperFab !== false;
+    wrap.classList.toggle("dismissed", !show);
+    wrap.style.display = show ? "inline-flex" : "none";
   }
 
   // Fix broken v11 buildContextualHelperPhrase (t.title -> t.name, t.isMed -> t.medKey, g.items -> g.subitems)

@@ -118,11 +118,6 @@ function openBodyModal() {
   document.getElementById("bm-height").value = state.profile.height || 168;
   document.getElementById("bm-weight").value = b.weight;
   document.getElementById("bm-goal").value = b.goal;
-  document.getElementById("bm-mode").value = b.goalMode || "lose";
-  document.getElementById("bm-deficit-pct").value = (typeof b.deficitPct === "number") ? b.deficitPct : 15;
-  document.getElementById("bm-steps-avg").value = b.customAvgSteps || 0;
-  document.getElementById("bm-gym-days").value = b.gymDaysPerWeek !== undefined ? b.gymDaysPerWeek : 3;
-  document.getElementById("bm-gym-min").value = b.gymDurationMin || 60;
   document.getElementById("bm-fat").value = b.fat;
   document.getElementById("bm-chest").value = b.chest;
   document.getElementById("bm-waist").value = b.waist;
@@ -146,13 +141,6 @@ function saveBody() {
     b.history.sort((a, c) => a.date.localeCompare(c.date));
   }
   b.goal = parseFloat(document.getElementById("bm-goal").value) || b.goal;
-  b.goalMode = document.getElementById("bm-mode").value || "lose";
-  const bDef = parseFloat(document.getElementById("bm-deficit-pct").value);
-  if (!isNaN(bDef) && bDef >= 0) b.deficitPct = bDef;
-  b.customAvgSteps = parseInt(document.getElementById("bm-steps-avg").value, 10) || 0;
-  b.gymDaysPerWeek = parseFloat(document.getElementById("bm-gym-days").value);
-  if (isNaN(b.gymDaysPerWeek)) b.gymDaysPerWeek = 3;
-  b.gymDurationMin = parseInt(document.getElementById("bm-gym-min").value, 10) || 60;
   b.fat = parseFloat(document.getElementById("bm-fat").value) || b.fat;
   b.chest = parseFloat(document.getElementById("bm-chest").value) || b.chest;
   b.waist = parseFloat(document.getElementById("bm-waist").value) || b.waist;
@@ -160,8 +148,7 @@ function saveBody() {
   b.arm = parseFloat(document.getElementById("bm-arm").value) || b.arm;
   b.hips = parseFloat(document.getElementById("bm-hips").value) || b.hips;
   saveState(); closeModal("modal-body"); renderBody(); renderTodayCalorieWidget(todayStr());
-  const tgt = getKbzhuTargets(todayStr());
-  showToast(`Норма: ${tgt.tdee} ккал · Цель: ${tgt.targetKcal} ккал`);
+  showToast("Замер сохранён");
 }
 
 function openWeightHistoryModal() {
@@ -1113,3 +1100,83 @@ async function deleteDoctor(id) {
   };
 
 })();
+
+
+// --- Отдельное окно «Расчёт КБЖУ» внутри раздела «Тело» ---
+function openKbzhuModal() {
+  const b = state.body || {};
+  const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  setV("kb-height", state.profile.height || 168);
+  setV("kb-weight", b.weight || 62);
+  setV("kb-goal", b.goal || 58);
+  setV("kb-mode", b.goalMode || "lose");
+  setV("kb-deficit", (typeof b.deficitPct === "number") ? b.deficitPct : 15);
+  setV("kb-steps", b.customAvgSteps || 0);
+  setV("kb-gym-days", b.gymDaysPerWeek !== undefined ? b.gymDaysPerWeek : 3);
+  setV("kb-gym-min", b.gymDurationMin || 60);
+  updateKbzhuModalPreview();
+  openModal("modal-kbzhu");
+}
+
+function updateKbzhuModalPreview() {
+  const h = parseFloat(document.getElementById("kb-height")?.value) || parseFloat(state.profile.height) || 168;
+  const w = parseFloat(document.getElementById("kb-weight")?.value) || parseFloat(state.body.weight) || 62;
+  const age = parseInt(state.profile.age, 10) || 26;
+  const gender = (state.profile && state.profile.gender) || "female";
+  const bmr = gender === "male"
+    ? (10 * w + 6.25 * h - 5 * age + 5)
+    : (10 * w + 6.25 * h - 5 * age - 161);
+
+  const customSteps = parseInt(document.getElementById("kb-steps")?.value, 10) || 0;
+  const stepHistVals = Object.values(state.stepsHistory || {}).filter(v => typeof v === "number" && v > 0);
+  const avgSteps = customSteps > 0
+    ? customSteps
+    : (stepHistVals.length ? Math.round(stepHistVals.reduce((a, b) => a + b, 0) / stepHistVals.length) : (state.body.steps || 7500));
+
+  const gymDays = parseFloat(document.getElementById("kb-gym-days")?.value) || 0;
+  const gymMin = parseFloat(document.getElementById("kb-gym-min")?.value) || 60;
+  const tdee = Math.round(bmr + (avgSteps / 1000) * 35 + ((gymDays * gymMin) / 7) * 6.5);
+
+  const mode = document.getElementById("kb-mode")?.value || "lose";
+  const pct = parseFloat(document.getElementById("kb-deficit")?.value);
+  const pctVal = !isNaN(pct) && pct >= 0 ? pct : 15;
+  let target = tdee;
+  if (mode === "lose") target = Math.round(tdee * Math.max(0.5, 1 - pctVal / 100));
+  else if (mode === "gain") target = Math.round(tdee * (1 + pctVal / 100));
+
+  const pG = Math.round(w * 1.8);
+  const fG = Math.round(w * 0.9);
+  const cG = Math.max(40, Math.round((target - pG * 4 - fG * 9) / 4));
+
+  const tdeeEl = document.getElementById("kb-preview-tdee");
+  const tgtEl = document.getElementById("kb-preview-target");
+  const macEl = document.getElementById("kb-preview-macros");
+  if (tdeeEl) tdeeEl.textContent = `${tdee} ккал`;
+  if (tgtEl) tgtEl.textContent = `${target} ккал`;
+  if (macEl) macEl.textContent = `Б: ${pG}г · Ж: ${fG}г · У: ${cG}г`;
+}
+
+function saveKbzhuModal() {
+  const h = parseInt(document.getElementById("kb-height")?.value, 10);
+  const w = parseFloat(document.getElementById("kb-weight")?.value);
+  const g = parseFloat(document.getElementById("kb-goal")?.value);
+  const mode = document.getElementById("kb-mode")?.value || "lose";
+  const def = parseFloat(document.getElementById("kb-deficit")?.value);
+  const steps = parseInt(document.getElementById("kb-steps")?.value, 10);
+  const gd = parseFloat(document.getElementById("kb-gym-days")?.value);
+  const gm = parseInt(document.getElementById("kb-gym-min")?.value, 10);
+
+  if (!isNaN(h) && h > 50) state.profile.height = h;
+  if (!isNaN(w) && w > 20) state.body.weight = w;
+  if (!isNaN(g) && g > 20) state.body.goal = g;
+  state.body.goalMode = mode;
+  if (!isNaN(def) && def >= 0) state.body.deficitPct = def;
+  state.body.customAvgSteps = !isNaN(steps) && steps >= 0 ? steps : 0;
+  if (!isNaN(gd) && gd >= 0) state.body.gymDaysPerWeek = gd;
+  if (!isNaN(gm) && gm > 0) state.body.gymDurationMin = gm;
+
+  saveState();
+  closeModal("modal-kbzhu");
+  renderAll();
+  showToast("Расчёт КБЖУ сохранён");
+}

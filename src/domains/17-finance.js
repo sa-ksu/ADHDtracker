@@ -1312,3 +1312,27 @@ function deleteFinPlan() {
     chartBox.insertAdjacentHTML("beforeend", savingsBlock);
   };
 })();
+
+
+// --- Настройки остатка на карте и дневного бюджета (внутри раздела «Финансы») ---
+function openFinanceBudgetModal() {
+  const wEl = document.getElementById("fin-cfg-wallet");
+  const dEl = document.getElementById("fin-cfg-daily-budget");
+  if (wEl) wEl.value = Math.round(getLiveWalletBalance());
+  if (dEl) dEl.value = state.dailyBudget || 300;
+  openModal("modal-finance-budget");
+}
+
+function saveFinanceBudgetModal() {
+  const wVal = parseFloat(document.getElementById("fin-cfg-wallet")?.value);
+  if (!isNaN(wVal)) {
+    const curWallet = getLiveWalletBalance();
+    state.initialBalance = ((typeof state.initialBalance === "number") ? state.initialBalance : 0) + (wVal - curWallet);
+  }
+  const dVal = parseInt(document.getElementById("fin-cfg-daily-budget")?.value, 10);
+  if (!isNaN(dVal) && dVal >= 0) state.dailyBudget = dVal;
+  saveState();
+  closeModal("modal-finance-budget");
+  renderAll();
+  showToast("Настройки бюджета сохранены");
+}

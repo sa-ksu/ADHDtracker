@@ -1481,3 +1481,107 @@ body.no-budget-widget .today-ring-grid-single { grid-template-columns:1fr !impor
 .view {
   padding-bottom: 92px;
 }
+
+/* ==================== V2.12.0: PROFILE TABS, HELPER TAB, UNIFORM MODULES MODAL, SCROLLABLE DICT ==================== */
+#modal-settings .modal-sheet {
+  height: 84vh;
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+}
+#modal-settings .settings-tabs-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 12px;
+  overflow: visible;
+  flex-shrink: 0;
+}
+#modal-settings .settings-tabs-row .seg-pill {
+  padding: 6px 4px;
+  font-size: 11px;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#modal-settings .settings-pane-scroll {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  padding-right: 2px;
+}
+
+/* Uniform Modules & Tabs modal */
+#modal-section-config .modal-sheet {
+  height: 74vh;
+  max-height: 74vh;
+  display: flex;
+  flex-direction: column;
+}
+#modal-section-config #sc-tabs-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+#modal-section-config #sc-tabs-row .seg-pill {
+  padding: 6px 4px;
+  font-size: 11.5px;
+  text-align: center;
+}
+#modal-section-config #sc-toggles-list {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  margin-bottom: 10px !important;
+}
+#modal-section-config #sc-toggles-list .sub-card {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+}
+
+/* Helper tab cards */
+.helper-pick-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.helper-pick-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 10px;
+  border-radius: 13px;
+  background: rgba(128, 128, 128, 0.06);
+  border: 1.5px solid var(--border-color);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.helper-pick-card.active {
+  border-color: var(--accent-btn);
+  background: var(--banner-bg);
+}
+.helper-pick-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--border-strong);
+}
+
+/* Reader dictionary: scrollable Wikipedia box + large editable definition */
+.ild-suggest-card {
+  max-height: 112px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+#ild-def {
+  min-height: 122px !important;
+  resize: vertical;
+  line-height: 1.45;
+}
