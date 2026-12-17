@@ -53,5 +53,5 @@ test("APP_VERSION in cloud-sync.js, www/index.html and build-apk.yml match packa
   const wf = fs.readFileSync(path.join(root, ".github/workflows/build-apk.yml"), "utf8");
   assert.ok(syncJs.includes(`const APP_VERSION = "${v}"`), "APP_VERSION mismatch in cloud-sync.js");
   assert.ok(html.includes(`Версия v${v}`), "Version label mismatch in www/index.html");
-  assert.ok(wf.includes(`versionName \"${v}\"`) || wf.includes(`versionName "${v}"`), "versionName mismatch in build-apk.yml");
+  assert.ok(wf.includes("versionName \\\"" + v + "\\\"") || wf.includes("versionName \"" + v + "\""), "versionName mismatch in build-apk.yml");
 });
