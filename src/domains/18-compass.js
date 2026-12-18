@@ -29,15 +29,14 @@ function renderQuests() {
           <div style="min-width:0; flex:1; cursor:pointer;" onclick="toggleQuestExpand(${q.id})">
             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
               <strong style="font-size:13.5px;">${isExp ? "▾ " : "▸ "}${escapeHtml(q.title)}</strong>
-              ${q.focus ? `<span class="tag-pill" style="background:var(--accent-btn); color:var(--accent-btn-text); font-weight:800;">★ ПРИОРИТЕТ</span>` : ""}
             </div>
             <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${escapeHtml(dlText)} · Награда: ${escapeHtml(q.reward)}</div>
           </div>
-          <div style="display:flex; gap:4px;">
-            <button class="btn ${q.focus ? "" : "btn-ghost"} btn-pill" style="padding:3px 9px; font-size:10px;" onclick="setFocusQuest(${q.id})">
-              ${q.focus ? "★ В фокусе" : "В фокус"}
+          <div style="display:flex; gap:5px; align-items:center;">
+            <button type="button" class="quest-flag-btn ${q.focus ? "active" : ""}" onclick="setFocusQuest(${q.id})" title="Отметить флажком" aria-label="Отметить флажком">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="${q.focus ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
             </button>
-            <button class="mini-icon" onclick="openQuestModal(${q.id})">✎</button>
+            <button type="button" class="mini-icon" onclick="openQuestModal(${q.id})">✎</button>
           </div>
         </div>
         <div class="bar-track" style="margin-top:8px;"><div class="bar-fill" style="width:${pct}%;"></div></div>
@@ -115,9 +114,11 @@ function toggleQuestRoadmapStep(qId, sIdx) {
 }
 
 function setFocusQuest(id) {
-  state.quests.forEach(q => q.focus = (q.id === id));
+  const target = state.quests.find(q => q.id === id);
+  const wasFocused = !!(target && target.focus);
+  state.quests.forEach(q => { q.focus = false; });
+  if (target && !wasFocused) target.focus = true;
   saveState(); renderQuests(); renderToday();
-  showToast("Приоритет цели обновлён");
 }
 function stepQuest(id, delta) {
   const q = state.quests.find(x => x.id === id);

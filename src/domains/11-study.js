@@ -159,6 +159,10 @@ function switchStudyTab(tabId, skipNavRender = false) {
   } else {
     const target = document.getElementById("st-" + tabId);
     if (target) target.classList.add("active");
+    if (tabId === "movies" && typeof renderMoviesList === "function") renderMoviesList();
+    else if (tabId === "books" && typeof renderBooks === "function") renderBooks();
+    else if (tabId === "vuz" && typeof renderVuz === "function") renderVuz();
+    else if (tabId === "vocab" && typeof renderRuVocabList === "function") renderRuVocabList();
   }
 }
 

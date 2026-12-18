@@ -3,7 +3,7 @@
  * проверка обновлений и единая точка старта приложения (bootstrapApp).
  */
 (function() {
-  const APP_VERSION = "2.11.2";
+  const APP_VERSION = "2.11.3";
   const VERSION_JSON_URLS = [
     "https://raw.githubusercontent.com/sa-ksu/ADHDtracker/main/version.json",
     "https://raw.githubusercontent.com/sa-ksu/AHDHtracker/main/version.json"
@@ -134,19 +134,6 @@
     }
   };
 
-  window.sendPasswordReset = async function() {
-    const sb = initSupabaseClient();
-    if (!sb) return uiAlert("Нет подключения к сети.");
-    const email = (document.getElementById("auth-email")?.value || "").trim() || await uiPrompt("Введите почту, на которую зарегистрирован аккаунт:", "", "Восстановление пароля");
-    if (!email || !email.includes("@")) return uiAlert("Введите корректный Email.");
-    try {
-      const { error } = await sb.auth.resetPasswordForEmail(email);
-      if (error) return uiAlert("Ошибка: " + error.message);
-      uiAlert("Письмо для сброса пароля отправлено на " + email + ". Проверьте входящие и папку «Спам».");
-    } catch (e) {
-      uiAlert("Не удалось отправить письмо. Проверьте интернет.");
-    }
-  };
 
   window.signOutCloud = async function() {
     if (!await uiConfirm("Выйти из облачного аккаунта на этом устройстве? Локальная копия останется в памяти.")) return;
