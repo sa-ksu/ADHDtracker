@@ -3853,6 +3853,10 @@ function switchStudyTab(tabId, skipNavRender = false) {
   } else {
     const target = document.getElementById("st-" + tabId);
     if (target) target.classList.add("active");
+    if (tabId === "movies" && typeof renderMoviesList === "function") renderMoviesList();
+    else if (tabId === "books" && typeof renderBooks === "function") renderBooks();
+    else if (tabId === "vuz" && typeof renderVuz === "function") renderVuz();
+    else if (tabId === "vocab" && typeof renderRuVocabList === "function") renderRuVocabList();
   }
 }
 
@@ -5552,19 +5556,22 @@ function revealRuCard() { document.getElementById("ru-back").style.opacity = "1"
 function answerRuCard() { ruCurIdx = (ruCurIdx + 1) % Math.max(1, state.ruVocab.length); renderRuCard(); }
 
 async function lookupRussianWord() {
-  const word = document.getElementById("ru-word-input").value.trim();
-  if (!word) return;
+  const word = (document.getElementById("ru-word-input")?.value || "").trim();
+  if (!word) return showToast("Введите слово для поиска");
   const btn = document.getElementById("btn-lookup-word");
-  btn.textContent = "Поиск...";
+  if (btn) { btn.disabled = true; btn.textContent = "Поиск..."; }
   try {
-    const res = await fetch(`https://ru.wiktionary.org/api/rest_v1/page/summary/${encodeURIComponent(word.toLowerCase())}`);
-    if (res.ok) {
-      const data = await res.json();
-      if (data.extract) document.getElementById("ru-def-input").value = data.extract;
-      else showToast("Толкование не найдено, впиши своё");
-    } else showToast("Слово не найдено в Викисловаре");
-  } catch (e) { showToast("Нет сети — впиши значение вручную"); }
-  btn.textContent = "Найти";
+    const res = typeof fetchRussianWordDefinition === "function" ? await fetchRussianWordDefinition(word) : null;
+    if (res && res.text) {
+      document.getElementById("ru-def-input").value = res.text;
+    } else {
+      showToast("Толкование не найдено — введите вручную");
+    }
+  } catch (e) {
+    showToast("Нет сети — введите значение вручную");
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "Найти"; }
+  }
 }
 
 function saveRussianWord() {
@@ -7069,45 +7076,86 @@ function openInlineDictPopup(useSelection = true) {
   if (sel) lookupInlineWord();
 }
 
+function cleanLookupWord(raw) {
+  return String(raw || "").trim().replace(/^[\s.,!?;:«»"'\(\)\[\]—–-]+|[\s.,!?;:«»"'\(\)\[\]—–-]+$/g, "");
+}
+
+function extractWiktionaryMeaning(rawText) {
+  if (!rawText) return "";
+  const txt = String(rawText).replace(/\r\n/g, "\n");
+  const m = txt.match(/===\s*Значение\s*===([\s\S]*?)(?:\n===|\n==|$)/i);
+  const block = m ? m[1] : txt;
+  const lines = block.split("\n").map(l => l.trim()).filter(l => l && !l.startsWith("=") && !l.startsWith("◆"));
+  const cleaned = lines.slice(0, 3).join(" ").replace(/\[[^\]]*\]/g, "").replace(/\s{2,}/g, " ").trim();
+  return cleaned.slice(0, 420);
+}
+
+async function fetchRussianWordDefinition(rawWord) {
+  const clean = cleanLookupWord(rawWord);
+  if (!clean) return null;
+  const low = clean.toLowerCase();
+  const cap = clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
+
+  // 1. Wiktionary Action API (CORS-friendly with origin=*, handles redirects & extracts Значение)
+  try {
+    const r = await fetch(`https://ru.wiktionary.org/w/api.php?action=query&prop=extracts&explaintext=1&redirects=1&titles=${encodeURIComponent(low)}&format=json&origin=*`);
+    if (r.ok) {
+      const d = await r.json();
+      const pages = d && d.query && d.query.pages ? Object.values(d.query.pages) : [];
+      const ext = pages[0] && pages[0].extract ? extractWiktionaryMeaning(pages[0].extract) : "";
+      if (ext && ext.length > 8) return { text: ext, source: "Викисловарь" };
+    }
+  } catch (e) {}
+
+  // 2. Wikipedia REST summary (exact capitalized title)
+  try {
+    const r = await fetch(`https://ru.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cap)}`);
+    if (r.ok) {
+      const d = await r.json();
+      if (d && d.extract && d.extract.trim() && d.type !== "disambiguation") {
+        return { text: d.extract.trim(), source: "Википедия" };
+      }
+    }
+  } catch (e) {}
+
+  // 3. Wikipedia Opensearch fallback (handles inflected / imprecise queries)
+  try {
+    const r = await fetch(`https://ru.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(clean)}&limit=1&format=json&origin=*`);
+    if (r.ok) {
+      const d = await r.json();
+      const matchedTitle = Array.isArray(d) && Array.isArray(d[1]) && d[1][0];
+      if (matchedTitle) {
+        const r2 = await fetch(`https://ru.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(matchedTitle)}`);
+        if (r2.ok) {
+          const d2 = await r2.json();
+          if (d2 && d2.extract && d2.extract.trim()) {
+            return { text: d2.extract.trim(), source: "Википедия" };
+          }
+        }
+      }
+    }
+  } catch (e) {}
+
+  return null;
+}
+
 async function lookupInlineWord() {
-  const w = document.getElementById("ild-word").value.trim();
-  if (!w) return;
+  const inp = document.getElementById("ild-word");
+  const w = cleanLookupWord(inp ? inp.value : "");
+  if (!w) return showToast("Введите слово для поиска");
   const btn = document.getElementById("btn-ild-lookup");
-  if (btn) btn.textContent = "Поиск...";
+  if (btn) { btn.disabled = true; btn.textContent = "Поиск..."; }
   setInlineSuggestionUI("", "");
+  let found = "";
+  let src = "";
   try {
     const isCyr = /[а-яё]/i.test(w);
     if (isCyr) {
-      let found = "";
-      let src = "";
-      try {
-        const r1 = await fetch(`https://ru.wiktionary.org/api/rest_v1/page/summary/${encodeURIComponent(w.toLowerCase())}`);
-        if (r1.ok) {
-          const d1 = await r1.json();
-          if (d1 && d1.extract && d1.extract.trim()) {
-            found = d1.extract.trim();
-            src = "Викисловарь";
-          }
-        }
-      } catch (e) {}
-      if (!found) {
-        try {
-          const r2 = await fetch(`https://ru.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(w)}`);
-          if (r2.ok) {
-            const d2 = await r2.json();
-            if (d2 && d2.extract && d2.extract.trim()) {
-              found = d2.extract.trim();
-              src = "Википедия";
-            }
-          }
-        } catch (e) {}
-      }
-      if (found) setInlineSuggestionUI(found, src);
+      const res = await fetchRussianWordDefinition(w);
+      if (res) { found = res.text; src = res.source; }
     } else {
       const targetEl = document.getElementById("ild-target-dict");
       const langCode = (targetEl && targetEl.value && targetEl.value !== "ru" && targetEl.value.length <= 3) ? targetEl.value : "en";
-      let found = "";
-      let src = "";
       try {
         const rTr = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(w)}&langpair=${encodeURIComponent(langCode)}|ru`);
         if (rTr.ok) {
@@ -7132,10 +7180,29 @@ async function lookupInlineWord() {
           }
         } catch (e) {}
       }
-      if (found) setInlineSuggestionUI(found, src);
+      if (!found) {
+        try {
+          const rWiki = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(w)}`);
+          if (rWiki.ok) {
+            const dWiki = await rWiki.json();
+            if (dWiki && dWiki.extract && dWiki.extract.trim()) {
+              found = dWiki.extract.trim();
+              src = "Wikipedia";
+            }
+          }
+        } catch (e) {}
+      }
     }
-  } catch (e) {}
-  if (btn) btn.textContent = "Найти";
+    if (found) {
+      setInlineSuggestionUI(found, src);
+    } else {
+      showToast("Определение не найдено — введите значение вручную");
+    }
+  } catch (e) {
+    showToast("Нет связи со словарём — введите значение вручную");
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "Найти"; }
+  }
 }
 
 function saveInlineWordAndReturn() {
@@ -9946,15 +10013,14 @@ function renderQuests() {
           <div style="min-width:0; flex:1; cursor:pointer;" onclick="toggleQuestExpand(${q.id})">
             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
               <strong style="font-size:13.5px;">${isExp ? "▾ " : "▸ "}${escapeHtml(q.title)}</strong>
-              ${q.focus ? `<span class="tag-pill" style="background:var(--accent-btn); color:var(--accent-btn-text); font-weight:800;">★ ПРИОРИТЕТ</span>` : ""}
             </div>
             <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${escapeHtml(dlText)} · Награда: ${escapeHtml(q.reward)}</div>
           </div>
-          <div style="display:flex; gap:4px;">
-            <button class="btn ${q.focus ? "" : "btn-ghost"} btn-pill" style="padding:3px 9px; font-size:10px;" onclick="setFocusQuest(${q.id})">
-              ${q.focus ? "★ В фокусе" : "В фокус"}
+          <div style="display:flex; gap:5px; align-items:center;">
+            <button type="button" class="quest-flag-btn ${q.focus ? "active" : ""}" onclick="setFocusQuest(${q.id})" title="Отметить флажком" aria-label="Отметить флажком">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="${q.focus ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
             </button>
-            <button class="mini-icon" onclick="openQuestModal(${q.id})">✎</button>
+            <button type="button" class="mini-icon" onclick="openQuestModal(${q.id})">✎</button>
           </div>
         </div>
         <div class="bar-track" style="margin-top:8px;"><div class="bar-fill" style="width:${pct}%;"></div></div>
@@ -10032,9 +10098,11 @@ function toggleQuestRoadmapStep(qId, sIdx) {
 }
 
 function setFocusQuest(id) {
-  state.quests.forEach(q => q.focus = (q.id === id));
+  const target = state.quests.find(q => q.id === id);
+  const wasFocused = !!(target && target.focus);
+  state.quests.forEach(q => { q.focus = false; });
+  if (target && !wasFocused) target.focus = true;
   saveState(); renderQuests(); renderToday();
-  showToast("Приоритет цели обновлён");
 }
 function stepQuest(id, delta) {
   const q = state.quests.find(x => x.id === id);
@@ -10746,7 +10814,8 @@ function renderTodayCalorieWidget(td) {
   }
 }
 
-let activeFoodCatFilter = "ALL";
+let activeFoodCatFilter = "RECENT";
+let expandedFoodCategory = null;
 let foodEntryMode = "100g";
 let foodKcalManualLocked = false;
 
@@ -10775,7 +10844,10 @@ function showFoodScreen(screen) {
 function openFoodModal() {
   const inp = document.getElementById("food-diary-date");
   if (inp) inp.value = todayStr();
-  activeFoodCatFilter = "ALL";
+  const sEl = document.getElementById("food-search");
+  if (sEl) sEl.value = "";
+  activeFoodCatFilter = "RECENT";
+  expandedFoodCategory = null;
   showFoodScreen("diary");
   openModal("modal-food");
 }
@@ -10837,44 +10909,39 @@ function getAllFoodCatalog() {
   return custom.concat(base);
 }
 
+function selectFoodCatTab(tabId) {
+  activeFoodCatFilter = tabId;
+  const sEl = document.getElementById("food-search");
+  if (sEl && sEl.value) sEl.value = "";
+  renderFoodSearchScreen();
+}
+
+function toggleFoodCategoryAccordion(catName) {
+  expandedFoodCategory = expandedFoodCategory === catName ? null : catName;
+  renderFoodSearchScreen();
+}
+
 function renderFoodSearchScreen() {
   const catalog = getAllFoodCatalog();
   const rawQ = (document.getElementById("food-search").value || "").trim().toLowerCase().replace(/ё/g, "е");
   const tokens = rawQ.split(/\s+/).filter(Boolean);
 
-  // Category filter pills
-  const catsSet = new Set(["ALL", "RECENT", "CUSTOM"]);
-  catalog.forEach(item => { if (item.category) catsSet.add(item.category); });
-  const catLabels = { ALL: "Все (282+)", RECENT: "⭐ Недавние", CUSTOM: " Мои" };
+  if (!["RECENT", "CUSTOM", "CATEGORIES"].includes(activeFoodCatFilter)) {
+    activeFoodCatFilter = "RECENT";
+  }
 
-  document.getElementById("food-cat-pills").innerHTML = [...catsSet].map(cat => `
-    <button class="seg-pill ${activeFoodCatFilter === cat ? "active" : ""}" onclick="activeFoodCatFilter='${escapeAttr(cat)}'; renderFoodSearchScreen();">${escapeHtml(catLabels[cat] || cat)}</button>
+  const tabs = [
+    { id: "RECENT", label: "Недавнее" },
+    { id: "CUSTOM", label: "Мои продукты" },
+    { id: "CATEGORIES", label: "Категории" }
+  ];
+  document.getElementById("food-cat-pills").innerHTML = tabs.map(t => `
+    <button type="button" class="seg-pill ${activeFoodCatFilter === t.id ? "active" : ""}" onclick="selectFoodCatTab('${t.id}')">${t.label}</button>
   `).join("");
 
-  let pool = catalog;
-  if (activeFoodCatFilter === "RECENT") {
-    pool = (state.recentFoods || []).map(x => ({ ...x, category: "Недавние" }));
-  } else if (activeFoodCatFilter === "CUSTOM") {
-    pool = catalog.filter(x => x._isCustom);
-  } else if (activeFoodCatFilter !== "ALL") {
-    pool = catalog.filter(x => x.category === activeFoodCatFilter);
-  }
-
-  const matches = pool.filter(f => {
-    if (!tokens.length) return true;
-    const hay = `${f.name || ""} ${f.brand || ""} ${f.category || ""}`.toLowerCase().replace(/ё/g, "е");
-    return tokens.every(tok => hay.includes(tok));
-  }).slice(0, 60);
-
   const listBox = document.getElementById("food-search-list");
-  if (!matches.length) {
-    listBox.innerHTML = `<div class="sub-card" style="text-align:center; padding:16px; font-size:12px; color:var(--text-muted);">
-      Ничего не найдено. Нажми <strong>«+ Своё»</strong> в правом верхнем углу, чтобы добавить продукт или просто вбить БЖУ.
-    </div>`;
-    return;
-  }
 
-  listBox.innerHTML = matches.map((f, idx) => `
+  const renderFoodItemRow = (f, idx) => `
     <div class="task-row" style="padding:8px 4px; cursor:pointer;" onclick="openFoodItemEntry(${idx})">
       <div style="min-width:0; flex:1;">
         <div style="font-size:13px; font-weight:700;">${escapeHtml(f.name)}</div>
@@ -10884,9 +10951,70 @@ function renderFoodSearchScreen() {
         </div>
       </div>
       <span class="btn btn-ghost btn-pill" style="padding:3px 9px; font-size:11px;">+ Выбрать</span>
-    </div>
-  `).join("");
-  window._lastFoodMatches = matches;
+    </div>`;
+
+  // If user typed a search query, search across the whole catalog immediately
+  if (tokens.length) {
+    const matches = catalog.filter(f => {
+      const hay = `${f.name || ""} ${f.brand || ""} ${f.category || ""}`.toLowerCase().replace(/ё/g, "е");
+      return tokens.every(tok => hay.includes(tok));
+    }).slice(0, 60);
+    window._lastFoodMatches = matches;
+    if (!matches.length) {
+      listBox.innerHTML = `<div class="sub-card" style="text-align:center; padding:16px; font-size:12px; color:var(--text-muted);">Ничего не найдено. Нажмите «+ Своё» справа сверху, чтобы добавить продукт.</div>`;
+      return;
+    }
+    listBox.innerHTML = matches.map((f, idx) => renderFoodItemRow(f, idx)).join("");
+    return;
+  }
+
+  // Categories accordion tab: show ONLY category headers; clicking expands products inside
+  if (activeFoodCatFilter === "CATEGORIES") {
+    const byCat = new Map();
+    catalog.forEach(item => {
+      if (item._isCustom) return;
+      const cat = item.category || "Общее";
+      if (!byCat.has(cat)) byCat.set(cat, []);
+      byCat.get(cat).push(item);
+    });
+    const catNames = [...byCat.keys()];
+    const activeItems = expandedFoodCategory && byCat.has(expandedFoodCategory) ? byCat.get(expandedFoodCategory) : [];
+    window._lastFoodMatches = activeItems;
+
+    const chevDown = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
+    const chevRight = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>';
+
+    listBox.innerHTML = catNames.map(cat => {
+      const isOpen = expandedFoodCategory === cat;
+      return `
+        <div class="food-cat-acc">
+          <div class="food-cat-acc-head" onclick="toggleFoodCategoryAccordion('${escapeAttr(cat)}')">
+            <span>${escapeHtml(cat)}</span>
+            <span style="color:var(--text-muted); display:inline-flex;">${isOpen ? chevDown : chevRight}</span>
+          </div>
+          ${isOpen ? `<div class="food-cat-acc-body">${activeItems.map((f, idx) => renderFoodItemRow(f, idx)).join("")}</div>` : ""}
+        </div>`;
+    }).join("");
+    return;
+  }
+
+  let pool = [];
+  if (activeFoodCatFilter === "RECENT") {
+    pool = (state.recentFoods || []).map(x => ({ ...x, category: "Недавнее" }));
+  } else if (activeFoodCatFilter === "CUSTOM") {
+    pool = catalog.filter(x => x._isCustom);
+  }
+  window._lastFoodMatches = pool;
+
+  if (!pool.length) {
+    const emptyMsg = activeFoodCatFilter === "RECENT"
+      ? "Недавних продуктов пока нет. Найдите продукт через поиск или откройте вкладку «Категории»."
+      : "Своих продуктов пока нет. Нажмите «+ Своё» справа сверху, чтобы добавить.";
+    listBox.innerHTML = `<div class="sub-card" style="text-align:center; padding:16px; font-size:12px; color:var(--text-muted);">${emptyMsg}</div>`;
+    return;
+  }
+
+  listBox.innerHTML = pool.map((f, idx) => renderFoodItemRow(f, idx)).join("");
 }
 
 function setFoodEntryMode(mode) {
@@ -11217,6 +11345,7 @@ function renderAll() {
   renderVuz();
   renderRuVocabList();
   renderBooks();
+  if (typeof renderMoviesList === "function") renderMoviesList();
   renderBody();
   renderFinance();
   renderQuests();

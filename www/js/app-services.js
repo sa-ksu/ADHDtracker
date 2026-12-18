@@ -135,15 +135,10 @@
 
   let nativeStepListenerBound = false;
   let nativeStepPollTimer = null;
-  const diag = {
-    found: false,
-    hasSensor: null,
-    sensorType: "не проверено",
+  const sensorState = {
     permGranted: null,
     listening: false,
-    lastRaw: null,
-    lastTime: null,
-    lastError: ""
+    lastRaw: null
   };
 
   function getNativeStep() {
@@ -153,37 +148,14 @@
     return null;
   }
 
-  function renderNativeDiag() {
-    const el = document.getElementById("ped-diag-text");
-    if (!el) return;
-    const sensorStr = diag.hasSensor === false
-      ? "датчик шагов отсутствует на устройстве"
-      : diag.sensorType;
-    const permStr = diag.permGranted === true
-      ? "выдано"
-      : (diag.permGranted === false ? "не выдано" : "не проверено");
-    const stateStr = diag.listening ? "слушает" : "остановлен";
-    const rawStr = diag.lastRaw !== null
-      ? `${diag.lastRaw} (в ${diag.lastTime})`
-      : "ожидание шагов (пройди 10+ шагов)";
-    el.innerHTML =
-      `Модуль: <b>${diag.found ? "NativeStep (встроенный Android)" : "не найден (браузер)"}</b><br>` +
-      `Датчик: ${escapeHtml(sensorStr)} · Права: ${escapeHtml(permStr)} · Статус: ${escapeHtml(stateStr)}<br>` +
-      `Сырой датчик: ${escapeHtml(rawStr)}` +
-      (diag.lastError ? `<br><span style="color:var(--danger);">Ошибка: ${escapeHtml(diag.lastError)}</span>` : "");
-  }
-
   function applyDirectSteps(rawCount, sensorType) {
     if (typeof rawCount !== "number" || isNaN(rawCount) || rawCount < 0) return;
-    diag.lastRaw = rawCount;
-    diag.lastTime = new Date().toLocaleTimeString().slice(0, 8);
-    if (sensorType) diag.sensorType = sensorType;
-    if (!state || !state.body) { renderNativeDiag(); return; }
+    sensorState.lastRaw = rawCount;
+    if (!state || !state.body) return;
     const td = todayStr();
 
     if (state.body.pedPaused) {
       state.body.pedLastRaw = rawCount;
-      renderNativeDiag();
       return;
     }
 
@@ -195,7 +167,6 @@
       state.body.stepsDate = td;
       if (!state.body.stepsLog) state.body.stepsLog = {};
       saveState();
-      renderNativeDiag();
       return;
     }
 
@@ -229,13 +200,11 @@
         renderPedometerModal();
       }
     }
-    renderNativeDiag();
   }
 
   window.syncNativeSteps = async function(interactive = false) {
     const ns = getNativeStep();
-    diag.found = !!ns;
-    if (!ns) { renderNativeDiag(); return; }
+    if (!ns) return;
     try {
       if (!nativeStepListenerBound && typeof ns.addListener === "function") {
         nativeStepListenerBound = true;
@@ -247,38 +216,28 @@
       }
       const st = await ns.getStatus();
       if (st) {
-        diag.hasSensor = !!st.hasSensor;
-        diag.sensorType = st.sensorType || "unknown";
-        diag.permGranted = !!st.permissionGranted;
-        diag.listening = !!st.listening;
+        sensorState.permGranted = !!st.permissionGranted;
+        sensorState.listening = !!st.listening;
         if (typeof st.steps === "number" && st.steps > 0) {
           applyDirectSteps(st.steps, st.sensorType);
         }
       }
-      if (interactive || (diag.permGranted && !diag.listening)) {
+      if (interactive || (sensorState.permGranted && !sensorState.listening)) {
         const res = await ns.start();
         if (res) {
-          diag.hasSensor = !!res.hasSensor;
-          diag.sensorType = res.sensorType || diag.sensorType;
-          diag.permGranted = !!res.permissionGranted;
-          diag.listening = !!res.started;
+          sensorState.permGranted = !!res.permissionGranted;
+          sensorState.listening = !!res.started;
           if (typeof res.steps === "number" && res.steps > 0) {
             applyDirectSteps(res.steps, res.sensorType);
           }
         }
       }
-      diag.lastError = "";
-    } catch (e) {
-      diag.lastError = e && e.message ? e.message : String(e);
-    }
-    renderNativeDiag();
-    if (typeof window.enhancePedometerClickableChart === "function") window.enhancePedometerClickableChart();
+    } catch (e) {}
   };
 
   window.restartPedometerSensor = async function() {
-    diag.lastError = "";
     await window.syncNativeSteps(true);
-    showToast(diag.listening ? "Шагомер Android запущен" : "Проверь статус датчика внизу");
+    showToast(sensorState.listening ? "Шагомер Android запущен" : "Разрешите доступ к физической активности в настройках телефона");
   };
 
   function updatePedPauseButtonsUI() {
@@ -302,11 +261,11 @@
   window.togglePedometerPause = function() {
     if (!state || !state.body) return;
     state.body.pedPaused = !state.body.pedPaused;
-    if (!state.body.pedPaused && typeof diag.lastRaw === "number") {
+    if (!state.body.pedPaused && typeof sensorState.lastRaw === "number") {
       // Resuming: anchor baseline to current raw hardware count so steps accumulated during pause are NOT added!
       state.body.pedBaseDate = todayStr();
-      state.body.pedBaseRaw = diag.lastRaw;
-      state.body.pedLastRaw = diag.lastRaw;
+      state.body.pedBaseRaw = sensorState.lastRaw;
+      state.body.pedLastRaw = sensorState.lastRaw;
       state.body.pedDayOffset = state.body.steps || 0;
     }
     saveState();
@@ -330,6 +289,7 @@
     if (vEl) vEl.value = "";
     renderPedometerModal();
     openModal("modal-pedometer");
+    if (!sensorState.listening) window.syncNativeSteps(true);
   };
 
   window.renderPedometerModal = function() {
@@ -389,7 +349,7 @@
         `;
       }).join("");
     }
-    renderNativeDiag();
+    if (typeof window.enhancePedometerClickableChart === "function") window.enhancePedometerClickableChart();
   };
 
   window.applyManualSteps = function(mode) {
@@ -404,9 +364,9 @@
       state.body.steps = next;
       state.body.stepsDate = ds;
       // Anchor pedometer offset so hardware sensor doesn't overwrite manual entry
-      if (typeof pedDiagState.lastRaw === "number") {
+      if (typeof sensorState.lastRaw === "number") {
         state.body.pedBaseDate = ds;
-        state.body.pedBaseRaw = pedDiagState.lastRaw;
+        state.body.pedBaseRaw = sensorState.lastRaw;
         state.body.pedDayOffset = next;
       }
       const earnedBlocks = Math.floor(next / 1000);
@@ -619,7 +579,7 @@
  * проверка обновлений и единая точка старта приложения (bootstrapApp).
  */
 (function() {
-  const APP_VERSION = "2.11.2";
+  const APP_VERSION = "2.11.3";
   const VERSION_JSON_URLS = [
     "https://raw.githubusercontent.com/sa-ksu/ADHDtracker/main/version.json",
     "https://raw.githubusercontent.com/sa-ksu/AHDHtracker/main/version.json"
@@ -750,19 +710,6 @@
     }
   };
 
-  window.sendPasswordReset = async function() {
-    const sb = initSupabaseClient();
-    if (!sb) return uiAlert("Нет подключения к сети.");
-    const email = (document.getElementById("auth-email")?.value || "").trim() || await uiPrompt("Введите почту, на которую зарегистрирован аккаунт:", "", "Восстановление пароля");
-    if (!email || !email.includes("@")) return uiAlert("Введите корректный Email.");
-    try {
-      const { error } = await sb.auth.resetPasswordForEmail(email);
-      if (error) return uiAlert("Ошибка: " + error.message);
-      uiAlert("Письмо для сброса пароля отправлено на " + email + ". Проверьте входящие и папку «Спам».");
-    } catch (e) {
-      uiAlert("Не удалось отправить письмо. Проверьте интернет.");
-    }
-  };
 
   window.signOutCloud = async function() {
     if (!await uiConfirm("Выйти из облачного аккаунта на этом устройстве? Локальная копия останется в памяти.")) return;

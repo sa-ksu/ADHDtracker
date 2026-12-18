@@ -841,45 +841,86 @@ function openInlineDictPopup(useSelection = true) {
   if (sel) lookupInlineWord();
 }
 
+function cleanLookupWord(raw) {
+  return String(raw || "").trim().replace(/^[\s.,!?;:«»"'\(\)\[\]—–-]+|[\s.,!?;:«»"'\(\)\[\]—–-]+$/g, "");
+}
+
+function extractWiktionaryMeaning(rawText) {
+  if (!rawText) return "";
+  const txt = String(rawText).replace(/\r\n/g, "\n");
+  const m = txt.match(/===\s*Значение\s*===([\s\S]*?)(?:\n===|\n==|$)/i);
+  const block = m ? m[1] : txt;
+  const lines = block.split("\n").map(l => l.trim()).filter(l => l && !l.startsWith("=") && !l.startsWith("◆"));
+  const cleaned = lines.slice(0, 3).join(" ").replace(/\[[^\]]*\]/g, "").replace(/\s{2,}/g, " ").trim();
+  return cleaned.slice(0, 420);
+}
+
+async function fetchRussianWordDefinition(rawWord) {
+  const clean = cleanLookupWord(rawWord);
+  if (!clean) return null;
+  const low = clean.toLowerCase();
+  const cap = clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
+
+  // 1. Wiktionary Action API (CORS-friendly with origin=*, handles redirects & extracts Значение)
+  try {
+    const r = await fetch(`https://ru.wiktionary.org/w/api.php?action=query&prop=extracts&explaintext=1&redirects=1&titles=${encodeURIComponent(low)}&format=json&origin=*`);
+    if (r.ok) {
+      const d = await r.json();
+      const pages = d && d.query && d.query.pages ? Object.values(d.query.pages) : [];
+      const ext = pages[0] && pages[0].extract ? extractWiktionaryMeaning(pages[0].extract) : "";
+      if (ext && ext.length > 8) return { text: ext, source: "Викисловарь" };
+    }
+  } catch (e) {}
+
+  // 2. Wikipedia REST summary (exact capitalized title)
+  try {
+    const r = await fetch(`https://ru.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cap)}`);
+    if (r.ok) {
+      const d = await r.json();
+      if (d && d.extract && d.extract.trim() && d.type !== "disambiguation") {
+        return { text: d.extract.trim(), source: "Википедия" };
+      }
+    }
+  } catch (e) {}
+
+  // 3. Wikipedia Opensearch fallback (handles inflected / imprecise queries)
+  try {
+    const r = await fetch(`https://ru.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(clean)}&limit=1&format=json&origin=*`);
+    if (r.ok) {
+      const d = await r.json();
+      const matchedTitle = Array.isArray(d) && Array.isArray(d[1]) && d[1][0];
+      if (matchedTitle) {
+        const r2 = await fetch(`https://ru.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(matchedTitle)}`);
+        if (r2.ok) {
+          const d2 = await r2.json();
+          if (d2 && d2.extract && d2.extract.trim()) {
+            return { text: d2.extract.trim(), source: "Википедия" };
+          }
+        }
+      }
+    }
+  } catch (e) {}
+
+  return null;
+}
+
 async function lookupInlineWord() {
-  const w = document.getElementById("ild-word").value.trim();
-  if (!w) return;
+  const inp = document.getElementById("ild-word");
+  const w = cleanLookupWord(inp ? inp.value : "");
+  if (!w) return showToast("Введите слово для поиска");
   const btn = document.getElementById("btn-ild-lookup");
-  if (btn) btn.textContent = "Поиск...";
+  if (btn) { btn.disabled = true; btn.textContent = "Поиск..."; }
   setInlineSuggestionUI("", "");
+  let found = "";
+  let src = "";
   try {
     const isCyr = /[а-яё]/i.test(w);
     if (isCyr) {
-      let found = "";
-      let src = "";
-      try {
-        const r1 = await fetch(`https://ru.wiktionary.org/api/rest_v1/page/summary/${encodeURIComponent(w.toLowerCase())}`);
-        if (r1.ok) {
-          const d1 = await r1.json();
-          if (d1 && d1.extract && d1.extract.trim()) {
-            found = d1.extract.trim();
-            src = "Викисловарь";
-          }
-        }
-      } catch (e) {}
-      if (!found) {
-        try {
-          const r2 = await fetch(`https://ru.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(w)}`);
-          if (r2.ok) {
-            const d2 = await r2.json();
-            if (d2 && d2.extract && d2.extract.trim()) {
-              found = d2.extract.trim();
-              src = "Википедия";
-            }
-          }
-        } catch (e) {}
-      }
-      if (found) setInlineSuggestionUI(found, src);
+      const res = await fetchRussianWordDefinition(w);
+      if (res) { found = res.text; src = res.source; }
     } else {
       const targetEl = document.getElementById("ild-target-dict");
       const langCode = (targetEl && targetEl.value && targetEl.value !== "ru" && targetEl.value.length <= 3) ? targetEl.value : "en";
-      let found = "";
-      let src = "";
       try {
         const rTr = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(w)}&langpair=${encodeURIComponent(langCode)}|ru`);
         if (rTr.ok) {
@@ -904,10 +945,29 @@ async function lookupInlineWord() {
           }
         } catch (e) {}
       }
-      if (found) setInlineSuggestionUI(found, src);
+      if (!found) {
+        try {
+          const rWiki = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(w)}`);
+          if (rWiki.ok) {
+            const dWiki = await rWiki.json();
+            if (dWiki && dWiki.extract && dWiki.extract.trim()) {
+              found = dWiki.extract.trim();
+              src = "Wikipedia";
+            }
+          }
+        } catch (e) {}
+      }
     }
-  } catch (e) {}
-  if (btn) btn.textContent = "Найти";
+    if (found) {
+      setInlineSuggestionUI(found, src);
+    } else {
+      showToast("Определение не найдено — введите значение вручную");
+    }
+  } catch (e) {
+    showToast("Нет связи со словарём — введите значение вручную");
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "Найти"; }
+  }
 }
 
 function saveInlineWordAndReturn() {

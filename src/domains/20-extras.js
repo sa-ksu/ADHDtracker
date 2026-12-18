@@ -51,7 +51,8 @@ function renderTodayCalorieWidget(td) {
   }
 }
 
-let activeFoodCatFilter = "ALL";
+let activeFoodCatFilter = "RECENT";
+let expandedFoodCategory = null;
 let foodEntryMode = "100g";
 let foodKcalManualLocked = false;
 
@@ -80,7 +81,10 @@ function showFoodScreen(screen) {
 function openFoodModal() {
   const inp = document.getElementById("food-diary-date");
   if (inp) inp.value = todayStr();
-  activeFoodCatFilter = "ALL";
+  const sEl = document.getElementById("food-search");
+  if (sEl) sEl.value = "";
+  activeFoodCatFilter = "RECENT";
+  expandedFoodCategory = null;
   showFoodScreen("diary");
   openModal("modal-food");
 }
@@ -142,44 +146,39 @@ function getAllFoodCatalog() {
   return custom.concat(base);
 }
 
+function selectFoodCatTab(tabId) {
+  activeFoodCatFilter = tabId;
+  const sEl = document.getElementById("food-search");
+  if (sEl && sEl.value) sEl.value = "";
+  renderFoodSearchScreen();
+}
+
+function toggleFoodCategoryAccordion(catName) {
+  expandedFoodCategory = expandedFoodCategory === catName ? null : catName;
+  renderFoodSearchScreen();
+}
+
 function renderFoodSearchScreen() {
   const catalog = getAllFoodCatalog();
   const rawQ = (document.getElementById("food-search").value || "").trim().toLowerCase().replace(/ё/g, "е");
   const tokens = rawQ.split(/\s+/).filter(Boolean);
 
-  // Category filter pills
-  const catsSet = new Set(["ALL", "RECENT", "CUSTOM"]);
-  catalog.forEach(item => { if (item.category) catsSet.add(item.category); });
-  const catLabels = { ALL: "Все (282+)", RECENT: "⭐ Недавние", CUSTOM: " Мои" };
+  if (!["RECENT", "CUSTOM", "CATEGORIES"].includes(activeFoodCatFilter)) {
+    activeFoodCatFilter = "RECENT";
+  }
 
-  document.getElementById("food-cat-pills").innerHTML = [...catsSet].map(cat => `
-    <button class="seg-pill ${activeFoodCatFilter === cat ? "active" : ""}" onclick="activeFoodCatFilter='${escapeAttr(cat)}'; renderFoodSearchScreen();">${escapeHtml(catLabels[cat] || cat)}</button>
+  const tabs = [
+    { id: "RECENT", label: "Недавнее" },
+    { id: "CUSTOM", label: "Мои продукты" },
+    { id: "CATEGORIES", label: "Категории" }
+  ];
+  document.getElementById("food-cat-pills").innerHTML = tabs.map(t => `
+    <button type="button" class="seg-pill ${activeFoodCatFilter === t.id ? "active" : ""}" onclick="selectFoodCatTab('${t.id}')">${t.label}</button>
   `).join("");
 
-  let pool = catalog;
-  if (activeFoodCatFilter === "RECENT") {
-    pool = (state.recentFoods || []).map(x => ({ ...x, category: "Недавние" }));
-  } else if (activeFoodCatFilter === "CUSTOM") {
-    pool = catalog.filter(x => x._isCustom);
-  } else if (activeFoodCatFilter !== "ALL") {
-    pool = catalog.filter(x => x.category === activeFoodCatFilter);
-  }
-
-  const matches = pool.filter(f => {
-    if (!tokens.length) return true;
-    const hay = `${f.name || ""} ${f.brand || ""} ${f.category || ""}`.toLowerCase().replace(/ё/g, "е");
-    return tokens.every(tok => hay.includes(tok));
-  }).slice(0, 60);
-
   const listBox = document.getElementById("food-search-list");
-  if (!matches.length) {
-    listBox.innerHTML = `<div class="sub-card" style="text-align:center; padding:16px; font-size:12px; color:var(--text-muted);">
-      Ничего не найдено. Нажми <strong>«+ Своё»</strong> в правом верхнем углу, чтобы добавить продукт или просто вбить БЖУ.
-    </div>`;
-    return;
-  }
 
-  listBox.innerHTML = matches.map((f, idx) => `
+  const renderFoodItemRow = (f, idx) => `
     <div class="task-row" style="padding:8px 4px; cursor:pointer;" onclick="openFoodItemEntry(${idx})">
       <div style="min-width:0; flex:1;">
         <div style="font-size:13px; font-weight:700;">${escapeHtml(f.name)}</div>
@@ -189,9 +188,70 @@ function renderFoodSearchScreen() {
         </div>
       </div>
       <span class="btn btn-ghost btn-pill" style="padding:3px 9px; font-size:11px;">+ Выбрать</span>
-    </div>
-  `).join("");
-  window._lastFoodMatches = matches;
+    </div>`;
+
+  // If user typed a search query, search across the whole catalog immediately
+  if (tokens.length) {
+    const matches = catalog.filter(f => {
+      const hay = `${f.name || ""} ${f.brand || ""} ${f.category || ""}`.toLowerCase().replace(/ё/g, "е");
+      return tokens.every(tok => hay.includes(tok));
+    }).slice(0, 60);
+    window._lastFoodMatches = matches;
+    if (!matches.length) {
+      listBox.innerHTML = `<div class="sub-card" style="text-align:center; padding:16px; font-size:12px; color:var(--text-muted);">Ничего не найдено. Нажмите «+ Своё» справа сверху, чтобы добавить продукт.</div>`;
+      return;
+    }
+    listBox.innerHTML = matches.map((f, idx) => renderFoodItemRow(f, idx)).join("");
+    return;
+  }
+
+  // Categories accordion tab: show ONLY category headers; clicking expands products inside
+  if (activeFoodCatFilter === "CATEGORIES") {
+    const byCat = new Map();
+    catalog.forEach(item => {
+      if (item._isCustom) return;
+      const cat = item.category || "Общее";
+      if (!byCat.has(cat)) byCat.set(cat, []);
+      byCat.get(cat).push(item);
+    });
+    const catNames = [...byCat.keys()];
+    const activeItems = expandedFoodCategory && byCat.has(expandedFoodCategory) ? byCat.get(expandedFoodCategory) : [];
+    window._lastFoodMatches = activeItems;
+
+    const chevDown = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
+    const chevRight = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>';
+
+    listBox.innerHTML = catNames.map(cat => {
+      const isOpen = expandedFoodCategory === cat;
+      return `
+        <div class="food-cat-acc">
+          <div class="food-cat-acc-head" onclick="toggleFoodCategoryAccordion('${escapeAttr(cat)}')">
+            <span>${escapeHtml(cat)}</span>
+            <span style="color:var(--text-muted); display:inline-flex;">${isOpen ? chevDown : chevRight}</span>
+          </div>
+          ${isOpen ? `<div class="food-cat-acc-body">${activeItems.map((f, idx) => renderFoodItemRow(f, idx)).join("")}</div>` : ""}
+        </div>`;
+    }).join("");
+    return;
+  }
+
+  let pool = [];
+  if (activeFoodCatFilter === "RECENT") {
+    pool = (state.recentFoods || []).map(x => ({ ...x, category: "Недавнее" }));
+  } else if (activeFoodCatFilter === "CUSTOM") {
+    pool = catalog.filter(x => x._isCustom);
+  }
+  window._lastFoodMatches = pool;
+
+  if (!pool.length) {
+    const emptyMsg = activeFoodCatFilter === "RECENT"
+      ? "Недавних продуктов пока нет. Найдите продукт через поиск или откройте вкладку «Категории»."
+      : "Своих продуктов пока нет. Нажмите «+ Своё» справа сверху, чтобы добавить.";
+    listBox.innerHTML = `<div class="sub-card" style="text-align:center; padding:16px; font-size:12px; color:var(--text-muted);">${emptyMsg}</div>`;
+    return;
+  }
+
+  listBox.innerHTML = pool.map((f, idx) => renderFoodItemRow(f, idx)).join("");
 }
 
 function setFoodEntryMode(mode) {
@@ -522,6 +582,7 @@ function renderAll() {
   renderVuz();
   renderRuVocabList();
   renderBooks();
+  if (typeof renderMoviesList === "function") renderMoviesList();
   renderBody();
   renderFinance();
   renderQuests();

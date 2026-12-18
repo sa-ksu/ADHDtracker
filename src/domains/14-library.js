@@ -219,19 +219,22 @@ function revealRuCard() { document.getElementById("ru-back").style.opacity = "1"
 function answerRuCard() { ruCurIdx = (ruCurIdx + 1) % Math.max(1, state.ruVocab.length); renderRuCard(); }
 
 async function lookupRussianWord() {
-  const word = document.getElementById("ru-word-input").value.trim();
-  if (!word) return;
+  const word = (document.getElementById("ru-word-input")?.value || "").trim();
+  if (!word) return showToast("Введите слово для поиска");
   const btn = document.getElementById("btn-lookup-word");
-  btn.textContent = "Поиск...";
+  if (btn) { btn.disabled = true; btn.textContent = "Поиск..."; }
   try {
-    const res = await fetch(`https://ru.wiktionary.org/api/rest_v1/page/summary/${encodeURIComponent(word.toLowerCase())}`);
-    if (res.ok) {
-      const data = await res.json();
-      if (data.extract) document.getElementById("ru-def-input").value = data.extract;
-      else showToast("Толкование не найдено, впиши своё");
-    } else showToast("Слово не найдено в Викисловаре");
-  } catch (e) { showToast("Нет сети — впиши значение вручную"); }
-  btn.textContent = "Найти";
+    const res = typeof fetchRussianWordDefinition === "function" ? await fetchRussianWordDefinition(word) : null;
+    if (res && res.text) {
+      document.getElementById("ru-def-input").value = res.text;
+    } else {
+      showToast("Толкование не найдено — введите вручную");
+    }
+  } catch (e) {
+    showToast("Нет сети — введите значение вручную");
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "Найти"; }
+  }
 }
 
 function saveRussianWord() {

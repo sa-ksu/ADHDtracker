@@ -134,7 +134,7 @@
     <!-- Единый сводный календарь слоёв (Дела %, Смены, Цикл, Напоминания, Регулярные дела на любую дату) -->
     <div class="card acc-collapsed" id="acc-progress-cal">
       <div class="card-header" style="cursor:pointer;" onclick="toggleAccordion('acc-progress-cal')">
-        <span class="card-title">Сводный календарь <svg class="acc-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+        <span class="card-title">Календарь <svg class="acc-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
         <div style="display:flex; align-items:center; gap:6px;" onclick="event.stopPropagation()">
           <button class="mini-icon" onclick="shiftCalMonth(-1)">←</button>
           <span style="font-size:12px; font-weight:700; min-width:92px; text-align:center;" id="cal-month-label">Декабрь 2026</span>
@@ -236,7 +236,7 @@
     <div class="pill-row">
       <button class="seg-pill active" id="pill-earn" onclick="switchFarmMode('earn')">Фарм баллов</button>
       <button class="seg-pill" id="pill-spend" onclick="switchFarmMode('spend')">Магазин наград</button>
-      <button class="seg-pill" onclick="openPointsHistoryModal()">История б.</button>
+      <button class="seg-pill" onclick="openPointsHistoryModal()">История</button>
       <button class="seg-pill" onclick="openModal('modal-converter')">Конвертер ₽</button>
       <button class="seg-pill" onclick="openFarmBonusModal()">Бонус дня</button>
     </div>
@@ -694,13 +694,13 @@
     </div>
 
     <div class="card" id="body-mod-weight">
-      <div class="card-header mb">
+      <div class="card-header" style="margin-bottom:8px;">
         <span class="card-title">Параметры и цель</span>
-        <div style="display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end;">
-          <button type="button" class="btn btn-ghost btn-pill" onclick="openKbzhuModal()">Расчёт КБЖУ</button>
-          <button type="button" class="btn btn-ghost btn-pill" onclick="openWeightHistoryModal()">История</button>
-          <button type="button" class="btn btn-pill" onclick="openBodyModal()">+ Замер</button>
-        </div>
+      </div>
+      <div class="body-params-actions">
+        <button type="button" class="btn btn-ghost btn-sm" onclick="openKbzhuModal()">Расчёт КБЖУ</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="openWeightHistoryModal()">История</button>
+        <button type="button" class="btn btn-sm" onclick="openBodyModal()">+ Замер</button>
       </div>
       <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; text-align:center; margin-bottom:10px;">
         <div class="sub-card" style="margin-bottom:0;">
@@ -956,10 +956,9 @@
   <section id="view-compass" class="view">
     <div class="card">
       <div class="card-header mb">
-        <span class="card-title">Большие цели и фокус</span>
+        <span class="card-title">Большие цели</span>
         <button class="btn btn-pill" onclick="openQuestModal()">+ Цель</button>
       </div>
-      <div style="font-size:11px; color:var(--text-muted); margin-bottom:8px;">Цель «В фокус» всегда поднимается наверх. Нажми на цель для раскрытия шагов, дедлайна и привязанных дел.</div>
       <div id="quests-list"></div>
     </div>
 
@@ -1098,7 +1097,7 @@
       <div class="sub-card" style="margin-bottom:12px; padding:9px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <div style="min-width:0; flex:1;">
           <div style="font-weight:700; font-size:12.5px;">Обновление приложения</div>
-          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.11.2</div>
+          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.11.3</div>
         </div>
         <button type="button" class="btn btn-ghost btn-pill" onclick="checkForAppUpdate(true)">Проверить</button>
       </div>
@@ -2851,13 +2850,7 @@
       <button class="btn btn-ghost btn-sm" style="width:100%; font-size:11px; color:var(--text-muted);" onclick="clearOldManualSteps()">Очистить старые ручные записи шагов</button>
     </div>
 
-    <div class="ped-diag-box">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
-        <strong>Датчик Android:</strong>
-        <button class="btn btn-ghost btn-pill" style="padding:2px 8px; font-size:10.5px;" onclick="restartPedometerSensor()">Проверить права / перезапустить</button>
-      </div>
-      <div id="ped-diag-text">Датчик не запущен (нажми кнопку справа, чтобы подключить шагомер Android)</div>
-    </div>
+
   </div>
 </div>
 
