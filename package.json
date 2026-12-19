@@ -1,11 +1,11 @@
 {
   "name": "tracker2000",
-  "version": "2.10.5",
+  "version": "2.11.5",
   "description": "Трекер2000 — персональный трекер жизни, привычек, финансов, учёбы и здоровья",
   "private": true,
   "scripts": {
     "build": "node scripts/build.js",
-    "test": "node --test test/",
+    "test": "node --test",
     "sync": "npm run build && npx cap sync android"
   },
   "dependencies": {

@@ -37,7 +37,9 @@ src/services/state/persist.js одна запись: слои подписыва
 src/services/sync/policy.js   пустое облако, пустое устройство или склейка списков по id
 src/services/today/screen.js  дорисовка «Сегодня» без цепочки renderToday
 src/legacy/domains/           экраны по разделам
-src/legacy/layers/            оставшиеся слои v7–v14
+src/services/native/          мост Capacitor, экспорт и шаринг
+src/services/pedometer/       единый сервис шагомера NativeStep
+src/services/ui/              модальные диалоги
 test/                         проверки сервисов
 ```
 
