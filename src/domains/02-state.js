@@ -386,7 +386,7 @@ function checkNewDayRollover() {
     state.body.steps = 0; state.body.stepsDate = td; state.body.stepsPtsClaimed = 0;
   }
   if (state.lastActiveDate !== td) {
-    state.tasks.forEach(t => { if (t.date && t.date < td && !t.done && !t.highEnergy) t.date = td; });
+    state.tasks.forEach(t => { if (t.date && t.date < td && !t.done && !t.failed && !t.highEnergy && !t.recId) t.date = td; });
     state.lastActiveDate = td;
     state.dayMode = "normal";
   }

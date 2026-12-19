@@ -69,36 +69,45 @@
 
   // Fix broken v11 buildContextualHelperPhrase (t.title -> t.name, t.isMed -> t.medKey, g.items -> g.subitems)
   window.buildContextualHelperPhrase = function () {
-    const h = typeof getActiveHelper === "function" ? getActiveHelper() : { persona: "akakiy" };
-    const p = (h && h.persona) || "akakiy";
-    const addr = (state.profile && state.profile.addressForm && state.profile.addressForm.trim()) || (state.profile && state.profile.name) || "хозяйка";
+    const h = typeof getActiveHelper === "function" ? getActiveHelper() : { name: "Помощник", persona: "alfred" };
+    const p = (h && h.persona) || "alfred";
+    const hName = (h && h.name) || "Помощник";
+    const addr = (state.profile && state.profile.addressForm && state.profile.addressForm.trim()) || (state.profile && state.profile.name) || "";
+    const addrSuf = addr ? `, ${addr}` : "";
     const hr = new Date().getHours();
     const td = todayStr();
-    const openTasks = (state.tasks || []).filter((t) => !t.done && t.date === td && !t.medKey);
-    const dueMeds = (state.tasks || []).filter((t) => !t.done && t.date === td && !!t.medKey);
+    const openTasks = (state.tasks || []).filter((t) => !t.done && !t.failed && t.date === td && !t.medKey);
+    const dueMeds = (state.tasks || []).filter((t) => !t.done && !t.failed && t.date === td && !!t.medKey);
+
+    if (p === "cat") {
+      if (dueMeds.length) return `Пора выпить «${dueMeds[0].name}». Не тяни.`;
+      if (!openTasks.length) return hr >= 18 ? `На сегодня всё закрыто. Можно сворачиваться и спать.` : `Задач на сегодня нет. Тишина и покой.`;
+      if (openTasks.length === 1) return `Осталось одно дело: «${openTasks[0].name}». Добей и отдыхай.`;
+      return `Дел на сегодня: ${openTasks.length}. Начни с «${openTasks[0].name}».`;
+    }
 
     if (dueMeds.length) {
       if (p === "akakiy") return `Напоминание: пора принять «${dueMeds[0].name}».`;
-      if (p === "jarvis") return `${addr}, активное напоминание о приёме препарата: ${dueMeds[0].name}.`;
-      return `Позвольте напомнить, ${addr}: пора принять «${dueMeds[0].name}».`;
+      if (p === "jarvis") return `${addr ? addr + ", а" : "А"}ктивное напоминание о приёме препарата: ${dueMeds[0].name}.`;
+      return `Позвольте напомнить${addrSuf}: пора принять «${dueMeds[0].name}».`;
     }
     if (hr >= 18) {
       if (!openTasks.length) {
         if (p === "akakiy") return `Все дела на сегодня выполнены.`;
-        if (p === "jarvis") return `Добрый вечер, ${addr}. План дня выполнен полностью.`;
-        return `Добрый вечер, ${addr}. Безупречный день — все задачи закрыты.`;
+        if (p === "jarvis") return `Добрый вечер${addrSuf}. План дня выполнен полностью.`;
+        return `Добрый вечер${addrSuf}. Безупречный день — все задачи закрыты.`;
       }
       const names = openTasks.slice(0, 3).map((t) => `«${t.name}»`).join(", ");
-      if (p === "akakiy") return `Добрый вечер, ${addr}! Осталось совсем чуть-чуть: ${names}. Может, закроем хоть одно, чтобы хвостов не копить?`;
-      if (p === "jarvis") return `Добрый вечер, ${addr}. Незакрытых задач: ${openTasks.length} (${names}).`;
-      return `Добрый вечер, ${addr}. На сегодня ещё значатся: ${names}.`;
+      if (p === "akakiy") return `Добрый вечер${addrSuf}! Осталось совсем чуть-чуть: ${names}. Может, закроем хоть одно?`;
+      if (p === "jarvis") return `Добрый вечер${addrSuf}. Незакрытых задач: ${openTasks.length} (${names}).`;
+      return `Добрый вечер${addrSuf}. На сегодня ещё значатся: ${names}.`;
     }
     if (openTasks.length) {
       if (p === "akakiy") return `В плане ${openTasks.length} дел. Следующее: «${openTasks[0].name}».`;
-      if (p === "jarvis") return `${addr}, активных задач: ${openTasks.length}. Приоритет: «${openTasks[0].name}».`;
-      return `К вашим услугам, ${addr}. В плане на сегодня ${openTasks.length} дел, ближайшее — «${openTasks[0].name}».`;
+      if (p === "jarvis") return `${addr ? addr + ", а" : "А"}ктивных задач: ${openTasks.length}. Приоритет: «${openTasks[0].name}».`;
+      return `К вашим услугам${addrSuf}. В плане на сегодня ${openTasks.length} дел, ближайшее — «${openTasks[0].name}».`;
     }
-    return p === "akakiy" ? `Акакий на посту, ${addr}! План чист, как стёклышко.` : `На данный момент все задачи закрыты, ${addr}.`;
+    return p === "akakiy" ? `${hName} на посту${addrSuf}! План чист.` : `На данный момент все задачи закрыты${addrSuf}.`;
   };
 
   function executeHelperActions(actions) {
@@ -177,7 +186,7 @@
       const res = await fetch(HELPER_CHAT_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY },
-        body: JSON.stringify({ message: raw, persona: h.persona || "akakiy", addressForm: addr, context: ctx })
+        body: JSON.stringify({ message: raw, helperName: h.name || "Помощник", persona: h.persona || "alfred", addressForm: addr, context: ctx })
       });
       if (res.ok) {
         const data = await res.json();
@@ -220,7 +229,7 @@
 
       // 1. Exact-time notifications for unfinished tasks & meds today
       let tid = 9100;
-      const unfinishedToday = (state.tasks || []).filter((t) => t.date === td && !t.done);
+      const unfinishedToday = (state.tasks || []).filter((t) => t.date === td && !t.done && !t.failed);
       unfinishedToday.filter((t) => t.time).forEach((t) => {
         const at = new Date(`${td}T${t.time}:00`);
         if (!isNaN(at.getTime()) && at.getTime() > now) {

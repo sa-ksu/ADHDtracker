@@ -61,7 +61,7 @@ test("Profile removes duplicate reminders tab and wires Helper, App Settings and
   const html = fs.readFileSync(path.join(root, "www/index.html"), "utf8");
   assert.equal(html.includes('id="set-tab-reminders"'), false);
   assert.equal(html.includes('id="set-pane-reminders"'), false);
-  for (const id of ["set-tab-helper", "set-pane-helper", "modal-app-settings", "modal-kbzhu", "modal-finance-budget", "modal-farm-bonus"]) {
+  for (const id of ["btn-clear-personal-data", "set-tab-helper", "set-pane-helper", "modal-app-settings", "modal-kbzhu", "modal-finance-budget", "modal-farm-bonus"]) {
     assert.ok(html.includes(`id="${id}"`), `missing ${id} in www/index.html`);
   }
 });

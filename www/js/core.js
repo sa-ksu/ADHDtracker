@@ -654,7 +654,7 @@ function checkNewDayRollover() {
     state.body.steps = 0; state.body.stepsDate = td; state.body.stepsPtsClaimed = 0;
   }
   if (state.lastActiveDate !== td) {
-    state.tasks.forEach(t => { if (t.date && t.date < td && !t.done && !t.highEnergy) t.date = td; });
+    state.tasks.forEach(t => { if (t.date && t.date < td && !t.done && !t.failed && !t.highEnergy && !t.recId) t.date = td; });
     state.lastActiveDate = td;
     state.dayMode = "normal";
   }
@@ -1963,7 +1963,7 @@ function renderToday() {
   if (singleFocusMode) {
     listEl.style.display = "none";
     focusPane.style.display = "block";
-    const pending = todayTasks.filter(t => !t.done);
+    const pending = todayTasks.filter(t => !t.done && !t.failed);
     if (!pending.length) {
       focusPane.innerHTML = `<div class="sub-card" style="text-align:center; padding:18px;"><strong>Все дела на сегодня выполнены!</strong><br><button class="btn btn-sm" style="margin-top:8px;" onclick="toggleSingleFocusMode()">Вернуться к списку</button></div>`;
     } else {
@@ -1987,16 +1987,17 @@ function renderToday() {
       listEl.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px 0;">На сегодня задач нет. Добавь новую или выбери из списков.</div>`;
     } else {
       listEl.innerHTML = todayTasks.map(t => {
-        const overdue = !t.done && t.time && t.time < nowTime;
+        const isFailed = !!t.failed && !t.done;
+        const overdue = !t.done && !isFailed && t.time && t.time < nowTime;
         return `
         <div class="task-row" id="trow-${t.id}" ontouchstart="tTouchStart(event,${t.id})" ontouchend="tTouchEnd(event,${t.id})">
           <div class="task-left" onclick="toggleTask(${t.id})">
-            <div class="chk ${t.done ? "done" : ""}">${t.done ? "✓" : ""}</div>
+            <div class="chk ${t.done ? "done" : (isFailed ? "failed" : "")}">${t.done ? "✓" : (isFailed ? "✕" : "")}</div>
             <div style="min-width:0;">
-              <div class="task-name ${t.done ? "done" : ""}">${escapeHtml(t.name)}</div>
+              <div class="task-name ${t.done ? "done" : (isFailed ? "failed" : "")}">${escapeHtml(t.name)}</div>
               <div class="task-meta">
                 ${t.time ? `<span class="tag-pill ${overdue ? 'time-overdue' : ''}">${t.time}</span>` : ""}
-                <span>+${t.pts} б.</span>
+                ${isFailed ? `<span class="tag-pill" style="color:var(--danger); border-color:var(--danger);">не выполнено</span>` : `<span>+${t.pts} б.</span>`}
                 ${t.highEnergy ? `<span class="tag-pill">⚡ На высокую энергию</span>` : ""}
                 ${t.postpones ? `<span class="tag-pill">перенос: ${t.postpones}</span>` : ""}
               </div>
@@ -2005,7 +2006,7 @@ function renderToday() {
           <div style="display:flex; gap:5px;">
             <button class="mini-icon" onclick="openTaskModal(${t.id})" title="Редактировать">✎</button>
             <button class="mini-icon" onclick="postponeTask(${t.id})" title="Перенести на завтра">→</button>
-            <button class="mini-icon" onclick="dismissOrDeleteTask(${t.id})" title="Убрать без санкций">✕</button>
+            <button class="mini-icon" style="${isFailed ? "border-color:var(--danger); color:var(--danger);" : ""}" onclick="dismissOrDeleteTask(${t.id})" title="${t.highEnergy ? "Убрать в запас" : (isFailed ? "Вернуть в план" : "Отметить как невыполненное")}">✕</button>
           </div>
         </div>
       `}).join("");
@@ -2033,6 +2034,7 @@ function toggleTask(id) {
   if (!t) return;
   if (!t.done && (!t.pts || t.pts <= 0)) {
     t.done = true;
+    t.failed = false;
     recordHistoryDay(0, 1);
     saveState(); renderAll();
     const td = todayStr();
@@ -2044,6 +2046,7 @@ function toggleTask(id) {
   const _wasDone = t.done;
   if (!t.done) {
     t.done = true;
+    t.failed = false;
     if (t.doctorLink) {
       const doc = state.doctors.find(d => d.id === t.doctorLink.docId);
       const grp = doc && doc.groups && doc.groups[t.doctorLink.gIdx];
@@ -2077,13 +2080,30 @@ function dismissOrDeleteTask(id) {
   if (!t) return;
   if (t.highEnergy) {
     t.date = "";
+    t.failed = false;
     saveState(); renderToday();
-    showToast("Задача убрана без штрафов");
-  } else {
-    SyncPolicy.noteDeleted(state, "tasks", id);
-    state.tasks = state.tasks.filter(x => x.id !== id);
-    saveState(); renderToday();
+    showToast("Задача убрана в запас");
+    return;
   }
+  t.failed = !t.failed;
+  if (t.failed) t.done = false;
+  saveState();
+  renderAll();
+  if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+  showToast(t.failed ? "Отмечено как невыполненное" : "Возвращено в план");
+}
+
+function deleteTaskFromModal() {
+  const editId = document.getElementById("tsk-edit-id")?.value;
+  if (!editId) return;
+  const idNum = isNaN(Number(editId)) ? editId : Number(editId);
+  if (window.SyncPolicy) SyncPolicy.noteDeleted(state, "tasks", idNum);
+  state.tasks = (state.tasks || []).filter(x => String(x.id) !== String(editId));
+  saveState();
+  closeModal("modal-task");
+  renderAll();
+  if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+  showToast("Задача удалена");
 }
 
 function postponeTask(id) {
@@ -2110,6 +2130,8 @@ function postponeTask(id) {
 function openTaskModal(editId = null, presetName = "", presetPts = 5, presetMeta = null, presetDate = null) {
   window._pendingTaskMeta = presetMeta;
   document.getElementById("tsk-edit-id").value = editId || "";
+  const delTaskBtn = document.getElementById("btn-del-task");
+  if (delTaskBtn) delTaskBtn.style.display = editId ? "inline-flex" : "none";
   if (editId) {
     const t = state.tasks.find(x => x.id === editId);
     if (!t) return;
@@ -3138,7 +3160,7 @@ function renderWeeklyStats() {
         return `
           <div class="cal-day-task-row">
             <span style="flex:1; min-width:0; ${t.done ? 'text-decoration:line-through; color:var(--text-muted);' : ''}">
-              ${t.done ? "✓ " : "• "}${t.time ? t.time + " " : ""}${escapeHtml(t.name)}${repBadge}
+              ${t.done ? "✓ " : (t.failed ? "✕ " : "• ")}${t.time ? t.time + " " : ""}${escapeHtml(t.name)}${repBadge}
             </span>
             <button type="button" class="mini-icon" style="width:24px; height:24px; font-size:11px;" title="Удалить задачу" onclick="deleteTaskFromCalendar('${t.id}', '${ds}')">✕</button>
           </div>
@@ -5907,14 +5929,32 @@ function deleteBookFromModal() {
     renderMoviesList();
   };
 
+  window.openMovieInBrowser = function(id) {
+    const m = (state.movies || []).find(x => String(x.id) === String(id));
+    if (!m || !m.title) return;
+    const q = `${m.title}${m.year ? " " + m.year : ""} смотреть онлайн lordfilm`;
+    const url = "https://www.google.com/search?q=" + encodeURIComponent(q);
+    try {
+      const a = document.createElement("a");
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (e) {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+  };
+
   function renderOneMovieRow(m) {
     const statusLabels = { want: "В планах", watching: "Смотрю", watched: "Просмотрено" };
     const st = m.watched ? "watched" : (m.status || "want");
     return `
       <div class="task-row">
-        <div class="task-left" style="cursor:pointer;" onclick="toggleMovieWatched(${m.id})">
-          <div class="chk ${m.watched ? 'done' : ''}">${m.watched ? '✓' : ''}</div>
-          <div style="min-width:0;">
+        <div class="task-left">
+          <div class="chk ${m.watched ? 'done' : ''}" style="cursor:pointer;" onclick="toggleMovieWatched(${m.id})" title="Отметить просмотр">${m.watched ? '✓' : ''}</div>
+          <div style="min-width:0; flex:1; cursor:pointer;" onclick="openMovieInBrowser(${m.id})" title="Найти и смотреть в браузере">
             <div class="task-name ${m.watched ? 'done' : ''}">${escapeHtml(m.title)}${m.year ? ` <span style="font-size:11px; color:var(--text-muted);">(${escapeHtml(String(m.year))})</span>` : ""}</div>
             <div class="task-meta">
               <span class="tag-pill">${statusLabels[st]}</span>
@@ -10759,6 +10799,90 @@ function confirmImportBackup() {
   applyTheme(state.theme);
   saveState(); closeModal("modal-settings"); renderAll();
   showToast("Данные успешно восстановлены");
+}
+
+async function clearAllPersonalData() {
+  const step1 = await uiConfirm(
+    "Удалить все личные данные из приложения? Будут очищены профиль, задачи, финансы, замеры, цикл, анализы, книги, заметки, сейф и локальные снимки.",
+    "Очистка данных"
+  );
+  if (!step1) return;
+
+  const step2 = await uiConfirm(
+    "Это действие нельзя отменить. Точно стереть все личные данные?",
+    "Подтверждение"
+  );
+  if (!step2) return;
+
+  const loggedIn = typeof window.isCloudLoggedIn === "function" && window.isCloudLoggedIn();
+  let wipeCloudToo = false;
+  if (loggedIn) {
+    wipeCloudToo = await uiConfirm(
+      "Удалить также облачную копию в Supabase? Если нажать «Отмена», данные сотрутся только с этого устройства и произойдёт выход из аккаунта, а в облаке останутся.",
+      "Облачная копия"
+    );
+  }
+
+  const fresh = defaultState();
+  fresh.onboardingCompleted = true;
+
+  if (typeof window.resetCloudForPersonalWipe === "function") {
+    await window.resetCloudForPersonalWipe(fresh, wipeCloudToo);
+  }
+
+  // Отменяем все запланированные локальные уведомления на Android
+  try {
+    const LN = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
+    if (LN) {
+      const pending = await LN.getPending();
+      if (pending && Array.isArray(pending.notifications) && pending.notifications.length) {
+        await LN.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
+      }
+    }
+  } catch (e) {}
+
+  // Очищаем IndexedDB
+  if (dbInstance) {
+    try {
+      await new Promise((resolve) => {
+        const tx = dbInstance.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).clear();
+        tx.oncomplete = resolve;
+        tx.onerror = resolve;
+        tx.onabort = resolve;
+      });
+    } catch (e) {}
+  }
+
+  // Очищаем локальное хранилище приложения
+  try {
+    localStorage.removeItem(LS_BACKUP_KEY);
+    Object.keys(localStorage).forEach((k) => {
+      if (k.startsWith("t2000_") || k.startsWith("personal_life_tracker")) {
+        localStorage.removeItem(k);
+      }
+    });
+  } catch (e) {}
+
+  // Сбрасываем кэши интерфейса в памяти
+  lastUndo = null;
+  openHabitCats = {};
+  expandedBundles = {};
+  expandedQuests = {};
+  openWishCats = {};
+  revealedVaultIds = {};
+  activeReaderBookId = null;
+  activeReaderChapterIdx = 0;
+
+  state = fresh;
+  applyTheme(state.theme);
+  saveState();
+
+  document.querySelectorAll(".modal-backdrop.show").forEach((el) => el.classList.remove("show"));
+  const firstNav = document.querySelector(".nav-btn");
+  if (typeof switchView === "function") switchView("today", firstNav);
+  renderAll();
+  showToast(wipeCloudToo ? "Личные данные удалены с устройства и из облака" : "Личные данные удалены с этого устройства");
 }
 
 // ==================== V6 EXTRA CONTROLLERS: FOOD, PMS, SHIFTS, MOVIES, REMINDERS ====================

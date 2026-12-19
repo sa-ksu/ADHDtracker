@@ -233,48 +233,88 @@
   };
 
   let cachedHealthTpls = null;
+  function normalizeHealthTemplates(rawJson) {
+    if (rawJson && Array.isArray(rawJson.packs)) {
+      rawJson.groups = rawJson.packs.map((p) => ({
+        ...p,
+        groups: (p.groups || []).map((g) => ({
+          title: g.title,
+          subitems: (g.items || g.subitems || []).map((it) =>
+            typeof it === "string" ? { name: it } : { ...it, name: it.name || "" }
+          )
+        }))
+      }));
+    } else if (rawJson && Array.isArray(rawJson.groups)) {
+      rawJson.groups = rawJson.groups.map((p) => ({
+        ...p,
+        groups: (p.groups || []).map((g) => ({
+          title: g.title,
+          subitems: (g.subitems || g.items || []).map((it) =>
+            typeof it === "string" ? { name: it } : { ...it, name: it.name || "" }
+          )
+        }))
+      }));
+    }
+    return rawJson;
+  }
+
   async function loadHealthTemplates() {
     if (cachedHealthTpls) return cachedHealthTpls;
-    try {
-      const r = await fetch(HEALTH_TPL_URL + "?t=" + Date.now(), { cache: "no-store" });
-      if (r.ok) {
-        const rawJson = await r.json();
-        if (rawJson && Array.isArray(rawJson.packs)) {
-          rawJson.groups = rawJson.packs.map((p) => ({
-            ...p,
-            groups: (p.groups || []).map((g) => ({
-              title: g.title,
-              subitems: (g.items || g.subitems || []).map((it) => (typeof it === "string" ? it : it.name))
-            }))
-          }));
+    const urls = ["data/health-templates.json", HEALTH_TPL_URL + "?t=" + Date.now()];
+    for (const url of urls) {
+      try {
+        const r = await fetch(url, { cache: "no-store" });
+        if (r.ok) {
+          const rawJson = await r.json();
+          cachedHealthTpls = normalizeHealthTemplates(rawJson);
+          return cachedHealthTpls;
         }
-        cachedHealthTpls = rawJson;
-        return cachedHealthTpls;
-      }
-    } catch (e) {}
-    cachedHealthTpls = FALLBACK_HEALTH_TEMPLATES;
+      } catch (e) {}
+    }
+    cachedHealthTpls = normalizeHealthTemplates(FALLBACK_HEALTH_TEMPLATES);
     return cachedHealthTpls;
+  }
+
+  function itemMatchesProfile(item, userAge, userGender) {
+    const txt = typeof item === "string" ? item : (item && item.name) || "";
+    const minA = typeof item === "object" && typeof item.minAge === "number" ? item.minAge : null;
+    const maxA = typeof item === "object" && typeof item.maxAge === "number" ? item.maxAge : null;
+    const gReq = typeof item === "object" && item.gender ? item.gender : "all";
+    if (minA !== null && userAge < minA) return false;
+    if (maxA !== null && userAge > maxA) return false;
+    if (gReq !== "all" && userGender && userGender !== "other" && gReq !== userGender) return false;
+    if (userGender === "male" && /маммограф|гинеколог|шейки матки|молочных жел|краснуха \(женщинам|менопауз/i.test(txt)) return false;
+    if (userGender === "female" && /анализ крови на пса|\bпса\b|простат/i.test(txt)) return false;
+    return true;
   }
 
   window.openHealthTemplatesModal = async function () {
     const data = await loadHealthTemplates();
+    const hasDob = !!(state.profile && state.profile.dob);
     const userAge = calcAgeFromDob(state.profile?.dob, state.profile?.age);
+    const userGender = (state.profile && state.profile.gender) || "other";
     let modal = document.getElementById("modal-health-tpls");
     if (!modal) {
       modal = document.createElement("div");
       modal.id = "modal-health-tpls";
       modal.className = "modal-backdrop";
-      modal.innerHTML = `<div class="modal-sheet"><div class="modal-title"><span>Облачные шаблоны здоровья</span><button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-health-tpls')">✕</button></div><div id="htpl-body"></div></div>`;
+      modal.innerHTML = `<div class="modal-sheet"><div class="modal-title"><span>Шаблоны чекапов и прививок</span><button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-health-tpls')">✕</button></div><div id="htpl-body"></div></div>`;
       document.body.appendChild(modal);
     }
     const renderBody = (onlyMyAge) => {
       const importedIds = new Set((state.doctors || []).filter((d) => d.templateId).map((d) => d.templateId));
-      const list = (data.groups || []).filter((g) => !onlyMyAge || (userAge >= g.minAge && userAge <= g.maxAge));
+      const list = (data.groups || []).filter((g) => {
+        if (!onlyMyAge) return true;
+        const ageOk = userAge >= g.minAge && userAge <= g.maxAge;
+        const genderOk = !g.gender || g.gender === "all" || userGender === "other" || g.gender === userGender;
+        return ageOk && genderOk;
+      });
       document.getElementById("htpl-body").innerHTML = `
-        <div class="pill-row" style="margin-bottom:10px;">
+        <div class="pill-row" style="margin-bottom:8px;">
           <button type="button" class="seg-pill ${onlyMyAge ? "active" : ""}" id="htpl-f-my">Под мой возраст (${userAge} лет)</button>
-          <button type="button" class="seg-pill ${!onlyMyAge ? "active" : ""}" id="htpl-f-all">Все возрасты (включая детей)</button>
+          <button type="button" class="seg-pill ${!onlyMyAge ? "active" : ""}" id="htpl-f-all">Все возрасты</button>
         </div>
+        ${!hasDob ? `<div style="font-size:11px; color:var(--text-muted); margin-bottom:8px;">Дата рождения не указана в Профиле — показан подбор на ${userAge} лет.</div>` : ""}
         ${list.map((g) => {
           const added = importedIds.has(g.id);
           return `
@@ -304,25 +344,28 @@
     const tpl = (data.groups || []).find((g) => g.id === tplId);
     if (!tpl) return;
     if ((state.doctors || []).some((d) => d.templateId === tplId)) return;
-    const isMale = state.profile && state.profile.gender === "male";
+    const userAge = calcAgeFromDob(state.profile?.dob, state.profile?.age);
+    const userGender = (state.profile && state.profile.gender) || "other";
+    const filterByAge = userAge >= tpl.minAge && userAge <= tpl.maxAge;
+    const groups = (tpl.groups || []).map((gr, gi) => {
+      const subitems = (gr.subitems || [])
+        .filter((it) => filterByAge ? itemMatchesProfile(it, userAge, userGender) : itemMatchesProfile({ name: typeof it === "string" ? it : it.name, gender: it.gender }, userAge, userGender))
+        .map((it, si) => ({ id: Date.now() + gi * 100 + si + 50, name: typeof it === "string" ? it : it.name, pts: 0, done: false }));
+      return { id: Date.now() + gi + 10, title: gr.title, subitems };
+    }).filter((gr) => gr.subitems.length > 0);
+
     const doc = {
       id: Date.now() + Math.floor(Math.random() * 1000),
       templateId: tplId,
       name: tpl.title,
       prep: tpl.prep || "",
-      groups: (tpl.groups || []).map((gr, gi) => ({
-        id: Date.now() + gi + 10,
-        title: gr.title,
-        subitems: (gr.subitems || [])
-          .filter((txt) => !(isMale && /маммограф|гинеколог|шейки матки|молочных желез|краснуха \(женщинам/i.test(txt)))
-          .map((txt, si) => ({ id: Date.now() + gi * 100 + si + 50, name: txt, pts: 0, done: false }))
-      }))
+      groups
     };
     state.doctors.unshift(doc);
     saveState();
     renderDoctorsAndMeds();
     if (window._rerenderHealthTplModal) window._rerenderHealthTplModal();
-    showToast("Шаблон загружен во вкладку Врачи");
+    showToast("Шаблон загружен под ваш возраст и пол");
   };
 
   window.removeHealthTemplate = function (tplId) {

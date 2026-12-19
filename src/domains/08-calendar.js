@@ -349,7 +349,7 @@ function renderWeeklyStats() {
         return `
           <div class="cal-day-task-row">
             <span style="flex:1; min-width:0; ${t.done ? 'text-decoration:line-through; color:var(--text-muted);' : ''}">
-              ${t.done ? "✓ " : "• "}${t.time ? t.time + " " : ""}${escapeHtml(t.name)}${repBadge}
+              ${t.done ? "✓ " : (t.failed ? "✕ " : "• ")}${t.time ? t.time + " " : ""}${escapeHtml(t.name)}${repBadge}
             </span>
             <button type="button" class="mini-icon" style="width:24px; height:24px; font-size:11px;" title="Удалить задачу" onclick="deleteTaskFromCalendar('${t.id}', '${ds}')">✕</button>
           </div>

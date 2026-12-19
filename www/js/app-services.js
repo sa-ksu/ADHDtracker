@@ -579,7 +579,7 @@
  * проверка обновлений и единая точка старта приложения (bootstrapApp).
  */
 (function() {
-  const APP_VERSION = "2.11.3";
+  const APP_VERSION = "2.11.5";
   const VERSION_JSON_URLS = [
     "https://raw.githubusercontent.com/sa-ksu/ADHDtracker/main/version.json",
     "https://raw.githubusercontent.com/sa-ksu/AHDHtracker/main/version.json"
@@ -720,6 +720,38 @@
     lastKnownCloudTs = 0;
     updateCloudAccountUI();
     showToast("Выход из аккаунта выполнен");
+  };
+
+  window.isCloudLoggedIn = function() {
+    return !!(sbUser && sbClient);
+  };
+
+  window.resetCloudForPersonalWipe = async function(cleanState, wipeCloudToo) {
+    clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = null;
+    unsubscribeRealtimeSync();
+    const sb = initSupabaseClient();
+    if (wipeCloudToo && sb && sbUser) {
+      isApplyingCloudState = true;
+      try {
+        const nowMs = Math.max(Date.now(), lastKnownCloudTs + 1);
+        const payload = SyncPolicy.sanitizeCloudPayload(cleanState, nowMs);
+        await sb.from("user_states").upsert({
+          user_id: sbUser.id,
+          email: sbUser.email || "",
+          state: payload,
+          updated_at: new Date(nowMs).toISOString()
+        }, { onConflict: "user_id" });
+      } catch (e) {} finally {
+        isApplyingCloudState = false;
+      }
+    }
+    if (sb) {
+      try { await sb.auth.signOut(); } catch (e) {}
+    }
+    sbUser = null;
+    lastKnownCloudTs = 0;
+    updateCloudAccountUI();
   };
 
   function hasMeaningfulLocalData() {
@@ -3169,48 +3201,88 @@
   };
 
   let cachedHealthTpls = null;
+  function normalizeHealthTemplates(rawJson) {
+    if (rawJson && Array.isArray(rawJson.packs)) {
+      rawJson.groups = rawJson.packs.map((p) => ({
+        ...p,
+        groups: (p.groups || []).map((g) => ({
+          title: g.title,
+          subitems: (g.items || g.subitems || []).map((it) =>
+            typeof it === "string" ? { name: it } : { ...it, name: it.name || "" }
+          )
+        }))
+      }));
+    } else if (rawJson && Array.isArray(rawJson.groups)) {
+      rawJson.groups = rawJson.groups.map((p) => ({
+        ...p,
+        groups: (p.groups || []).map((g) => ({
+          title: g.title,
+          subitems: (g.subitems || g.items || []).map((it) =>
+            typeof it === "string" ? { name: it } : { ...it, name: it.name || "" }
+          )
+        }))
+      }));
+    }
+    return rawJson;
+  }
+
   async function loadHealthTemplates() {
     if (cachedHealthTpls) return cachedHealthTpls;
-    try {
-      const r = await fetch(HEALTH_TPL_URL + "?t=" + Date.now(), { cache: "no-store" });
-      if (r.ok) {
-        const rawJson = await r.json();
-        if (rawJson && Array.isArray(rawJson.packs)) {
-          rawJson.groups = rawJson.packs.map((p) => ({
-            ...p,
-            groups: (p.groups || []).map((g) => ({
-              title: g.title,
-              subitems: (g.items || g.subitems || []).map((it) => (typeof it === "string" ? it : it.name))
-            }))
-          }));
+    const urls = ["data/health-templates.json", HEALTH_TPL_URL + "?t=" + Date.now()];
+    for (const url of urls) {
+      try {
+        const r = await fetch(url, { cache: "no-store" });
+        if (r.ok) {
+          const rawJson = await r.json();
+          cachedHealthTpls = normalizeHealthTemplates(rawJson);
+          return cachedHealthTpls;
         }
-        cachedHealthTpls = rawJson;
-        return cachedHealthTpls;
-      }
-    } catch (e) {}
-    cachedHealthTpls = FALLBACK_HEALTH_TEMPLATES;
+      } catch (e) {}
+    }
+    cachedHealthTpls = normalizeHealthTemplates(FALLBACK_HEALTH_TEMPLATES);
     return cachedHealthTpls;
+  }
+
+  function itemMatchesProfile(item, userAge, userGender) {
+    const txt = typeof item === "string" ? item : (item && item.name) || "";
+    const minA = typeof item === "object" && typeof item.minAge === "number" ? item.minAge : null;
+    const maxA = typeof item === "object" && typeof item.maxAge === "number" ? item.maxAge : null;
+    const gReq = typeof item === "object" && item.gender ? item.gender : "all";
+    if (minA !== null && userAge < minA) return false;
+    if (maxA !== null && userAge > maxA) return false;
+    if (gReq !== "all" && userGender && userGender !== "other" && gReq !== userGender) return false;
+    if (userGender === "male" && /маммограф|гинеколог|шейки матки|молочных жел|краснуха \(женщинам|менопауз/i.test(txt)) return false;
+    if (userGender === "female" && /анализ крови на пса|\bпса\b|простат/i.test(txt)) return false;
+    return true;
   }
 
   window.openHealthTemplatesModal = async function () {
     const data = await loadHealthTemplates();
+    const hasDob = !!(state.profile && state.profile.dob);
     const userAge = calcAgeFromDob(state.profile?.dob, state.profile?.age);
+    const userGender = (state.profile && state.profile.gender) || "other";
     let modal = document.getElementById("modal-health-tpls");
     if (!modal) {
       modal = document.createElement("div");
       modal.id = "modal-health-tpls";
       modal.className = "modal-backdrop";
-      modal.innerHTML = `<div class="modal-sheet"><div class="modal-title"><span>Облачные шаблоны здоровья</span><button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-health-tpls')">✕</button></div><div id="htpl-body"></div></div>`;
+      modal.innerHTML = `<div class="modal-sheet"><div class="modal-title"><span>Шаблоны чекапов и прививок</span><button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-health-tpls')">✕</button></div><div id="htpl-body"></div></div>`;
       document.body.appendChild(modal);
     }
     const renderBody = (onlyMyAge) => {
       const importedIds = new Set((state.doctors || []).filter((d) => d.templateId).map((d) => d.templateId));
-      const list = (data.groups || []).filter((g) => !onlyMyAge || (userAge >= g.minAge && userAge <= g.maxAge));
+      const list = (data.groups || []).filter((g) => {
+        if (!onlyMyAge) return true;
+        const ageOk = userAge >= g.minAge && userAge <= g.maxAge;
+        const genderOk = !g.gender || g.gender === "all" || userGender === "other" || g.gender === userGender;
+        return ageOk && genderOk;
+      });
       document.getElementById("htpl-body").innerHTML = `
-        <div class="pill-row" style="margin-bottom:10px;">
+        <div class="pill-row" style="margin-bottom:8px;">
           <button type="button" class="seg-pill ${onlyMyAge ? "active" : ""}" id="htpl-f-my">Под мой возраст (${userAge} лет)</button>
-          <button type="button" class="seg-pill ${!onlyMyAge ? "active" : ""}" id="htpl-f-all">Все возрасты (включая детей)</button>
+          <button type="button" class="seg-pill ${!onlyMyAge ? "active" : ""}" id="htpl-f-all">Все возрасты</button>
         </div>
+        ${!hasDob ? `<div style="font-size:11px; color:var(--text-muted); margin-bottom:8px;">Дата рождения не указана в Профиле — показан подбор на ${userAge} лет.</div>` : ""}
         ${list.map((g) => {
           const added = importedIds.has(g.id);
           return `
@@ -3240,25 +3312,28 @@
     const tpl = (data.groups || []).find((g) => g.id === tplId);
     if (!tpl) return;
     if ((state.doctors || []).some((d) => d.templateId === tplId)) return;
-    const isMale = state.profile && state.profile.gender === "male";
+    const userAge = calcAgeFromDob(state.profile?.dob, state.profile?.age);
+    const userGender = (state.profile && state.profile.gender) || "other";
+    const filterByAge = userAge >= tpl.minAge && userAge <= tpl.maxAge;
+    const groups = (tpl.groups || []).map((gr, gi) => {
+      const subitems = (gr.subitems || [])
+        .filter((it) => filterByAge ? itemMatchesProfile(it, userAge, userGender) : itemMatchesProfile({ name: typeof it === "string" ? it : it.name, gender: it.gender }, userAge, userGender))
+        .map((it, si) => ({ id: Date.now() + gi * 100 + si + 50, name: typeof it === "string" ? it : it.name, pts: 0, done: false }));
+      return { id: Date.now() + gi + 10, title: gr.title, subitems };
+    }).filter((gr) => gr.subitems.length > 0);
+
     const doc = {
       id: Date.now() + Math.floor(Math.random() * 1000),
       templateId: tplId,
       name: tpl.title,
       prep: tpl.prep || "",
-      groups: (tpl.groups || []).map((gr, gi) => ({
-        id: Date.now() + gi + 10,
-        title: gr.title,
-        subitems: (gr.subitems || [])
-          .filter((txt) => !(isMale && /маммограф|гинеколог|шейки матки|молочных желез|краснуха \(женщинам/i.test(txt)))
-          .map((txt, si) => ({ id: Date.now() + gi * 100 + si + 50, name: txt, pts: 0, done: false }))
-      }))
+      groups
     };
     state.doctors.unshift(doc);
     saveState();
     renderDoctorsAndMeds();
     if (window._rerenderHealthTplModal) window._rerenderHealthTplModal();
-    showToast("Шаблон загружен во вкладку Врачи");
+    showToast("Шаблон загружен под ваш возраст и пол");
   };
 
   window.removeHealthTemplate = function (tplId) {
@@ -3961,36 +4036,45 @@
 
   // Fix broken v11 buildContextualHelperPhrase (t.title -> t.name, t.isMed -> t.medKey, g.items -> g.subitems)
   window.buildContextualHelperPhrase = function () {
-    const h = typeof getActiveHelper === "function" ? getActiveHelper() : { persona: "akakiy" };
-    const p = (h && h.persona) || "akakiy";
-    const addr = (state.profile && state.profile.addressForm && state.profile.addressForm.trim()) || (state.profile && state.profile.name) || "хозяйка";
+    const h = typeof getActiveHelper === "function" ? getActiveHelper() : { name: "Помощник", persona: "alfred" };
+    const p = (h && h.persona) || "alfred";
+    const hName = (h && h.name) || "Помощник";
+    const addr = (state.profile && state.profile.addressForm && state.profile.addressForm.trim()) || (state.profile && state.profile.name) || "";
+    const addrSuf = addr ? `, ${addr}` : "";
     const hr = new Date().getHours();
     const td = todayStr();
-    const openTasks = (state.tasks || []).filter((t) => !t.done && t.date === td && !t.medKey);
-    const dueMeds = (state.tasks || []).filter((t) => !t.done && t.date === td && !!t.medKey);
+    const openTasks = (state.tasks || []).filter((t) => !t.done && !t.failed && t.date === td && !t.medKey);
+    const dueMeds = (state.tasks || []).filter((t) => !t.done && !t.failed && t.date === td && !!t.medKey);
+
+    if (p === "cat") {
+      if (dueMeds.length) return `Пора выпить «${dueMeds[0].name}». Не тяни.`;
+      if (!openTasks.length) return hr >= 18 ? `На сегодня всё закрыто. Можно сворачиваться и спать.` : `Задач на сегодня нет. Тишина и покой.`;
+      if (openTasks.length === 1) return `Осталось одно дело: «${openTasks[0].name}». Добей и отдыхай.`;
+      return `Дел на сегодня: ${openTasks.length}. Начни с «${openTasks[0].name}».`;
+    }
 
     if (dueMeds.length) {
       if (p === "akakiy") return `Напоминание: пора принять «${dueMeds[0].name}».`;
-      if (p === "jarvis") return `${addr}, активное напоминание о приёме препарата: ${dueMeds[0].name}.`;
-      return `Позвольте напомнить, ${addr}: пора принять «${dueMeds[0].name}».`;
+      if (p === "jarvis") return `${addr ? addr + ", а" : "А"}ктивное напоминание о приёме препарата: ${dueMeds[0].name}.`;
+      return `Позвольте напомнить${addrSuf}: пора принять «${dueMeds[0].name}».`;
     }
     if (hr >= 18) {
       if (!openTasks.length) {
         if (p === "akakiy") return `Все дела на сегодня выполнены.`;
-        if (p === "jarvis") return `Добрый вечер, ${addr}. План дня выполнен полностью.`;
-        return `Добрый вечер, ${addr}. Безупречный день — все задачи закрыты.`;
+        if (p === "jarvis") return `Добрый вечер${addrSuf}. План дня выполнен полностью.`;
+        return `Добрый вечер${addrSuf}. Безупречный день — все задачи закрыты.`;
       }
       const names = openTasks.slice(0, 3).map((t) => `«${t.name}»`).join(", ");
-      if (p === "akakiy") return `Добрый вечер, ${addr}! Осталось совсем чуть-чуть: ${names}. Может, закроем хоть одно, чтобы хвостов не копить?`;
-      if (p === "jarvis") return `Добрый вечер, ${addr}. Незакрытых задач: ${openTasks.length} (${names}).`;
-      return `Добрый вечер, ${addr}. На сегодня ещё значатся: ${names}.`;
+      if (p === "akakiy") return `Добрый вечер${addrSuf}! Осталось совсем чуть-чуть: ${names}. Может, закроем хоть одно?`;
+      if (p === "jarvis") return `Добрый вечер${addrSuf}. Незакрытых задач: ${openTasks.length} (${names}).`;
+      return `Добрый вечер${addrSuf}. На сегодня ещё значатся: ${names}.`;
     }
     if (openTasks.length) {
       if (p === "akakiy") return `В плане ${openTasks.length} дел. Следующее: «${openTasks[0].name}».`;
-      if (p === "jarvis") return `${addr}, активных задач: ${openTasks.length}. Приоритет: «${openTasks[0].name}».`;
-      return `К вашим услугам, ${addr}. В плане на сегодня ${openTasks.length} дел, ближайшее — «${openTasks[0].name}».`;
+      if (p === "jarvis") return `${addr ? addr + ", а" : "А"}ктивных задач: ${openTasks.length}. Приоритет: «${openTasks[0].name}».`;
+      return `К вашим услугам${addrSuf}. В плане на сегодня ${openTasks.length} дел, ближайшее — «${openTasks[0].name}».`;
     }
-    return p === "akakiy" ? `Акакий на посту, ${addr}! План чист, как стёклышко.` : `На данный момент все задачи закрыты, ${addr}.`;
+    return p === "akakiy" ? `${hName} на посту${addrSuf}! План чист.` : `На данный момент все задачи закрыты${addrSuf}.`;
   };
 
   function executeHelperActions(actions) {
@@ -4069,7 +4153,7 @@
       const res = await fetch(HELPER_CHAT_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY },
-        body: JSON.stringify({ message: raw, persona: h.persona || "akakiy", addressForm: addr, context: ctx })
+        body: JSON.stringify({ message: raw, helperName: h.name || "Помощник", persona: h.persona || "alfred", addressForm: addr, context: ctx })
       });
       if (res.ok) {
         const data = await res.json();
@@ -4112,7 +4196,7 @@
 
       // 1. Exact-time notifications for unfinished tasks & meds today
       let tid = 9100;
-      const unfinishedToday = (state.tasks || []).filter((t) => t.date === td && !t.done);
+      const unfinishedToday = (state.tasks || []).filter((t) => t.date === td && !t.done && !t.failed);
       unfinishedToday.filter((t) => t.time).forEach((t) => {
         const at = new Date(`${td}T${t.time}:00`);
         if (!isNaN(at.getTime()) && at.getTime() > now) {

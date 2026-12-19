@@ -1685,3 +1685,16 @@ body.no-budget-widget .today-ring-grid-single { grid-template-columns:1fr !impor
   padding: 0 10px 8px;
   border-top: 1px solid var(--border-color);
 }
+
+/* Failed / not-completed task state */
+.chk.failed {
+  border-color: var(--danger);
+  background: rgba(217, 83, 79, 0.14);
+  color: var(--danger);
+  font-weight: 800;
+}
+.task-name.failed {
+  text-decoration: line-through;
+  color: var(--text-muted);
+  opacity: 0.72;
+}

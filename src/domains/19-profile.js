@@ -471,3 +471,87 @@ function confirmImportBackup() {
   saveState(); closeModal("modal-settings"); renderAll();
   showToast("Данные успешно восстановлены");
 }
+
+async function clearAllPersonalData() {
+  const step1 = await uiConfirm(
+    "Удалить все личные данные из приложения? Будут очищены профиль, задачи, финансы, замеры, цикл, анализы, книги, заметки, сейф и локальные снимки.",
+    "Очистка данных"
+  );
+  if (!step1) return;
+
+  const step2 = await uiConfirm(
+    "Это действие нельзя отменить. Точно стереть все личные данные?",
+    "Подтверждение"
+  );
+  if (!step2) return;
+
+  const loggedIn = typeof window.isCloudLoggedIn === "function" && window.isCloudLoggedIn();
+  let wipeCloudToo = false;
+  if (loggedIn) {
+    wipeCloudToo = await uiConfirm(
+      "Удалить также облачную копию в Supabase? Если нажать «Отмена», данные сотрутся только с этого устройства и произойдёт выход из аккаунта, а в облаке останутся.",
+      "Облачная копия"
+    );
+  }
+
+  const fresh = defaultState();
+  fresh.onboardingCompleted = true;
+
+  if (typeof window.resetCloudForPersonalWipe === "function") {
+    await window.resetCloudForPersonalWipe(fresh, wipeCloudToo);
+  }
+
+  // Отменяем все запланированные локальные уведомления на Android
+  try {
+    const LN = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
+    if (LN) {
+      const pending = await LN.getPending();
+      if (pending && Array.isArray(pending.notifications) && pending.notifications.length) {
+        await LN.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
+      }
+    }
+  } catch (e) {}
+
+  // Очищаем IndexedDB
+  if (dbInstance) {
+    try {
+      await new Promise((resolve) => {
+        const tx = dbInstance.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).clear();
+        tx.oncomplete = resolve;
+        tx.onerror = resolve;
+        tx.onabort = resolve;
+      });
+    } catch (e) {}
+  }
+
+  // Очищаем локальное хранилище приложения
+  try {
+    localStorage.removeItem(LS_BACKUP_KEY);
+    Object.keys(localStorage).forEach((k) => {
+      if (k.startsWith("t2000_") || k.startsWith("personal_life_tracker")) {
+        localStorage.removeItem(k);
+      }
+    });
+  } catch (e) {}
+
+  // Сбрасываем кэши интерфейса в памяти
+  lastUndo = null;
+  openHabitCats = {};
+  expandedBundles = {};
+  expandedQuests = {};
+  openWishCats = {};
+  revealedVaultIds = {};
+  activeReaderBookId = null;
+  activeReaderChapterIdx = 0;
+
+  state = fresh;
+  applyTheme(state.theme);
+  saveState();
+
+  document.querySelectorAll(".modal-backdrop.show").forEach((el) => el.classList.remove("show"));
+  const firstNav = document.querySelector(".nav-btn");
+  if (typeof switchView === "function") switchView("today", firstNav);
+  renderAll();
+  showToast(wipeCloudToo ? "Личные данные удалены с устройства и из облака" : "Личные данные удалены с этого устройства");
+}

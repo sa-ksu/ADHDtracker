@@ -3,7 +3,7 @@
  * проверка обновлений и единая точка старта приложения (bootstrapApp).
  */
 (function() {
-  const APP_VERSION = "2.11.3";
+  const APP_VERSION = "2.11.5";
   const VERSION_JSON_URLS = [
     "https://raw.githubusercontent.com/sa-ksu/ADHDtracker/main/version.json",
     "https://raw.githubusercontent.com/sa-ksu/AHDHtracker/main/version.json"
@@ -144,6 +144,38 @@
     lastKnownCloudTs = 0;
     updateCloudAccountUI();
     showToast("Выход из аккаунта выполнен");
+  };
+
+  window.isCloudLoggedIn = function() {
+    return !!(sbUser && sbClient);
+  };
+
+  window.resetCloudForPersonalWipe = async function(cleanState, wipeCloudToo) {
+    clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = null;
+    unsubscribeRealtimeSync();
+    const sb = initSupabaseClient();
+    if (wipeCloudToo && sb && sbUser) {
+      isApplyingCloudState = true;
+      try {
+        const nowMs = Math.max(Date.now(), lastKnownCloudTs + 1);
+        const payload = SyncPolicy.sanitizeCloudPayload(cleanState, nowMs);
+        await sb.from("user_states").upsert({
+          user_id: sbUser.id,
+          email: sbUser.email || "",
+          state: payload,
+          updated_at: new Date(nowMs).toISOString()
+        }, { onConflict: "user_id" });
+      } catch (e) {} finally {
+        isApplyingCloudState = false;
+      }
+    }
+    if (sb) {
+      try { await sb.auth.signOut(); } catch (e) {}
+    }
+    sbUser = null;
+    lastKnownCloudTs = 0;
+    updateCloudAccountUI();
   };
 
   function hasMeaningfulLocalData() {

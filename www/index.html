@@ -828,7 +828,6 @@
     <div class="card">
       <div class="fin-wallet-top">
         <div style="cursor:pointer; min-width:0; flex:1;" onclick="openFinTypeHistory('all')" title="Открыть всю историю операций">
-          <div style="font-size:11.5px; color:var(--text-muted);">Живой кошелёк на карте ▸</div>
           <div style="font-size:26px; font-weight:800; color:var(--accent-soft); white-space:nowrap; margin-top:2px;" id="fin-balance">0 ₽</div>
         </div>
         <button type="button" class="icon-btn" style="flex-shrink:0;" onclick="openSectionConfig('finance')" title="Настроить блоки Финансов">⚙</button>
@@ -1097,7 +1096,7 @@
       <div class="sub-card" style="margin-bottom:12px; padding:9px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <div style="min-width:0; flex:1;">
           <div style="font-weight:700; font-size:12.5px;">Обновление приложения</div>
-          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.11.3</div>
+          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.11.5</div>
         </div>
         <button type="button" class="btn btn-ghost btn-pill" onclick="checkForAppUpdate(true)">Проверить</button>
       </div>
@@ -1317,6 +1316,15 @@
       <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('modal-app-settings'); openOnboardingWizard(true);">Анкета разделов</button>
     </div>
     <button type="button" class="btn btn-ghost btn-sm" style="width:100%; margin-bottom:10px;" onclick="resetContextualHints()">Показать подсказки снова</button>
+
+    <div class="sub-card" style="margin-bottom:12px; border-color:rgba(217,83,79,0.45);">
+      <div style="font-weight:700; font-size:12.5px; color:var(--danger); margin-bottom:4px;">Сброс данных</div>
+      <div style="font-size:11px; color:var(--text-muted); margin-bottom:8px; line-height:1.4;">
+        Удалит профиль, задачи, финансы, замеры, цикл, анализы, книги, заметки, сейф и снимки памяти.
+      </div>
+      <button type="button" class="btn btn-danger btn-sm" id="btn-clear-personal-data" style="width:100%;" onclick="clearAllPersonalData()">Очистить все личные данные</button>
+    </div>
+
     <button type="button" class="btn" onclick="closeAppSettingsToProfile()">Готово</button>
   </div>
 </div>
@@ -1576,7 +1584,10 @@
       <input type="checkbox" id="nt-high-energy">
       <span>Для ресурсного дня (когда много энергии; можно закрыть ✕ без санкций)</span>
     </label>
-    <button class="btn" onclick="saveTask()">Сохранить задачу</button>
+    <div style="display:flex; gap:8px;">
+      <button type="button" class="btn btn-danger" id="btn-del-task" style="display:none; width:auto; padding:0 14px;" onclick="deleteTaskFromModal()">Удалить</button>
+      <button type="button" class="btn" style="flex:1;" onclick="saveTask()">Сохранить задачу</button>
+    </div>
   </div>
 </div>
 

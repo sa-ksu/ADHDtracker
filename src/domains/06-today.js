@@ -115,7 +115,7 @@ function renderToday() {
   if (singleFocusMode) {
     listEl.style.display = "none";
     focusPane.style.display = "block";
-    const pending = todayTasks.filter(t => !t.done);
+    const pending = todayTasks.filter(t => !t.done && !t.failed);
     if (!pending.length) {
       focusPane.innerHTML = `<div class="sub-card" style="text-align:center; padding:18px;"><strong>Все дела на сегодня выполнены!</strong><br><button class="btn btn-sm" style="margin-top:8px;" onclick="toggleSingleFocusMode()">Вернуться к списку</button></div>`;
     } else {
@@ -139,16 +139,17 @@ function renderToday() {
       listEl.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px 0;">На сегодня задач нет. Добавь новую или выбери из списков.</div>`;
     } else {
       listEl.innerHTML = todayTasks.map(t => {
-        const overdue = !t.done && t.time && t.time < nowTime;
+        const isFailed = !!t.failed && !t.done;
+        const overdue = !t.done && !isFailed && t.time && t.time < nowTime;
         return `
         <div class="task-row" id="trow-${t.id}" ontouchstart="tTouchStart(event,${t.id})" ontouchend="tTouchEnd(event,${t.id})">
           <div class="task-left" onclick="toggleTask(${t.id})">
-            <div class="chk ${t.done ? "done" : ""}">${t.done ? "✓" : ""}</div>
+            <div class="chk ${t.done ? "done" : (isFailed ? "failed" : "")}">${t.done ? "✓" : (isFailed ? "✕" : "")}</div>
             <div style="min-width:0;">
-              <div class="task-name ${t.done ? "done" : ""}">${escapeHtml(t.name)}</div>
+              <div class="task-name ${t.done ? "done" : (isFailed ? "failed" : "")}">${escapeHtml(t.name)}</div>
               <div class="task-meta">
                 ${t.time ? `<span class="tag-pill ${overdue ? 'time-overdue' : ''}">${t.time}</span>` : ""}
-                <span>+${t.pts} б.</span>
+                ${isFailed ? `<span class="tag-pill" style="color:var(--danger); border-color:var(--danger);">не выполнено</span>` : `<span>+${t.pts} б.</span>`}
                 ${t.highEnergy ? `<span class="tag-pill">⚡ На высокую энергию</span>` : ""}
                 ${t.postpones ? `<span class="tag-pill">перенос: ${t.postpones}</span>` : ""}
               </div>
@@ -157,7 +158,7 @@ function renderToday() {
           <div style="display:flex; gap:5px;">
             <button class="mini-icon" onclick="openTaskModal(${t.id})" title="Редактировать">✎</button>
             <button class="mini-icon" onclick="postponeTask(${t.id})" title="Перенести на завтра">→</button>
-            <button class="mini-icon" onclick="dismissOrDeleteTask(${t.id})" title="Убрать без санкций">✕</button>
+            <button class="mini-icon" style="${isFailed ? "border-color:var(--danger); color:var(--danger);" : ""}" onclick="dismissOrDeleteTask(${t.id})" title="${t.highEnergy ? "Убрать в запас" : (isFailed ? "Вернуть в план" : "Отметить как невыполненное")}">✕</button>
           </div>
         </div>
       `}).join("");
@@ -185,6 +186,7 @@ function toggleTask(id) {
   if (!t) return;
   if (!t.done && (!t.pts || t.pts <= 0)) {
     t.done = true;
+    t.failed = false;
     recordHistoryDay(0, 1);
     saveState(); renderAll();
     const td = todayStr();
@@ -196,6 +198,7 @@ function toggleTask(id) {
   const _wasDone = t.done;
   if (!t.done) {
     t.done = true;
+    t.failed = false;
     if (t.doctorLink) {
       const doc = state.doctors.find(d => d.id === t.doctorLink.docId);
       const grp = doc && doc.groups && doc.groups[t.doctorLink.gIdx];
@@ -229,13 +232,30 @@ function dismissOrDeleteTask(id) {
   if (!t) return;
   if (t.highEnergy) {
     t.date = "";
+    t.failed = false;
     saveState(); renderToday();
-    showToast("Задача убрана без штрафов");
-  } else {
-    SyncPolicy.noteDeleted(state, "tasks", id);
-    state.tasks = state.tasks.filter(x => x.id !== id);
-    saveState(); renderToday();
+    showToast("Задача убрана в запас");
+    return;
   }
+  t.failed = !t.failed;
+  if (t.failed) t.done = false;
+  saveState();
+  renderAll();
+  if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+  showToast(t.failed ? "Отмечено как невыполненное" : "Возвращено в план");
+}
+
+function deleteTaskFromModal() {
+  const editId = document.getElementById("tsk-edit-id")?.value;
+  if (!editId) return;
+  const idNum = isNaN(Number(editId)) ? editId : Number(editId);
+  if (window.SyncPolicy) SyncPolicy.noteDeleted(state, "tasks", idNum);
+  state.tasks = (state.tasks || []).filter(x => String(x.id) !== String(editId));
+  saveState();
+  closeModal("modal-task");
+  renderAll();
+  if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+  showToast("Задача удалена");
 }
 
 function postponeTask(id) {
@@ -262,6 +282,8 @@ function postponeTask(id) {
 function openTaskModal(editId = null, presetName = "", presetPts = 5, presetMeta = null, presetDate = null) {
   window._pendingTaskMeta = presetMeta;
   document.getElementById("tsk-edit-id").value = editId || "";
+  const delTaskBtn = document.getElementById("btn-del-task");
+  if (delTaskBtn) delTaskBtn.style.display = editId ? "inline-flex" : "none";
   if (editId) {
     const t = state.tasks.find(x => x.id === editId);
     if (!t) return;

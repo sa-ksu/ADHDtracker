@@ -570,14 +570,32 @@ function deleteBookFromModal() {
     renderMoviesList();
   };
 
+  window.openMovieInBrowser = function(id) {
+    const m = (state.movies || []).find(x => String(x.id) === String(id));
+    if (!m || !m.title) return;
+    const q = `${m.title}${m.year ? " " + m.year : ""} смотреть онлайн lordfilm`;
+    const url = "https://www.google.com/search?q=" + encodeURIComponent(q);
+    try {
+      const a = document.createElement("a");
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (e) {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+  };
+
   function renderOneMovieRow(m) {
     const statusLabels = { want: "В планах", watching: "Смотрю", watched: "Просмотрено" };
     const st = m.watched ? "watched" : (m.status || "want");
     return `
       <div class="task-row">
-        <div class="task-left" style="cursor:pointer;" onclick="toggleMovieWatched(${m.id})">
-          <div class="chk ${m.watched ? 'done' : ''}">${m.watched ? '✓' : ''}</div>
-          <div style="min-width:0;">
+        <div class="task-left">
+          <div class="chk ${m.watched ? 'done' : ''}" style="cursor:pointer;" onclick="toggleMovieWatched(${m.id})" title="Отметить просмотр">${m.watched ? '✓' : ''}</div>
+          <div style="min-width:0; flex:1; cursor:pointer;" onclick="openMovieInBrowser(${m.id})" title="Найти и смотреть в браузере">
             <div class="task-name ${m.watched ? 'done' : ''}">${escapeHtml(m.title)}${m.year ? ` <span style="font-size:11px; color:var(--text-muted);">(${escapeHtml(String(m.year))})</span>` : ""}</div>
             <div class="task-meta">
               <span class="tag-pill">${statusLabels[st]}</span>
