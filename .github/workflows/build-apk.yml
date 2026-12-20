@@ -146,11 +146,9 @@ jobs:
         run: |
           python3 -c '
           txt = open("CHANGELOG.md", encoding="utf-8").read()
-          parts = txt.split("
-## ")
+          parts = txt.split("\n## ")
           body = ("## " + parts[1].strip()) if len(parts) > 1 else "Обновление Трекер2000"
-          open("release-notes.md", "w", encoding="utf-8").write(body + "
-")
+          open("release-notes.md", "w", encoding="utf-8").write(body + "\n")
           '
 
       - name: Publish GitHub Release
