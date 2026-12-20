@@ -650,8 +650,21 @@ function checkNewDayRollover() {
   Object.values(state.languages).forEach(lang => {
     if (!lang.learnedToday || lang.learnedToday.date !== td) lang.learnedToday = { date: td, count: 0 };
   });
-  if (state.body.stepsDate !== td) {
-    state.body.steps = 0; state.body.stepsDate = td; state.body.stepsPtsClaimed = 0;
+  if (state.body.stepsDate && state.body.stepsDate !== td) {
+    const prevDate = state.body.stepsDate;
+    const prevSteps = state.body.steps || 0;
+    if (prevSteps > 0) {
+      if (!state.body.stepsLog) state.body.stepsLog = {};
+      if (!state.stepsHistory) state.stepsHistory = {};
+      state.body.stepsLog[prevDate] = Math.max(state.body.stepsLog[prevDate] || 0, prevSteps);
+      state.stepsHistory[prevDate] = Math.max(state.stepsHistory[prevDate] || 0, prevSteps);
+    }
+    state.body.steps = 0;
+    state.body.stepsDate = td;
+    state.body.stepsPtsClaimed = 0;
+    state.body.pedDayOffset = 0;
+  } else if (!state.body.stepsDate) {
+    state.body.stepsDate = td;
   }
   if (state.lastActiveDate !== td) {
     state.tasks.forEach(t => { if (t.date && t.date < td && !t.done && !t.failed && !t.highEnergy && !t.recId) t.date = td; });

@@ -32,13 +32,31 @@
     }
 
     if (state.body.pedBaseDate !== td) {
+      if (!state.body.stepsLog) state.body.stepsLog = {};
+      if (!state.stepsHistory) state.stepsHistory = {};
+      if (state.body.stepsDate && state.body.stepsDate !== td) {
+        const prevDate = state.body.stepsDate;
+        const prevSteps = state.body.steps || 0;
+        if (prevSteps > 0) {
+          state.body.stepsLog[prevDate] = Math.max(state.body.stepsLog[prevDate] || 0, prevSteps);
+          state.stepsHistory[prevDate] = Math.max(state.stepsHistory[prevDate] || 0, prevSteps);
+        }
+        state.body.steps = 0;
+        state.body.stepsPtsClaimed = 0;
+        state.body.stepsDate = td;
+        state.body.pedDayOffset = 0;
+      } else {
+        state.body.stepsDate = td;
+        state.body.pedDayOffset = state.body.steps || 0;
+      }
       state.body.pedBaseDate = td;
       state.body.pedBaseRaw = rawCount;
       state.body.pedLastRaw = rawCount;
-      state.body.pedDayOffset = state.body.stepsDate === td ? (state.body.steps || 0) : 0;
-      state.body.stepsDate = td;
-      if (!state.body.stepsLog) state.body.stepsLog = {};
       saveState();
+      if (typeof renderBody === "function") renderBody();
+      if (document.getElementById("modal-pedometer")?.classList.contains("show")) {
+        renderPedometerModal();
+      }
       return;
     }
 
@@ -56,7 +74,9 @@
       state.body.steps = computedToday;
       state.body.stepsDate = td;
       if (!state.body.stepsLog) state.body.stepsLog = {};
+      if (!state.stepsHistory) state.stepsHistory = {};
       state.body.stepsLog[td] = computedToday;
+      state.stepsHistory[td] = computedToday;
       const earnedBlocks = Math.floor(computedToday / 1000);
       const targetPts = formatPts(earnedBlocks * 1.5);
       const already = state.body.stepsPtsClaimed || 0;
@@ -154,6 +174,10 @@
   };
 
   window.openPedometerModal = function() {
+    if (state && state.body && state.body.stepsDate && state.body.stepsDate !== todayStr() && typeof checkNewDayRollover === "function") {
+      checkNewDayRollover();
+      saveState();
+    }
     window._pedSelectedDate = todayStr();
     const dEl = document.getElementById("ped-man-date");
     const vEl = document.getElementById("ped-man-val");
@@ -231,15 +255,17 @@
     if (!state.body.stepsLog) state.body.stepsLog = {};
     const prev = ds === todayStr() ? (state.body.steps || 0) : (state.body.stepsLog[ds] || 0);
     const next = mode === "add" ? prev + val : val;
+    if (!state.stepsHistory) state.stepsHistory = {};
     state.body.stepsLog[ds] = next;
+    state.stepsHistory[ds] = next;
     if (ds === todayStr()) {
       state.body.steps = next;
       state.body.stepsDate = ds;
-      // Anchor pedometer offset so hardware sensor doesn't overwrite manual entry
+      state.body.pedDayOffset = next;
       if (typeof sensorState.lastRaw === "number") {
         state.body.pedBaseDate = ds;
         state.body.pedBaseRaw = sensorState.lastRaw;
-        state.body.pedDayOffset = next;
+        state.body.pedLastRaw = sensorState.lastRaw;
       }
       const earnedBlocks = Math.floor(next / 1000);
       const targetPts = formatPts(earnedBlocks * 1.5);
