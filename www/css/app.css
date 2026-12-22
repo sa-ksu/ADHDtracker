@@ -1698,3 +1698,123 @@ body.no-budget-widget .today-ring-grid-single { grid-template-columns:1fr !impor
   color: var(--text-muted);
   opacity: 0.72;
 }
+
+/* ==================== ТРЕНИРОВКИ ==================== */
+.wk-mini-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border-color);
+  cursor: pointer;
+}
+.wk-sub-acc {
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: rgba(128, 128, 128, 0.04);
+  margin-bottom: 6px;
+  overflow: hidden;
+}
+.wk-sub-acc-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.wk-sub-acc-body {
+  padding: 0 8px 6px;
+  border-top: 1px solid var(--border-color);
+}
+
+/* ==================== СВОИ РИТМЫ И ДНИ РОЖДЕНИЯ В КАЛЕНДАРЕ ==================== */
+.cal-rhythm-dots {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  display: flex;
+  gap: 2px;
+  pointer-events: none;
+}
+.cal-rhythm-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.cal-rhythm-dot.forecast {
+  background: transparent;
+  border: 1.4px solid;
+}
+.cal-bday-dot {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--warning, #e5a93c);
+  pointer-events: none;
+}
+.cal-extra-block {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border-color);
+}
+.cal-rhythm-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px dashed var(--border-color);
+}
+.cal-rhythm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: rgba(128, 128, 128, 0.08);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cal-rhythm-chip.done {
+  border-color: var(--rh-col, var(--accent-btn));
+  background: color-mix(in srgb, var(--rh-col, var(--accent-btn)) 18%, transparent);
+}
+.cal-rhythm-chip.forecast {
+  border-style: dashed;
+  border-color: var(--rh-col, var(--accent-soft));
+}
+.cal-rhythm-chip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--rh-col, var(--accent-btn));
+  flex-shrink: 0;
+}
+.cal-rhythm-chip.forecast .cal-rhythm-chip-dot {
+  background: transparent;
+  border: 1.5px solid var(--rh-col, var(--accent-btn));
+}
+.rh-color-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+}
+.rh-color-dot.active {
+  border-color: var(--text-primary);
+  transform: scale(1.1);
+}

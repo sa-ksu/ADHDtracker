@@ -24,7 +24,8 @@ write("www/js/services.js", [
 write("www/js/bundled.js", [
   read("src/data/bundled.js"),
   read("src/data/grammar-db.js"),
-  read("src/data/curated-movies.js")
+  read("src/data/curated-movies.js"),
+  read("src/data/activities.js")
 ].join("\n"));
 
 write("www/js/core.js", [
@@ -63,6 +64,8 @@ write("www/js/app-services.js", [
   read("src/services/ui/color-picker.js"),
   read("src/services/health/cycle-and-meds.js"),
   read("src/services/health/medical-files.js"),
+  read("src/services/health/workouts.js"),
+  read("src/services/calendar/rhythms-and-birthdays.js"),
   read("src/services/helpers/ai-assistant.js"),
   read("src/services/ui/ux-enhancements.js")
 ].join("\n"));

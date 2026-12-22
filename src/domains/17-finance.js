@@ -644,6 +644,7 @@ async function renameWishCategory(oldName) {
   const idx = state.wishCategories.indexOf(oldName);
   if (idx !== -1) state.wishCategories[idx] = clean;
   state.wishlists.forEach(w => { if (w.cat === oldName) w.cat = clean; });
+  (state.birthdays || []).forEach(b => { if (b.wishCat === oldName) b.wishCat = clean; });
   openWishCats[clean] = true;
   saveState(); renderWishlists();
 }
@@ -667,7 +668,7 @@ function renderWishlists() {
       <div class="sub-card">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
           <div style="flex:1; min-width:0; cursor:pointer;" onclick="toggleWishCat('${escapeAttr(cat)}')">
-            <strong style="font-size:13px; color:var(--accent-soft);">${isOpen ? "▾ " : "▸ "}${escapeHtml(cat)} <span style="font-weight:400; color:var(--text-muted);">(${items.length} · ${catSum} ₽)</span></strong>
+            <strong style="font-size:13px; color:var(--accent-soft);">${isOpen ? "▾ " : "▸ "}${escapeHtml(cat)} <span style="font-weight:400; color:var(--text-muted);">(${items.length} · ${catSum} ₽)</span></strong>${(typeof window.getBirthdaysLinkedToWishCat === "function" && window.getBirthdaysLinkedToWishCat(cat).length) ? ` <span class="tag-pill" style="margin-left:4px; font-size:10px;">ДР: ${escapeHtml(window.getBirthdaysLinkedToWishCat(cat).map(b => b.name + " " + String(b.day).padStart(2,"0") + "." + String(b.month).padStart(2,"0")).join(", "))}</span>` : ""}
           </div>
           <div style="display:flex; gap:4px; align-items:center;">
             <button class="btn btn-ghost btn-pill" style="padding:2px 8px; font-size:10.5px;" onclick="openWishModal(null, '${escapeAttr(cat)}')">+ Желание</button>
@@ -721,6 +722,18 @@ function openWishModal(editId = null, presetCat = null) {
     document.getElementById("ws-price").value = "";
     document.getElementById("ws-url").value = "";
   }
+  const bdSel = document.getElementById("ws-birthday-select");
+  if (bdSel) {
+    const bds = Array.isArray(state.birthdays) ? state.birthdays : [];
+    bdSel.innerHTML = `<option value="">Не привязывать</option>` + bds.map(b =>
+      `<option value="${b.id}">${escapeHtml(b.name)} (${String(b.day).padStart(2, "0")}.${String(b.month).padStart(2, "0")})</option>`
+    ).join("");
+    const curCat = sel.value;
+    const matched = editId
+      ? bds.find(b => String(b.wishItemId) === String(editId) || b.wishCat === curCat)
+      : bds.find(b => b.wishCat === curCat);
+    bdSel.value = matched ? String(matched.id) : "";
+  }
   openModal("modal-wish");
 }
 
@@ -731,14 +744,27 @@ function saveWishItem() {
   const price = parseFloat(document.getElementById("ws-price").value) || 0;
   const url = document.getElementById("ws-url").value.trim();
   if (!title) return uiAlert("Введи название желания.");
+  let savedId = editId ? Number(editId) : Date.now();
   if (editId) {
     const w = state.wishlists.find(x => String(x.id) === String(editId));
-    if (w) Object.assign(w, { cat, title, price, url });
+    if (w) { Object.assign(w, { cat, title, price, url }); savedId = w.id; }
   } else {
-    state.wishlists.unshift({ id: Date.now(), cat, title, price, url, bought: false });
+    state.wishlists.unshift({ id: savedId, cat, title, price, url, bought: false });
+  }
+  const bdVal = document.getElementById("ws-birthday-select")?.value || "";
+  if (Array.isArray(state.birthdays)) {
+    state.birthdays.forEach(b => {
+      if (bdVal && String(b.id) === String(bdVal)) {
+        b.wishCat = cat;
+        b.wishItemId = savedId;
+      } else if (String(b.wishItemId) === String(savedId)) {
+        b.wishItemId = null;
+      }
+    });
   }
   openWishCats[cat] = true;
   saveState(); closeModal("modal-wish"); renderWishlists();
+  if (typeof renderProgressCalendar === "function") renderProgressCalendar();
 }
 
 function toggleWishBought(id) {
@@ -1020,39 +1046,86 @@ function deleteFinPlan() {
     document.getElementById("sr-paydom-wrap").style.display = p === "weekly" ? "none" : "block";
   };
 
+  function formatRuleDateRange(r) {
+    if (r.startDate && r.endDate) return `с ${r.startDate} по ${r.endDate}`;
+    if (r.startDate) return `с ${r.startDate}`;
+    if (r.endDate) return `по ${r.endDate}`;
+    return "без ограничения по дате";
+  }
+
   window.renderSalaryRulesList = function() {
     const rules = ensureSalaryRules();
     const box = document.getElementById("sal-rules-list");
     if (!box) return;
     if (!rules.length) {
-      box.innerHTML = `<div class="sub-card" style="font-size:12px; color:var(--text-muted); text-align:center;">Правил авторасчёта нет (свободный учёт). Добавь правило ниже.</div>`;
+      box.innerHTML = `<div class="sub-card" style="font-size:12px; color:var(--text-muted); text-align:center;">Правил авторасчёта нет (свободный учёт). Добавьте правило ниже.</div>`;
       return;
     }
     const dowNames = ["Вс","Пн","Вт","Ср","Чт","Пт","Сб"];
     const pLabels = { weekly: "Неделя (Пн–Вс)", monthly_prev: "Прошлый месяц", half_1: "1–15 числа", half_2_prev: "16–конец прошл. мес." };
     box.innerHTML = rules.map(r => `
       <div class="sub-card" style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
-        <div style="min-width:0;">
+        <div style="min-width:0; flex:1;">
           <div style="font-weight:700; font-size:13px;">${escapeHtml(r.name)}</div>
           <div style="font-size:11px; color:var(--text-muted);">
             ${pLabels[r.period] || r.period} · ${r.calc === "fixed" ? (r.amount + " " + curSym() + " фикс.") : (r.amount + " " + curSym() + " / смена")} · Выплата: ${r.period === "weekly" ? dowNames[r.payDow] : (r.payDom + "-го числа")}
           </div>
+          <div style="font-size:10.5px; color:var(--accent-soft); margin-top:2px;">Действует: ${escapeHtml(formatRuleDateRange(r))}</div>
         </div>
-        <button class="mini-icon" onclick="deleteSalaryRule(${r.id})" title="Удалить">✕</button>
+        <div style="display:flex; gap:4px; flex-shrink:0;">
+          <button type="button" class="mini-icon" onclick="editSalaryRule(${r.id})" title="Редактировать">✎</button>
+          <button type="button" class="mini-icon" onclick="deleteSalaryRule(${r.id})" title="Удалить">✕</button>
+        </div>
       </div>
     `).join("");
   };
 
   window.ensureSalaryRules = ensureSalaryRules;
 
-  // ---------- 6. FINANCIAL PLANNING: FIX SHIFT-BASED WEEKLY PAY RULE CREATION ----------
+  function resetSalaryRuleForm() {
+    const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+    setV("sr-edit-id", "");
+    setV("sr-name", "");
+    setV("sr-amount", "");
+    setV("sr-start-date", "");
+    setV("sr-end-date", "");
+    const titleEl = document.getElementById("sr-form-title");
+    if (titleEl) titleEl.textContent = "Добавить правило выплаты";
+    const btnEl = document.getElementById("sr-add-btn");
+    if (btnEl) btnEl.textContent = "+ Добавить правило";
+  }
+
+  window.editSalaryRule = function(id) {
+    const r = ensureSalaryRules().find(x => String(x.id) === String(id));
+    if (!r) return;
+    const setV = (elId, v) => { const el = document.getElementById(elId); if (el) el.value = v; };
+    setV("sr-edit-id", String(r.id));
+    setV("sr-name", r.name || "");
+    setV("sr-period", r.period || "weekly");
+    setV("sr-calc", r.calc || "per_shift");
+    setV("sr-amount", r.amount || "");
+    setV("sr-paydow", r.payDow !== undefined ? String(r.payDow) : "5");
+    setV("sr-paydom", r.payDom !== undefined ? String(r.payDom) : "5");
+    setV("sr-start-date", r.startDate || "");
+    setV("sr-end-date", r.endDate || "");
+    onSalRulePeriodChange();
+    const titleEl = document.getElementById("sr-form-title");
+    if (titleEl) titleEl.textContent = "Редактировать правило";
+    const btnEl = document.getElementById("sr-add-btn");
+    if (btnEl) btnEl.textContent = "Сохранить правило";
+  };
+
   window.addSalaryRuleFromForm = function() {
+    const editId = document.getElementById("sr-edit-id")?.value || "";
     const nameEl = document.getElementById("sr-name");
     const periodEl = document.getElementById("sr-period");
     const calcEl = document.getElementById("sr-calc");
     const amtEl = document.getElementById("sr-amount");
     const dowEl = document.getElementById("sr-paydow");
     const domEl = document.getElementById("sr-paydom");
+    const startDate = (document.getElementById("sr-start-date")?.value || "").trim();
+    const endDate = (document.getElementById("sr-end-date")?.value || "").trim();
+
     const name = (nameEl && nameEl.value ? nameEl.value.trim() : "") || "Зарплата за неделю";
     const period = periodEl ? periodEl.value : "weekly";
     const calc = calcEl ? calcEl.value : "per_shift";
@@ -1061,25 +1134,35 @@ function deleteFinPlan() {
     const payDow = dowEl ? parseInt(dowEl.value, 10) : 5;
     const payDom = Math.min(28, Math.max(1, parseInt(domEl ? domEl.value : "10", 10) || 10));
     if (amount <= 0) {
-      uiAlert("Укажи сумму или ставку за смену больше нуля.");
+      uiAlert("Укажите сумму или ставку за смену больше нуля.");
+      return false;
+    }
+    if (startDate && endDate && endDate < startDate) {
+      uiAlert("Дата окончания правила не может быть раньше даты начала.");
       return false;
     }
     if (!Array.isArray(state.salaryRules)) state.salaryRules = [];
-    state.salaryRules.push({
-      id: Date.now() + Math.floor(Math.random() * 1000),
-      name,
-      period,
-      calc,
-      amount,
+    const rulePayload = {
+      name, period, calc, amount,
       payDow: isNaN(payDow) ? 5 : payDow,
-      payDom
-    });
-    if (nameEl) nameEl.value = "";
-    if (amtEl) amtEl.value = "";
+      payDom,
+      startDate,
+      endDate
+    };
+    if (editId) {
+      const existing = state.salaryRules.find(x => String(x.id) === String(editId));
+      if (existing) Object.assign(existing, rulePayload);
+    } else {
+      state.salaryRules.push({
+        id: Date.now() + Math.floor(Math.random() * 1000),
+        ...rulePayload
+      });
+    }
+    resetSalaryRuleForm();
     saveState();
     if (typeof renderSalaryRulesList === "function") renderSalaryRulesList();
     if (typeof renderFinance === "function") renderFinance();
-    showToast(`Правило «${name}» добавлено`);
+    showToast(editId ? `Правило «${name}» обновлено` : `Правило «${name}» добавлено`);
     return true;
   };
 
@@ -1095,8 +1178,8 @@ function deleteFinPlan() {
     showToast("Правила выплат сохранены");
   };
 
-
   window.deleteSalaryRule = function(id) {
+    if (window.SyncPolicy) SyncPolicy.noteDeleted(state, "salaryRules", id);
     state.salaryRules = ensureSalaryRules().filter(r => r.id !== id);
     saveState();
     renderSalaryRulesList();
@@ -1105,6 +1188,7 @@ function deleteFinPlan() {
 
   window.openSalaryConfigModal = function() {
     ensureSalaryRules();
+    resetSalaryRuleForm();
     onSalRulePeriodChange();
     renderSalaryRulesList();
     openModal("modal-salary-config");
@@ -1130,7 +1214,13 @@ function deleteFinPlan() {
       const dtObj = new Date(year, monthIdx, d);
       const dow = dtObj.getDay();
 
+      const shiftInRule = (sDs, rule) => (!rule.startDate || sDs >= rule.startDate) && (!rule.endDate || sDs <= rule.endDate);
+      const fixedActiveOn = (pDs, rule) => (!rule.startDate || pDs >= rule.startDate) && (!rule.endDate || pDs <= rule.endDate);
+
       rules.forEach(rule => {
+        if (rule.startDate && ds < rule.startDate) return;
+        if (rule.calc === "fixed" && !fixedActiveOn(ds, rule)) return;
+
         if (rule.period === "weekly" && dow === rule.payDow) {
           const isoDow = dow === 0 ? 7 : dow;
           const mondayOffset = (dow >= 1 && dow <= 4) ? -(isoDow - 1 + 7) : -(isoDow - 1);
@@ -1138,7 +1228,7 @@ function deleteFinPlan() {
           let wShifts = 0;
           for (let k = 0; k < 7; k++) {
             const chk = addDaysToStr(monDs, k);
-            if (shiftSet.has(chk)) wShifts++;
+            if (shiftSet.has(chk) && shiftInRule(chk, rule)) wShifts++;
           }
           const amt = rule.calc === "fixed" ? rule.amount : (wShifts * rule.amount);
           if (amt > 0) {
@@ -1152,7 +1242,7 @@ function deleteFinPlan() {
             dayEvents[ds].inc += amt;
           }
         } else if (rule.period === "monthly_prev" && d === Math.min(daysInM, rule.payDom || 5)) {
-          const cnt = prevMonthShifts.length;
+          const cnt = prevMonthShifts.filter(s => shiftInRule(s, rule)).length;
           const amt = rule.calc === "fixed" ? rule.amount : (cnt * rule.amount);
           if (amt > 0) {
             dayEvents[ds].autoItems.push({
@@ -1164,7 +1254,7 @@ function deleteFinPlan() {
             dayEvents[ds].inc += amt;
           }
         } else if (rule.period === "half_1" && d === Math.min(daysInM, rule.payDom || 20)) {
-          const cnt = curMonthShifts.filter(s => parseInt(s.slice(8), 10) <= 15).length;
+          const cnt = curMonthShifts.filter(s => parseInt(s.slice(8), 10) <= 15 && shiftInRule(s, rule)).length;
           const amt = rule.calc === "fixed" ? rule.amount : (cnt * rule.amount);
           if (amt > 0) {
             dayEvents[ds].autoItems.push({
@@ -1176,7 +1266,7 @@ function deleteFinPlan() {
             dayEvents[ds].inc += amt;
           }
         } else if (rule.period === "half_2_prev" && d === Math.min(daysInM, rule.payDom || 5)) {
-          const cnt = prevMonthShifts.filter(s => parseInt(s.slice(8), 10) >= 16).length;
+          const cnt = prevMonthShifts.filter(s => parseInt(s.slice(8), 10) >= 16 && shiftInRule(s, rule)).length;
           const amt = rule.calc === "fixed" ? rule.amount : (cnt * rule.amount);
           if (amt > 0) {
             dayEvents[ds].autoItems.push({

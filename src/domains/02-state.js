@@ -129,11 +129,11 @@ function defaultState() {
     },
     vaultItems: [],
     uiPrefs: { showNotesFab: true, showHelperFab: true, dismissedHints: {} },
-    calLayers: { tasks: true, shifts: true, cycle: true },
+    calLayers: { tasks: true, shifts: true, cycle: true, rhythms: true, birthdays: true },
     sectionConfig: {
       nav: { farm: true, study: true, body: true, finance: true },
       study: { vuz: false, vocab: true, reader: true, books: true, movies: true },
-      body: { weight: true, steps: true, cycle: true, doctors: true },
+      body: { weight: true, steps: true, workouts: true, cycle: true, doctors: true },
       finance: { forecast: true, wishlists: true, analytics: true, plans: true }
     },
     customTrackers: [],
@@ -176,7 +176,7 @@ function defaultState() {
     readerBooks: [],
     body: {
       weight: 0, goal: 0, fat: 0, goalMode: "maintain", deficitPct: 15,
-      customAvgSteps: 0, gymDaysPerWeek: 3, gymDurationMin: 60,
+      customAvgSteps: 0, gymDaysPerWeek: 3, gymDurationMin: 60, kbzhuWorkoutMode: "manual",
       chest: 0, waist: 0, thigh: 0, arm: 0, hips: 0,
       history: [],
       steps: 0, stepsDate: todayStr(), stepsPtsClaimed: 0
@@ -207,6 +207,11 @@ function defaultState() {
     foodLog: [],
     customFoods: [],
     recentFoods: [],
+    workouts: [],
+    customWorkouts: [],
+    recentWorkouts: [],
+    calendarRhythms: [],
+    birthdays: [],
     stepsHistory: {},
     pmsNormMode: false,
     history: {},
@@ -309,7 +314,7 @@ function mergeWithDefaults(raw) {
   m.salaryConfig = Object.assign({}, base.salaryConfig, (raw && raw.salaryConfig) || {});
   m.initialBalance = (raw && typeof raw.initialBalance === "number") ? raw.initialBalance : 0;
   if (m.theme === "espresso") m.theme = "oatmeal";
-  ["movies","reminders","workShifts","foodLog","customFoods","recentFoods","finForecast","finPlans","wishlists","vaultItems","brainDump","dayTemplates","medications","transactions","habits","bundles","tasks","recurring","vuz","ruVocab","books","doctors","quests","orientirs"].forEach(arrKey => {
+  ["movies","reminders","workShifts","foodLog","customFoods","recentFoods","workouts","customWorkouts","recentWorkouts","calendarRhythms","birthdays","salaryRules","finForecast","finPlans","wishlists","vaultItems","brainDump","dayTemplates","medications","transactions","habits","bundles","tasks","recurring","vuz","ruVocab","books","doctors","quests","orientirs"].forEach(arrKey => {
     if (!Array.isArray(m[arrKey])) m[arrKey] = [];
   });
   if (!m.stepsHistory || typeof m.stepsHistory !== "object") m.stepsHistory = {};

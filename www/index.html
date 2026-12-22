@@ -142,10 +142,16 @@
         </div>
       </div>
       <div class="acc-body">
-        <div class="pill-row" style="margin-bottom:8px;">
+        <div class="pill-row" style="margin-bottom:6px;">
           <button class="seg-pill active" id="cal-layer-tasks" onclick="toggleCalLayer('tasks')">Дела %</button>
           <button class="seg-pill active" id="cal-layer-shifts" onclick="toggleCalLayer('shifts')">Смены</button>
           <button class="seg-pill active" id="cal-layer-cycle" onclick="toggleCalLayer('cycle')">Цикл</button>
+          <button class="seg-pill active" id="cal-layer-rhythms" onclick="toggleCalLayer('rhythms')">Ритмы</button>
+          <button class="seg-pill active" id="cal-layer-birthdays" onclick="toggleCalLayer('birthdays')">Дни рождения</button>
+        </div>
+        <div style="display:flex; gap:6px; margin-bottom:8px;">
+          <button type="button" class="btn btn-ghost btn-pill" style="padding:3px 9px; font-size:11px;" onclick="openRhythmsModal()">⚙ Свои ритмы</button>
+          <button type="button" class="btn btn-ghost btn-pill" style="padding:3px 9px; font-size:11px;" onclick="openBirthdaysModal('list')">Дни рождения</button>
         </div>
         <div style="display:grid; grid-template-columns:repeat(7,1fr); text-align:center; font-size:10px; color:var(--text-muted); margin-bottom:4px;">
           <span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span>
@@ -754,6 +760,19 @@
       <div style="margin-top:8px;"><svg id="steps-chart" viewBox="0 0 320 65" style="width:100%; height:65px;"></svg></div>
     </div>
 
+    <div class="card" id="body-mod-workouts" style="cursor:pointer;" onclick="openWorkoutsModal('diary')">
+      <div class="card-header mb">
+        <span class="card-title">Тренировки <span style="font-size:11px; color:var(--text-muted);">▸</span></span>
+        <div style="display:flex; gap:5px;" onclick="event.stopPropagation()">
+          <button type="button" class="btn btn-ghost btn-pill" onclick="openWorkoutsModal('history')">Прогресс</button>
+          <button type="button" class="btn btn-pill" onclick="openWorkoutsModal('search')">+ Тренировка</button>
+        </div>
+      </div>
+      <div style="font-size:16px; font-weight:800;" id="workouts-today-summary">Нет тренировок сегодня</div>
+      <div style="font-size:11px; color:var(--text-muted); margin-top:2px;" id="workouts-week-sub">База из 244 упражнений: силовые с весами, кардио и йога</div>
+      <div id="workouts-today-mini-list" style="margin-top:8px;" onclick="event.stopPropagation()"></div>
+    </div>
+
     <!-- Календарь цикла (сворачиваемая история циклов, чтобы не листать 3 км до врачей) -->
     <div class="card" id="body-mod-cycle">
       <div class="card-header mb">
@@ -1096,7 +1115,7 @@
       <div class="sub-card" style="margin-bottom:12px; padding:9px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <div style="min-width:0; flex:1;">
           <div style="font-weight:700; font-size:12.5px;">Обновление приложения</div>
-          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.11.6</div>
+          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.13.0</div>
         </div>
         <button type="button" class="btn btn-ghost btn-pill" onclick="checkForAppUpdate(true)">Проверить</button>
       </div>
@@ -1355,11 +1374,21 @@
         <input type="number" min="0" max="50" id="kb-deficit" class="input" value="15" oninput="updateKbzhuModalPreview()">
       </div>
     </div>
-    <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px;">
+    <div style="display:grid; grid-template-columns:1fr 1.35fr; gap:8px;">
       <div><label class="label">Шаги/день (0=авто)</label><input type="number" id="kb-steps" class="input" oninput="updateKbzhuModalPreview()"></div>
+      <div>
+        <label class="label">Учёт тренировок</label>
+        <select id="kb-workout-mode" class="select" onchange="updateKbzhuModalPreview()">
+          <option value="manual">Вручную (в неделю)</option>
+          <option value="app">Из раздела «Тренировки»</option>
+        </select>
+      </div>
+    </div>
+    <div id="kb-manual-gym-row" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
       <div><label class="label">Зал (раз/нед)</label><input type="number" id="kb-gym-days" class="input" oninput="updateKbzhuModalPreview()"></div>
       <div><label class="label">Силовая (мин)</label><input type="number" id="kb-gym-min" class="input" oninput="updateKbzhuModalPreview()"></div>
     </div>
+    <div id="kb-app-workout-hint" style="display:none; font-size:11px; color:var(--text-muted); margin-bottom:10px;"></div>
     <div class="sub-card" style="margin-bottom:12px;">
       <div style="display:flex; justify-content:space-between; font-size:12.5px; margin-bottom:4px;">
         <span>Норма поддержания: <strong id="kb-preview-tdee">— ккал</strong></span>
@@ -2191,7 +2220,8 @@
     <div id="sal-rules-list" style="margin-bottom:12px;"></div>
 
     <div class="sub-card" style="margin-bottom:12px;">
-      <strong style="font-size:12.5px; display:block; margin-bottom:8px;">Добавить правило выплаты</strong>
+      <strong id="sr-form-title" style="font-size:12.5px; display:block; margin-bottom:8px;">Добавить правило выплаты</strong>
+      <input type="hidden" id="sr-edit-id">
       <label class="label">Название выплаты</label>
       <input type="text" id="sr-name" class="input" placeholder="Например: Зарплата за неделю / Премия за месяц">
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
@@ -2231,7 +2261,11 @@
           <input type="number" id="sr-paydom" class="input" min="1" max="28" value="10">
         </div>
       </div>
-      <button class="btn btn-ghost btn-sm" style="width:100%;" onclick="addSalaryRuleFromForm()">+ Добавить правило</button>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <div><label class="label">Действует с (необяз.)</label><input type="date" id="sr-start-date" class="input"></div>
+        <div><label class="label">По дату (необяз.)</label><input type="date" id="sr-end-date" class="input"></div>
+      </div>
+      <button type="button" id="sr-add-btn" class="btn btn-ghost btn-sm" style="width:100%;" onclick="addSalaryRuleFromForm()">+ Добавить правило</button>
     </div>
 
     <button class="btn" onclick="saveSalaryConfig()">Готово</button>
@@ -2291,6 +2325,8 @@
     <input type="number" step="any" id="ws-price" class="input" placeholder="5000">
     <label class="label">Ссылка (необязательно)</label>
     <input type="url" id="ws-url" class="input" placeholder="https://...">
+    <label class="label">Привязать к дню рождения (необязательно)</label>
+    <select id="ws-birthday-select" class="select"></select>
     <button class="btn" onclick="saveWishItem()">Сохранить в вишлист</button>
   </div>
 </div>
@@ -2796,6 +2832,241 @@
 
 
 <!-- ПОЛНОЦЕННЫЙ ШАГОМЕР (СТАТИСТИКА, ПАУЗА, КАЛОРИИ, РУЧНОЙ ВВОД, ДИАГНОСТИКА) -->
+<!-- МОДАЛКА СВОИХ РИТМОВ КАЛЕНДАРЯ -->
+<div class="modal-backdrop" id="modal-rhythms">
+  <div class="modal-sheet" style="max-height:86vh; overflow-y:auto;">
+    <div class="modal-title">
+      <span>Свои ритмы календаря</span>
+      <button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-rhythms')">✕</button>
+    </div>
+    <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:10px;">
+      Отмечайте реальные дни прямо в календаре — будущие даты строятся прогнозом от последней отметки и сдвигаются сами.
+    </div>
+    <div id="rh-list" style="margin-bottom:12px;"></div>
+
+    <div class="sub-card">
+      <div style="font-size:12px; font-weight:700; margin-bottom:6px;">Быстрые шаблоны:</div>
+      <div class="pill-row" style="margin-bottom:10px;">
+        <button type="button" class="seg-pill" onclick="applyRhythmPreset('Мытьё головы', 3, '#5b8def')">Мытьё головы (3 дн.)</button>
+        <button type="button" class="seg-pill" onclick="applyRhythmPreset('Смена линз', 14, '#38bdf8')">Линзы (14 дн.)</button>
+        <button type="button" class="seg-pill" onclick="applyRhythmPreset('Маникюр', 21, '#e879a8')">Маникюр (21 дн.)</button>
+      </div>
+      <label class="label">Название ритма</label>
+      <input type="text" id="rh-name" class="input" placeholder="Например: Мытьё головы">
+      <div style="display:grid; grid-template-columns:1fr 1.5fr; gap:10px; align-items:end; margin-bottom:10px;">
+        <div>
+          <label class="label">Интервал (дней)</label>
+          <input type="number" min="1" max="365" id="rh-interval" class="input" style="margin-bottom:0;" value="3">
+        </div>
+        <div>
+          <label class="label">Цвет точки</label>
+          <div id="rh-color-swatches" style="display:flex; gap:7px; flex-wrap:wrap; padding:4px 0;"></div>
+        </div>
+      </div>
+      <button type="button" id="rh-save-btn" class="btn" onclick="saveRhythmForm()">Добавить ритм</button>
+    </div>
+  </div>
+</div>
+
+<!-- МОДАЛКА ДНЕЙ РОЖДЕНИЯ (СПИСОК + ДОБАВЛЕНИЕ + ПАКЕТНЫЙ ИМПОРТ) -->
+<div class="modal-backdrop" id="modal-birthdays">
+  <div class="modal-sheet" style="max-height:88vh; overflow-y:auto;">
+    <div class="modal-title">
+      <span>Дни рождения</span>
+      <button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-birthdays')">✕</button>
+    </div>
+    <div class="pill-row" style="margin-bottom:10px;">
+      <button type="button" class="seg-pill active" id="bd-tab-list" onclick="switchBirthdaysTab('list')">Список</button>
+      <button type="button" class="seg-pill" id="bd-tab-form" onclick="switchBirthdaysTab('form')">+ Добавить</button>
+      <button type="button" class="seg-pill" id="bd-tab-import" onclick="switchBirthdaysTab('import')">Импорт списком</button>
+    </div>
+
+    <div id="bd-pane-list">
+      <div id="bd-list-body"></div>
+    </div>
+
+    <div id="bd-pane-form" style="display:none;">
+      <label class="label">Имя</label>
+      <input type="text" id="bd-name" class="input" placeholder="Например: Мама или Саша">
+      <div style="display:grid; grid-template-columns:1fr 1.3fr 1fr; gap:8px;">
+        <div><label class="label">День</label><input type="number" min="1" max="31" id="bd-day" class="input" placeholder="14"></div>
+        <div>
+          <label class="label">Месяц</label>
+          <select id="bd-month" class="select">
+            <option value="1">Январь</option><option value="2">Февраль</option><option value="3">Март</option>
+            <option value="4">Апрель</option><option value="5">Май</option><option value="6">Июнь</option>
+            <option value="7">Июль</option><option value="8">Август</option><option value="9">Сентябрь</option>
+            <option value="10">Октябрь</option><option value="11">Ноябрь</option><option value="12">Декабрь</option>
+          </select>
+        </div>
+        <div><label class="label">Год (необяз.)</label><input type="number" min="1900" max="2100" id="bd-year" class="input" placeholder="1998"></div>
+      </div>
+      <label class="label">Напомнить заранее (за сколько дней)</label>
+      <select id="bd-remind" class="select">
+        <option value="0">В день рождения</option>
+        <option value="1">За 1 день</option>
+        <option value="3" selected>За 3 дня</option>
+        <option value="7">За неделю</option>
+        <option value="14">За 2 недели</option>
+      </select>
+      <label class="label">Привязанный вишлист</label>
+      <select id="bd-wish-cat" class="select" onchange="populateBdayWishItems()"></select>
+      <div id="bd-wish-item-wrap" style="display:none;">
+        <label class="label">Конкретный подарок из категории (необязательно)</label>
+        <select id="bd-wish-item" class="select"></select>
+      </div>
+      <label class="label">Заметка (необязательно)</label>
+      <input type="text" id="bd-note" class="input" placeholder="Идеи подарков, размер, вкусы...">
+      <button type="button" id="bd-save-btn" class="btn" onclick="saveBirthdayForm()">Сохранить день рождения</button>
+    </div>
+
+    <div id="bd-pane-import" style="display:none;">
+      <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:8px; line-height:1.4;">
+        Вставьте по одному человеку на строку в свободном виде — например:<br>
+        <code>Мама 14.03</code> · <code>Саша — 05.11.1998</code> · <code>22.07 Катя</code>
+      </div>
+      <textarea id="bd-import-text" class="textarea" style="min-height:130px; margin-bottom:10px;" placeholder="Мама 14.03&#10;Саша — 05.11.1998&#10;22.07 Катя"></textarea>
+      <button type="button" class="btn" onclick="importBirthdaysBatch()">Импортировать список</button>
+    </div>
+  </div>
+</div>
+
+<!-- МОДАЛКА ТРЕНИРОВОК И СИЛОВОГО ПРОГРЕССА -->
+<div class="modal-backdrop" id="modal-workouts">
+  <div class="modal-sheet" style="max-height:88vh; overflow-y:auto;">
+    <div class="modal-title">
+      <span>Тренировки</span>
+      <button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-workouts')">✕</button>
+    </div>
+
+    <div class="pill-row" id="wk-top-nav" style="margin-bottom:10px;">
+      <button type="button" class="seg-pill active" id="wk-nav-diary" onclick="showWorkoutScreen('diary')">Дневник</button>
+      <button type="button" class="seg-pill" id="wk-nav-history" onclick="showWorkoutScreen('history')">Прогресс и история</button>
+    </div>
+
+    <!-- Экран 1: Дневник за день -->
+    <div id="wk-screen-diary">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:10px;">
+        <div style="display:flex; align-items:center; gap:4px;">
+          <button type="button" class="mini-icon" onclick="shiftWorkoutDiaryDate(-1)">‹</button>
+          <input type="date" id="wk-diary-date" class="input" style="margin:0; padding:5px 8px; font-size:12px; width:auto;" onchange="renderWorkoutDiaryScreen()">
+          <button type="button" class="mini-icon" onclick="shiftWorkoutDiaryDate(1)">›</button>
+        </div>
+        <button type="button" class="btn btn-pill" onclick="showWorkoutScreen('search')">+ Добавить</button>
+      </div>
+
+      <div class="sub-card" style="margin-bottom:10px;">
+        <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:4px;">
+          <span style="font-size:11.5px; color:var(--text-muted);">Чистый расход (MET−1):</span>
+          <strong style="font-size:16px; color:var(--accent-soft);" id="wk-day-kcal-net">0 ккал</strong>
+        </div>
+        <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--text-muted);">
+          <span id="wk-day-kcal-full">Общий расход с базовым обменом: 0 ккал</span>
+          <strong id="wk-day-min" style="color:var(--text-primary);">0 мин</strong>
+        </div>
+      </div>
+
+      <div id="wk-diary-list"></div>
+    </div>
+
+    <!-- Экран 2: Выбор упражнения (Недавнее / Мои упражнения / Категории) -->
+    <div id="wk-screen-search" style="display:none;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+        <button type="button" class="btn btn-ghost btn-pill" onclick="showWorkoutScreen('diary')">← Назад</button>
+        <button type="button" class="btn btn-pill" onclick="openCustomWorkoutForm()">+ Своё</button>
+      </div>
+      <input type="text" id="wk-search-input" class="input" placeholder="Поиск упражнения (мост, бег, йога, тяга...)" oninput="renderWorkoutSearchScreen()">
+      <div class="pill-row" id="wk-cat-pills" style="margin-bottom:10px;"></div>
+      <div id="wk-search-list" style="max-height:54vh; overflow-y:auto;"></div>
+    </div>
+
+    <!-- Экран 3: Запись упражнения -->
+    <div id="wk-screen-entry" style="display:none;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <button type="button" class="btn btn-ghost btn-pill" onclick="showWorkoutScreen('search')">← К выбору</button>
+        <span style="font-size:12px; font-weight:700; color:var(--text-muted);" id="wk-entry-title">Записать упражнение</span>
+      </div>
+
+      <div class="sub-card" style="margin-bottom:10px;">
+        <div style="font-size:14px; font-weight:800;" id="wk-entry-name"></div>
+        <div style="font-size:11px; color:var(--text-muted); margin-top:2px;" id="wk-entry-meta"></div>
+      </div>
+
+      <div id="wk-strength-fields">
+        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;">
+          <div><label class="label">Подходы</label><input type="number" min="1" id="wk-sets" class="input" value="3" oninput="onWorkoutStrengthParamsChange()"></div>
+          <div><label class="label">Повторения</label><input type="number" min="1" id="wk-reps" class="input" value="12" oninput="onWorkoutStrengthParamsChange()"></div>
+          <div><label class="label">Доп. вес (кг)</label><input type="number" step="0.5" min="0" id="wk-weight" class="input" value="0" oninput="updateWorkoutEntryPreview()"></div>
+        </div>
+        <label class="label">Отдых между подходами</label>
+        <select id="wk-rest" class="select" onchange="onWorkoutStrengthParamsChange()">
+          <option value="short">Короткий до 45 с (интенсивно · ×1.15)</option>
+          <option value="normal" selected>Обычный 1–2 мин (×1.0)</option>
+          <option value="long">Длинный 3–4 мин (силовой · ×0.85)</option>
+        </select>
+      </div>
+
+      <div id="wk-cardio-fields" style="display:none;">
+        <div class="pill-row" style="margin-bottom:8px;">
+          <button type="button" class="seg-pill" onclick="setWorkoutMinutesPreset(15)">15 мин</button>
+          <button type="button" class="seg-pill" onclick="setWorkoutMinutesPreset(30)">30 мин</button>
+          <button type="button" class="seg-pill" onclick="setWorkoutMinutesPreset(45)">45 мин</button>
+          <button type="button" class="seg-pill" onclick="setWorkoutMinutesPreset(60)">60 мин</button>
+        </div>
+        <label class="label">Дистанция, км (необязательно)</label>
+        <input type="number" step="0.1" min="0" id="wk-distance" class="input" placeholder="Например: 3.5">
+      </div>
+
+      <label class="label">Длительность (минут)</label>
+      <input type="number" min="1" id="wk-minutes" class="input" value="15" oninput="onWorkoutMinutesManualInput()">
+
+      <label class="label">Заметка (необязательно)</label>
+      <input type="text" id="wk-note" class="input" placeholder="Самочувствие, темп, техника...">
+
+      <div class="sub-card" style="margin-bottom:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:baseline;">
+          <span style="font-size:12px; color:var(--text-muted);">Чистый расход (MET−1):</span>
+          <strong style="font-size:16px; color:var(--accent-soft);" id="wk-prev-net">0 ккал</strong>
+        </div>
+        <div style="font-size:11px; color:var(--text-muted); margin-top:3px;" id="wk-prev-total"></div>
+      </div>
+
+      <button type="button" class="btn" id="wk-submit-btn" onclick="commitWorkoutEntry()">Сохранить в дневник</button>
+    </div>
+
+    <!-- Экран 4: Прогресс и история -->
+    <div id="wk-screen-history" style="display:none;">
+      <div id="wk-history-body"></div>
+    </div>
+
+    <!-- Экран 5: Своё упражнение -->
+    <div id="wk-screen-custom" style="display:none;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <button type="button" class="btn btn-ghost btn-pill" onclick="showWorkoutScreen('search')">← Назад</button>
+        <span style="font-size:12px; font-weight:700; color:var(--text-muted);">Своё упражнение</span>
+      </div>
+      <label class="label">Название упражнения</label>
+      <input type="text" id="wk-c-name" class="input" placeholder="Например: Приседания с гирей">
+      <label class="label">Тип нагрузки</label>
+      <select id="wk-c-type" class="select" onchange="onCustomWorkoutTypeChange()">
+        <option value="strength">Силовое (подходы, повторы, вес)</option>
+        <option value="cardio">Кардио / йога / другое (по времени)</option>
+      </select>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <div>
+          <label class="label">Интенсивность (MET)</label>
+          <input type="number" step="0.1" min="1.2" max="20" id="wk-c-met" class="input" value="5.0">
+        </div>
+        <div id="wk-c-ext-wrap">
+          <label class="label">Коэф. доп. веса (0–0.25)</label>
+          <input type="number" step="0.05" min="0" max="0.35" id="wk-c-ext" class="input" value="0.2">
+        </div>
+      </div>
+      <button type="button" class="btn" onclick="saveCustomWorkoutExercise()">Создать и записать</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="modal-pedometer">
   <div class="modal-sheet">
     <div class="modal-title">
