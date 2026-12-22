@@ -66,15 +66,15 @@ function getScheduledItemsForDate(ds) {
 }
 
 function toggleCalLayer(layer) {
-  if (!state.calLayers) state.calLayers = { tasks: true, shifts: true, cycle: true };
+  if (!state.calLayers) state.calLayers = { tasks: true, shifts: true, cycle: true, rhythms: true, birthdays: true };
   state.calLayers[layer] = !state.calLayers[layer];
   saveState();
   renderProgressCalendar();
 }
 
 function renderProgressCalendar() {
-  const layers = state.calLayers || { tasks: true, shifts: true, cycle: true };
-  ["tasks", "shifts", "cycle"].forEach(k => {
+  const layers = state.calLayers || { tasks: true, shifts: true, cycle: true, rhythms: true, birthdays: true };
+  ["tasks", "shifts", "cycle", "rhythms", "birthdays"].forEach(k => {
     const btn = document.getElementById("cal-layer-" + k);
     if (btn) btn.classList.toggle("active", layers[k] !== false);
   });
@@ -107,6 +107,25 @@ function renderProgressCalendar() {
       if (cInfo.cls) cycleBarHtml = `<span class="cal-cycle-bar ${cInfo.cls}"></span>`;
     }
 
+    let rhythmDotsHtml = "";
+    if (layers.rhythms !== false && typeof window.getCalendarRhythmMarkersForDate === "function") {
+      const rMarks = window.getCalendarRhythmMarkersForDate(ds);
+      if (rMarks.length) {
+        rhythmDotsHtml = `<span class="cal-rhythm-dots">` + rMarks.slice(0, 3).map(rm => {
+          const col = escapeAttr(rm.rhythm.color || "#5b8def");
+          return rm.kind === "done"
+            ? `<span class="cal-rhythm-dot done" style="background:${col};"></span>`
+            : `<span class="cal-rhythm-dot forecast" style="border-color:${col};"></span>`;
+        }).join("") + `</span>`;
+      }
+    }
+
+    let bdayDotHtml = "";
+    if (layers.birthdays !== false && typeof window.getBirthdaysForDate === "function") {
+      const bds = window.getBirthdaysForDate(ds);
+      if (bds.length) bdayDotHtml = `<span class="cal-bday-dot" title="${escapeAttr(bds.map(x => x.name).join(', '))}"></span>`;
+    }
+
     html += `
       <div class="cal-cell ${fullCls} ${shiftCls} ${selCls}" onclick="selectCalendarDay('${ds}')">
         ${layers.tasks !== false ? `
@@ -116,6 +135,8 @@ function renderProgressCalendar() {
           </svg>
         ` : ""}
         <span class="cal-ring-num">${d}</span>
+        ${rhythmDotsHtml}
+        ${bdayDotHtml}
         ${cycleBarHtml}
       </div>
     `;
@@ -182,6 +203,7 @@ function selectCalendarDay(ds, silent = false) {
     ${bodyHtml}
     ${medsHtml}
     ${conflictHtml}
+    ${typeof window.renderCalendarExtrasForDay === "function" ? window.renderCalendarExtrasForDay(ds) : ""}
     <div style="margin-top:8px; display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap;">
       <button class="btn btn-ghost btn-pill" onclick="toggleWorkShift('${ds}')">${isShiftDay ? "Убрать смену" : "Отметить смену"}</button>
       <button class="btn btn-ghost btn-pill" onclick="openTaskModal(null, '', 5, null, '${ds}')">+ Задача на ${ds.slice(5)}</button>

@@ -39,6 +39,7 @@ function renderBaseSectionConfig(sec) {
     const items = [
       { key: "weight", label: "Параметры тела и график веса" },
       { key: "steps", label: "Активность и шагомер" },
+      { key: "workouts", label: "Тренировки и силовой прогресс" },
       { key: "cycle", label: "Календарь цикла и симптомы" },
       { key: "doctors", label: "Врачи, анализы и лекарства" }
     ];
@@ -109,7 +110,7 @@ async function deleteCustomLanguage(lid) {
 
 function applySectionVisibility() {
   const bc = state.sectionConfig.body;
-  ["weight", "steps", "cycle", "doctors"].forEach(k => {
+  ["weight", "steps", "workouts", "cycle", "doctors"].forEach(k => {
     const el = document.getElementById("body-mod-" + k);
     if (el) el.style.display = bc[k] !== false ? "block" : "none";
   });

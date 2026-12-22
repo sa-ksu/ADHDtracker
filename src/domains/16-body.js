@@ -15,7 +15,10 @@ function getKbzhuTargets(dateStr = todayStr()) {
   const gymDays = parseFloat(state.body.gymDaysPerWeek) || 0;
   const gymMin = parseFloat(state.body.gymDurationMin) || 60;
   const stepBonus = (avgSteps / 1000) * 35;
-  const gymBonus = ((gymDays * gymMin) / 7) * 6.5;
+  const workoutMode = (state.body && state.body.kbzhuWorkoutMode) || "manual";
+  const gymBonus = workoutMode === "app"
+    ? (typeof window.getWorkoutNetKcalForDate === "function" ? window.getWorkoutNetKcalForDate(dateStr) : 0)
+    : (((gymDays * gymMin) / 7) * 6.5);
   const tdee = Math.round(bmr + stepBonus + gymBonus);
 
   const cInfo = getCycleDayAndPhase(dateStr);
@@ -51,6 +54,7 @@ function renderBody() {
     renderCycleCalendar();
     renderDoctorsAndMeds();
     if (typeof window.onAfterRenderBodyPedometer === "function") window.onAfterRenderBodyPedometer();
+    if (typeof window.renderWorkoutsCard === "function") window.renderWorkoutsCard();
     return;
   }
   const hCm = parseFloat(state.profile.height) || 168;
@@ -137,6 +141,7 @@ function renderBody() {
   renderCycleCalendar();
   renderDoctorsAndMeds();
   if (typeof window.onAfterRenderBodyPedometer === "function") window.onAfterRenderBodyPedometer();
+  if (typeof window.renderWorkoutsCard === "function") window.renderWorkoutsCard();
 }
 
 function openBodyModal() {
@@ -1137,6 +1142,7 @@ function openKbzhuModal() {
   setV("kb-steps", b.customAvgSteps || 0);
   setV("kb-gym-days", b.gymDaysPerWeek !== undefined ? b.gymDaysPerWeek : 3);
   setV("kb-gym-min", b.gymDurationMin || 60);
+  setV("kb-workout-mode", b.kbzhuWorkoutMode || "manual");
   updateKbzhuModalPreview();
   openModal("modal-kbzhu");
 }
@@ -1156,9 +1162,21 @@ function updateKbzhuModalPreview() {
     ? customSteps
     : (stepHistVals.length ? Math.round(stepHistVals.reduce((a, b) => a + b, 0) / stepHistVals.length) : (state.body.steps || 7500));
 
+  const wkMode = document.getElementById("kb-workout-mode")?.value || "manual";
+  const manualGymRow = document.getElementById("kb-manual-gym-row");
+  const appHintEl = document.getElementById("kb-app-workout-hint");
+  if (manualGymRow) manualGymRow.style.display = wkMode === "app" ? "none" : "grid";
+  const todayWkKcal = typeof window.getWorkoutNetKcalForDate === "function" ? window.getWorkoutNetKcalForDate(todayStr()) : 0;
+  if (appHintEl) {
+    appHintEl.style.display = wkMode === "app" ? "block" : "none";
+    appHintEl.textContent = todayWkKcal > 0
+      ? `Сегодня учтено тренировок: +${todayWkKcal} ккал (чистый расход MET−1)`
+      : "Сегодня тренировок пока нет — учтётся базовый обмен и шаги.";
+  }
   const gymDays = parseFloat(document.getElementById("kb-gym-days")?.value) || 0;
   const gymMin = parseFloat(document.getElementById("kb-gym-min")?.value) || 60;
-  const tdee = Math.round(bmr + (avgSteps / 1000) * 35 + ((gymDays * gymMin) / 7) * 6.5);
+  const wkBonus = wkMode === "app" ? todayWkKcal : (((gymDays * gymMin) / 7) * 6.5);
+  const tdee = Math.round(bmr + (avgSteps / 1000) * 35 + wkBonus);
 
   const mode = document.getElementById("kb-mode")?.value || "lose";
   const pct = parseFloat(document.getElementById("kb-deficit")?.value);
@@ -1197,6 +1215,7 @@ function saveKbzhuModal() {
   state.body.customAvgSteps = !isNaN(steps) && steps >= 0 ? steps : 0;
   if (!isNaN(gd) && gd >= 0) state.body.gymDaysPerWeek = gd;
   if (!isNaN(gm) && gm > 0) state.body.gymDurationMin = gm;
+  state.body.kbzhuWorkoutMode = document.getElementById("kb-workout-mode")?.value || "manual";
 
   saveState();
   closeModal("modal-kbzhu");
