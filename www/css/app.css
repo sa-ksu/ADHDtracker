@@ -1818,3 +1818,65 @@ body.no-budget-widget .today-ring-grid-single { grid-template-columns:1fr !impor
   border-color: var(--text-primary);
   transform: scale(1.1);
 }
+
+/* ==================== V2.13.1: ЕДИНАЯ ВЫСОТА МОДАЛОК И ШТОРКА МЕТОК КАЛЕНДАРЯ ==================== */
+.modal-sheet {
+  min-height: 52vh;
+}
+.modal-sheet.modal-compact,
+#modal-ui-dialog .modal-sheet {
+  min-height: auto;
+}
+#modal-workouts .modal-sheet,
+#modal-food .modal-sheet,
+#modal-tx .modal-sheet,
+#modal-settings .modal-sheet,
+#modal-pedometer .modal-sheet,
+#modal-birthdays .modal-sheet,
+#modal-rhythms .modal-sheet,
+#modal-salary-config .modal-sheet,
+#modal-backlog .modal-sheet {
+  height: 80vh;
+  min-height: 80vh;
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+#modal-workouts #wk-search-list,
+#modal-food #food-search-list,
+#modal-food #food-today-log {
+  max-height: none;
+  flex: 1;
+}
+
+.cal-marks-drawer-inner {
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  background: rgba(128, 128, 128, 0.06);
+}
+.cal-mark-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cal-mark-pill.active {
+  border-color: var(--rh-col, var(--accent-btn));
+  background: color-mix(in srgb, var(--rh-col, var(--accent-btn)) 18%, transparent);
+  color: var(--text-primary);
+}
+.cal-mark-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}

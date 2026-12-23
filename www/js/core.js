@@ -282,7 +282,7 @@ let bndFilterCat = "Все";
 let curTxType = "expense";
 let selectedTxCat = "Продукты";
 let calViewDate = new Date();
-let selectedCalDay = todayStr();
+let selectedCalDay = null;
 let cycleViewDate = new Date();
 let selectedCycleDayStr = todayStr();
 let finViewDate = new Date();
@@ -474,6 +474,7 @@ function defaultState() {
     initialBalance: 0,
     foodLog: [],
     customFoods: [],
+    customDishes: [],
     recentFoods: [],
     workouts: [],
     customWorkouts: [],
@@ -582,7 +583,7 @@ function mergeWithDefaults(raw) {
   m.salaryConfig = Object.assign({}, base.salaryConfig, (raw && raw.salaryConfig) || {});
   m.initialBalance = (raw && typeof raw.initialBalance === "number") ? raw.initialBalance : 0;
   if (m.theme === "espresso") m.theme = "oatmeal";
-  ["movies","reminders","workShifts","foodLog","customFoods","recentFoods","workouts","customWorkouts","recentWorkouts","calendarRhythms","birthdays","salaryRules","finForecast","finPlans","wishlists","vaultItems","brainDump","dayTemplates","medications","transactions","habits","bundles","tasks","recurring","vuz","ruVocab","books","doctors","quests","orientirs"].forEach(arrKey => {
+  ["movies","reminders","workShifts","foodLog","customFoods","customDishes","recentFoods","workouts","customWorkouts","recentWorkouts","calendarRhythms","birthdays","salaryRules","finForecast","finPlans","wishlists","vaultItems","brainDump","dayTemplates","medications","transactions","habits","bundles","tasks","recurring","vuz","ruVocab","books","doctors","quests","orientirs"].forEach(arrKey => {
     if (!Array.isArray(m[arrKey])) m[arrKey] = [];
   });
   if (!m.stepsHistory || typeof m.stepsHistory !== "object") m.stepsHistory = {};
@@ -2971,13 +2972,30 @@ function renderProgressCalendar() {
     `;
   }
   document.getElementById("progress-calendar").innerHTML = html;
-  selectCalendarDay(selectedCalDay, true);
+  if (typeof window.renderCalMarksDrawer === "function") window.renderCalMarksDrawer();
+  if (selectedCalDay) {
+    selectCalendarDay(selectedCalDay, true);
+  } else {
+    const det = document.getElementById("calendar-day-detail");
+    if (det) { det.innerHTML = ""; det.style.display = "none"; }
+  }
   if (typeof window.enhanceSummaryCalendar === "function") window.enhanceSummaryCalendar();
 }
 
 function selectCalendarDay(ds, silent = false) {
+  if (!silent && selectedCalDay === ds) {
+    selectedCalDay = null;
+    renderProgressCalendar();
+    return;
+  }
   selectedCalDay = ds;
-  if (!silent) renderProgressCalendar();
+  if (!silent) {
+    renderProgressCalendar();
+    return;
+  }
+  const detEl = document.getElementById("calendar-day-detail");
+  if (!detEl || !ds) return;
+  detEl.style.display = "block";
   const td = todayStr();
   const h = state.history[ds] || { pts: 0, tasksDone: 0 };
   const items = getScheduledItemsForDate(ds);
@@ -2991,22 +3009,12 @@ function selectCalendarDay(ds, silent = false) {
   const hasOverload = isShiftDay && (cInfo.isPeriod || cInfo.isPms) && heavyTasks.length > 0;
 
   let statusLabel = ds > td ? "План" : ds < td ? "Архив" : "Сегодня";
+  const virtualOnly = items.filter(it => !(state.tasks || []).some(t => t.date === ds && t.name === it.name));
   let bodyHtml = "";
-  if (ds > td) {
-    bodyHtml = items.length
-      ? items.map(it => `<div style="padding:2px 0;">• ${it.time ? `<strong>${it.time}</strong> — ` : ""}${escapeHtml(it.name)} <span style="color:var(--accent-soft);">(+${it.pts} б.)</span></div>`).join("")
-      : `<div style="color:var(--text-muted);">На этот день дел пока не запланировано.</div>`;
-  } else if (ds < td) {
-    bodyHtml = items.length || h.pts
-      ? `${doneItems.length ? `<div style="color:var(--success); margin-bottom:2px;">✓ Выполнено: ${doneItems.map(x => escapeHtml(x.name)).join(", ")}</div>` : ""}
-         ${missedOrTodoItems.length ? `<div style="color:var(--danger);">✕ Не закрыто: ${missedOrTodoItems.map(x => escapeHtml(x.name)).join(", ")}</div>` : ""}`
-      : `<div style="color:var(--text-muted);">За этот день нет записей.</div>`;
-  } else {
-    bodyHtml = `
-      ${doneItems.length ? `<div style="color:var(--success);">✓ Выполнено: ${doneItems.map(x => escapeHtml(x.name)).join(", ")}</div>` : ""}
-      ${missedOrTodoItems.length ? `<div style="color:var(--text-muted);">• Осталось: ${missedOrTodoItems.map(x => (x.time ? x.time + " " : "") + escapeHtml(x.name)).join(", ")}</div>` : ""}
-      ${!items.length ? `<div style="color:var(--text-muted);">План на сегодня пока пуст.</div>` : ""}
-    `;
+  if (virtualOnly.length) {
+    bodyHtml = virtualOnly.map(it => `<div style="padding:2px 0; font-size:12px; color:var(--text-muted);">• ${it.time ? `<strong>${it.time}</strong> — ` : ""}${escapeHtml(it.name)}</div>`).join("");
+  } else if (!(state.tasks || []).some(t => t.date === ds)) {
+    bodyHtml = `<div style="font-size:12px; color:var(--text-muted);">${ds > td ? "На этот день дел пока не запланировано." : "За этот день дел нет."}</div>`;
   }
 
   const medsHtml = activeMeds.length
@@ -3141,41 +3149,47 @@ function renderWeeklyStats() {
     if (typeof renderProgressCalendar === "function") renderProgressCalendar();
   };
 
+  function formatShortDdMm(ds) {
+    if (!ds || ds.length < 10) return "";
+    return `${ds.slice(8, 10)}.${ds.slice(5, 7)}`;
+  }
+
   function enhanceSummaryCalendar() {
     const td = todayStr();
     const grid = document.getElementById("progress-calendar");
     if (grid) {
-      // Highlight today's cell clearly
-      grid.querySelectorAll(".month-day").forEach(cell => {
+      grid.querySelectorAll(".cal-cell").forEach(cell => {
         const oc = cell.getAttribute("onclick") || "";
         if (oc.includes(`'${td}'`)) cell.classList.add("is-today-cell");
       });
     }
 
-    // Add quick "Сегодня" button in calendar controls if viewing another month/day
+    // Dynamic current-date button (e.g. "23.12") instead of "Сегодня"
     const calLbl = document.getElementById("cal-month-label");
-    if (calLbl && calLbl.parentNode && !document.getElementById("btn-sumcal-today")) {
-      const btn = document.createElement("button");
-      btn.id = "btn-sumcal-today";
-      btn.type = "button";
-      btn.className = "btn btn-ghost btn-pill";
-      btn.style.cssText = "font-size:10px; padding:3px 7px;";
-      btn.textContent = "Сегодня";
-      btn.onclick = (e) => { e.stopPropagation(); window.jumpSummaryCalendarToToday(); };
-      calLbl.parentNode.appendChild(btn);
+    if (calLbl && calLbl.parentNode) {
+      let btn = document.getElementById("btn-sumcal-today");
+      if (!btn) {
+        btn = document.createElement("button");
+        btn.id = "btn-sumcal-today";
+        btn.type = "button";
+        btn.className = "btn btn-ghost btn-pill";
+        btn.style.cssText = "font-size:11.5px; font-weight:700; padding:4px 9px; letter-spacing:0.2px;";
+        btn.title = "Перейти к сегодняшнему дню";
+        btn.onclick = (e) => { e.stopPropagation(); window.jumpSummaryCalendarToToday(); };
+        calLbl.parentNode.appendChild(btn);
+      }
+      btn.textContent = formatShortDdMm(td);
     }
 
-    // Enhance #calendar-day-detail with interactive task rows + delete buttons + conditional shift button
     const box = document.getElementById("calendar-day-detail");
-    const ds = (typeof selectedCalDay === "string" && selectedCalDay) ? selectedCalDay : td;
-    if (!box || !state) return;
+    const ds = (typeof selectedCalDay === "string" && selectedCalDay) ? selectedCalDay : null;
+    if (!box || !state || !ds) return;
 
     const dayTasks = (state.tasks || []).filter(t => t.date === ds);
     const layers = state.calLayers || {};
     const finOn = !(state.sectionConfig && state.sectionConfig.nav && state.sectionConfig.nav.finance === false);
     const shiftsVisible = finOn && layers.shifts !== false;
 
-    // Hide "Отметить смену" / "Убрать смену" button if shifts layer is off
     box.querySelectorAll("button").forEach(b => {
       const oc = b.getAttribute("onclick") || "";
       if (oc.includes("toggleWorkShift") && !shiftsVisible) {
@@ -3183,7 +3197,6 @@ function renderWeeklyStats() {
       }
     });
 
-    // Inject interactive list of tasks with delete buttons for the selected day
     let listEl = document.getElementById("cal-day-tasks-interactive");
     if (!listEl) {
       listEl = document.createElement("div");
@@ -3196,13 +3209,21 @@ function renderWeeklyStats() {
 
     if (dayTasks.length) {
       listEl.innerHTML = dayTasks.map(t => {
+        const isFailed = !!t.failed && !t.done;
         const repBadge = ((t.repeat && t.repeat !== "none") || t.repKey || t.recId) ? ` <span class="tag-pill" style="font-size:9.5px;">повтор</span>` : "";
         return `
           <div class="cal-day-task-row">
-            <span style="flex:1; min-width:0; ${t.done ? 'text-decoration:line-through; color:var(--text-muted);' : ''}">
-              ${t.done ? "✓ " : (t.failed ? "✕ " : "• ")}${t.time ? t.time + " " : ""}${escapeHtml(t.name)}${repBadge}
-            </span>
-            <button type="button" class="mini-icon" style="width:24px; height:24px; font-size:11px;" title="Удалить задачу" onclick="deleteTaskFromCalendar('${t.id}', '${ds}')">✕</button>
+            <div style="display:flex; align-items:center; gap:7px; flex:1; min-width:0; cursor:pointer;" onclick="toggleTask(${t.id})">
+              <div class="chk ${t.done ? "done" : (isFailed ? "failed" : "")}" style="width:18px; height:18px; font-size:11px; flex-shrink:0;">${t.done ? "✓" : (isFailed ? "✕" : "")}</div>
+              <span style="flex:1; min-width:0; ${(t.done || isFailed) ? "text-decoration:line-through; color:var(--text-muted);" : ""}">
+                ${t.time ? `<strong style="font-size:11px;">${t.time}</strong> ` : ""}${escapeHtml(t.name)}${repBadge}
+              </span>
+            </div>
+            <div style="display:flex; gap:4px; flex-shrink:0;">
+              <button type="button" class="mini-icon" style="width:26px; height:26px; font-size:11px;" title="Перенести" onclick="openTaskRescheduleModal('${t.id}', '${ds}')">→</button>
+              <button type="button" class="mini-icon" style="width:26px; height:26px; font-size:11px;" title="Редактировать" onclick="openTaskModal(${t.id})">✎</button>
+              <button type="button" class="mini-icon" style="width:26px; height:26px; font-size:11px;" title="Удалить задачу" onclick="deleteTaskFromCalendar('${t.id}', '${ds}')">✕</button>
+            </div>
           </div>
         `;
       }).join("");
@@ -3212,6 +3233,81 @@ function renderWeeklyStats() {
 
     if (typeof window.syncModuleVisibility === "function") window.syncModuleVisibility();
   }
+
+  // Collapse selected calendar day when tapping outside the calendar card (ignoring scroll drags)
+  let _calTapStartX = 0, _calTapStartY = 0;
+  document.addEventListener("pointerdown", (e) => {
+    _calTapStartX = e.clientX;
+    _calTapStartY = e.clientY;
+  }, { passive: true });
+  document.addEventListener("click", (e) => {
+    if (!selectedCalDay) return;
+    if (Math.hypot(e.clientX - _calTapStartX, e.clientY - _calTapStartY) > 10) return;
+    if (document.querySelector(".modal-backdrop.show")) return;
+    const calCard = document.getElementById("acc-calendar");
+    if (calCard && !calCard.contains(e.target)) {
+      selectedCalDay = null;
+      const det = document.getElementById("calendar-day-detail");
+      if (det) { det.innerHTML = ""; det.style.display = "none"; }
+      document.querySelectorAll("#progress-calendar .cal-cell.selected-day").forEach((el) => el.classList.remove("selected-day"));
+    }
+  });
+
+  // Variable reschedule modal (Next Day OR Specific Date & Time)
+  let _reschedTaskId = null;
+  let _reschedFromDs = null;
+
+  window.openTaskRescheduleModal = function (taskId, fromDs) {
+    const t = (state.tasks || []).find(x => String(x.id) === String(taskId));
+    if (!t) return;
+    _reschedTaskId = t.id;
+    _reschedFromDs = fromDs || t.date || todayStr();
+
+    const nextDs = addDaysToStr(_reschedFromDs, 1);
+    const titleEl = document.getElementById("rs-task-name");
+    const nextBtn = document.getElementById("rs-btn-next-day");
+    const dInp = document.getElementById("rs-date-input");
+    const tWrap = document.getElementById("rs-time-wrap");
+    const tInp = document.getElementById("rs-time-input");
+
+    if (titleEl) titleEl.textContent = t.name;
+    if (nextBtn) nextBtn.textContent = `На следующий день (${formatShortDdMm(nextDs)})`;
+    if (dInp) dInp.value = nextDs;
+    if (tInp) tInp.value = t.time || "";
+    if (tWrap) tWrap.style.display = "block";
+    openModal("modal-reschedule-task");
+  };
+
+  window.confirmRescheduleNextDay = function () {
+    const t = (state.tasks || []).find(x => String(x.id) === String(_reschedTaskId));
+    if (!t) return closeModal("modal-reschedule-task");
+    const nextDs = addDaysToStr(_reschedFromDs || t.date || todayStr(), 1);
+    t.date = nextDs;
+    t.failed = false;
+    t.postpones = (t.postpones || 0) + 1;
+    saveState();
+    closeModal("modal-reschedule-task");
+    renderAll();
+    if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+    showToast(`Перенесено на ${formatShortDdMm(nextDs)}`);
+  };
+
+  window.confirmRescheduleCustom = function () {
+    const t = (state.tasks || []).find(x => String(x.id) === String(_reschedTaskId));
+    if (!t) return closeModal("modal-reschedule-task");
+    const newDate = (document.getElementById("rs-date-input")?.value || "").trim();
+    const newTime = (document.getElementById("rs-time-input")?.value || "").trim();
+    if (!newDate) return uiAlert("Выберите дату переноса.");
+    t.date = newDate;
+    t.time = newTime;
+    t.failed = false;
+    t.postpones = (t.postpones || 0) + 1;
+    saveState();
+    closeModal("modal-reschedule-task");
+    renderAll();
+    if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+    showToast(`Перенесено на ${formatShortDdMm(newDate)}${newTime ? " в " + newTime : ""}`);
+  };
 
 
   TodayScreen.after(function () {
@@ -11107,7 +11203,7 @@ function shiftFoodDiaryDate(delta) {
 }
 
 function showFoodScreen(screen) {
-  ["diary", "search", "entry"].forEach(s => {
+  ["diary", "search", "entry", "dish-builder", "dish-log"].forEach(s => {
     const el = document.getElementById("food-screen-" + s);
     if (el) el.style.display = s === screen ? "block" : "none";
   });
@@ -11197,16 +11293,18 @@ function toggleFoodCategoryAccordion(catName) {
 
 function renderFoodSearchScreen() {
   const catalog = getAllFoodCatalog();
+  const dishes = Array.isArray(state.customDishes) ? state.customDishes : [];
   const rawQ = (document.getElementById("food-search").value || "").trim().toLowerCase().replace(/ё/g, "е");
   const tokens = rawQ.split(/\s+/).filter(Boolean);
 
-  if (!["RECENT", "CUSTOM", "CATEGORIES"].includes(activeFoodCatFilter)) {
+  if (!["RECENT", "DISHES", "CUSTOM", "CATEGORIES"].includes(activeFoodCatFilter)) {
     activeFoodCatFilter = "RECENT";
   }
 
   const tabs = [
     { id: "RECENT", label: "Недавнее" },
-    { id: "CUSTOM", label: "Мои продукты" },
+    { id: "DISHES", label: "Блюда" },
+    { id: "CUSTOM", label: "Мои" },
     { id: "CATEGORIES", label: "Категории" }
   ];
   document.getElementById("food-cat-pills").innerHTML = tabs.map(t => `
@@ -11218,7 +11316,7 @@ function renderFoodSearchScreen() {
   const renderFoodItemRow = (f, idx) => `
     <div class="task-row" style="padding:8px 4px; cursor:pointer;" onclick="openFoodItemEntry(${idx})">
       <div style="min-width:0; flex:1;">
-        <div style="font-size:13px; font-weight:700;">${escapeHtml(f.name)}</div>
+        <div style="font-size:13px; font-weight:700;">${escapeHtml(f.name)}${f._dishId ? ` <span class="tag-pill" style="font-size:10px;">блюдо</span>` : ""}</div>
         <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">
           ${f.brand ? `<span class="tag-pill">${escapeHtml(f.brand)}</span> ` : ""}
           <span>на 100г: <strong>${f.kcal}</strong> ккал · Б: ${f.p} · Ж: ${f.f} · У: ${f.c}</span>
@@ -11227,9 +11325,18 @@ function renderFoodSearchScreen() {
       <span class="btn btn-ghost btn-pill" style="padding:3px 9px; font-size:11px;">+ Выбрать</span>
     </div>`;
 
-  // If user typed a search query, search across the whole catalog immediately
+  // If user typed a search query, search across dishes + catalog immediately
   if (tokens.length) {
-    const matches = catalog.filter(f => {
+    const dishItems = dishes.map(d => ({
+      name: d.name,
+      category: "Блюда",
+      kcal: d.per100 ? d.per100.kcal : 0,
+      p: d.per100 ? d.per100.p : 0,
+      f: d.per100 ? d.per100.f : 0,
+      c: d.per100 ? d.per100.c : 0,
+      _dishId: d.id
+    }));
+    const matches = dishItems.concat(catalog).filter(f => {
       const hay = `${f.name || ""} ${f.brand || ""} ${f.category || ""}`.toLowerCase().replace(/ё/g, "е");
       return tokens.every(tok => hay.includes(tok));
     }).slice(0, 60);
@@ -11239,6 +11346,12 @@ function renderFoodSearchScreen() {
       return;
     }
     listBox.innerHTML = matches.map((f, idx) => renderFoodItemRow(f, idx)).join("");
+    return;
+  }
+
+  // Dishes tab
+  if (activeFoodCatFilter === "DISHES") {
+    listBox.innerHTML = typeof window.renderDishesTabHtml === "function" ? window.renderDishesTabHtml() : "";
     return;
   }
 
@@ -11310,6 +11423,10 @@ function setFoodGramsPreset(g) {
 function openFoodItemEntry(matchIdx) {
   const f = (window._lastFoodMatches || [])[matchIdx];
   if (!f) return;
+  if (f._dishId && typeof window.openDishLogScreen === "function" && (state.customDishes || []).some(d => String(d.id) === String(f._dishId))) {
+    window.openDishLogScreen(f._dishId);
+    return;
+  }
   document.getElementById("fm-edit-id").value = "";
   document.getElementById("fm-screen-title").textContent = "Добавить порцию";
   document.getElementById("fm-submit-btn").textContent = "Добавить в дневник";

@@ -142,17 +142,14 @@
         </div>
       </div>
       <div class="acc-body">
-        <div class="pill-row" style="margin-bottom:6px;">
+        <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:6px;">
           <button class="seg-pill active" id="cal-layer-tasks" onclick="toggleCalLayer('tasks')">Дела %</button>
           <button class="seg-pill active" id="cal-layer-shifts" onclick="toggleCalLayer('shifts')">Смены</button>
           <button class="seg-pill active" id="cal-layer-cycle" onclick="toggleCalLayer('cycle')">Цикл</button>
-          <button class="seg-pill active" id="cal-layer-rhythms" onclick="toggleCalLayer('rhythms')">Ритмы</button>
-          <button class="seg-pill active" id="cal-layer-birthdays" onclick="toggleCalLayer('birthdays')">Дни рождения</button>
+          <button type="button" class="btn btn-ghost btn-pill" id="btn-cal-marks-toggle" style="padding:4px 9px; font-size:11px;" onclick="toggleCalMarksDrawer()">Свои метки ▾</button>
+          <button type="button" class="mini-icon" style="width:28px; height:28px; font-size:15px; font-weight:700;" onclick="openRhythmsModal()" title="Добавить свою метку">+</button>
         </div>
-        <div style="display:flex; gap:6px; margin-bottom:8px;">
-          <button type="button" class="btn btn-ghost btn-pill" style="padding:3px 9px; font-size:11px;" onclick="openRhythmsModal()">⚙ Свои ритмы</button>
-          <button type="button" class="btn btn-ghost btn-pill" style="padding:3px 9px; font-size:11px;" onclick="openBirthdaysModal('list')">Дни рождения</button>
-        </div>
+        <div id="cal-marks-drawer" style="display:none; margin-bottom:8px;"></div>
         <div style="display:grid; grid-template-columns:repeat(7,1fr); text-align:center; font-size:10px; color:var(--text-muted); margin-bottom:4px;">
           <span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span>
         </div>
@@ -1115,7 +1112,7 @@
       <div class="sub-card" style="margin-bottom:12px; padding:9px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <div style="min-width:0; flex:1;">
           <div style="font-weight:700; font-size:12.5px;">Обновление приложения</div>
-          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.13.0</div>
+          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.13.1</div>
         </div>
         <button type="button" class="btn btn-ghost btn-pill" onclick="checkForAppUpdate(true)">Проверить</button>
       </div>
@@ -2502,6 +2499,90 @@
 
       <button class="btn" id="fm-submit-btn" onclick="commitFoodEntry()">Добавить в дневник</button>
     </div>
+
+    <!-- Экран 4: Конструктор блюда (рецепта) -->
+    <div id="food-screen-dish-builder" style="display:none;">
+      <div class="modal-title">
+        <button type="button" class="btn btn-ghost btn-pill" onclick="showFoodScreen('search')">← К блюдам</button>
+        <span id="db-screen-title" style="font-size:14.5px;">Новое блюдо</span>
+        <button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-food')">✕</button>
+      </div>
+      <label class="label">Название блюда</label>
+      <input type="text" id="db-name" class="input" placeholder="Например: Куриный суп или запеканка">
+
+      <label class="label">Добавить ингредиенты из базы</label>
+      <input type="text" id="db-ing-search" class="input" placeholder="Поиск продукта (курица, творог, рис...)" oninput="searchDishIngredients()">
+      <div id="db-ing-results" style="max-height:130px; overflow-y:auto; margin-bottom:8px;"></div>
+
+      <div class="sub-card" style="margin-bottom:10px; padding:8px 10px;">
+        <div style="font-size:11.5px; font-weight:700; margin-bottom:4px;">Состав блюда:</div>
+        <div id="db-ing-list"></div>
+        <div id="db-raw-summary" style="font-size:11px; color:var(--text-muted); margin-top:6px;"></div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1.3fr; gap:8px;">
+        <div>
+          <label class="label">Кол-во порций</label>
+          <input type="number" step="0.5" min="0.5" id="db-portions" class="input" value="4" oninput="updateDishBuilderSummary()">
+        </div>
+        <div>
+          <label class="label">Вес готового блюда (г)</label>
+          <input type="number" min="1" id="db-cooked-weight" class="input" placeholder="Авто по сырым" oninput="updateDishBuilderSummary()">
+        </div>
+      </div>
+
+      <div class="pill-row" style="margin-bottom:10px;">
+        <button type="button" class="seg-pill" style="font-size:10.5px; padding:4px 8px;" onclick="applyDishYieldFactor(1)">Как сырое</button>
+        <button type="button" class="seg-pill" style="font-size:10.5px; padding:4px 8px;" onclick="applyDishYieldFactor(0.9)">−10% уварка</button>
+        <button type="button" class="seg-pill" style="font-size:10.5px; padding:4px 8px;" onclick="applyDishYieldFactor(0.8)">−20% ужарка</button>
+        <button type="button" class="seg-pill" style="font-size:10.5px; padding:4px 8px;" onclick="applyDishYieldFactor(2.5)">×2.5 крупа</button>
+      </div>
+
+      <div class="sub-card" id="db-calc-preview" style="margin-bottom:12px;"></div>
+      <button type="button" class="btn" onclick="saveCustomDish()">Сохранить блюдо</button>
+    </div>
+
+    <!-- Экран 5: Запись готового блюда в дневник (порциями или граммами) -->
+    <div id="food-screen-dish-log" style="display:none;">
+      <div class="modal-title">
+        <button type="button" class="btn btn-ghost btn-pill" onclick="showFoodScreen('search')">← К блюдам</button>
+        <span style="font-size:14.5px;">Добавить блюдо</span>
+        <button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-food')">✕</button>
+      </div>
+
+      <div class="sub-card" style="margin-bottom:10px;">
+        <div style="font-size:14.5px; font-weight:800;" id="dl-dish-name"></div>
+        <div style="font-size:11px; color:var(--text-muted); margin-top:2px;" id="dl-dish-meta"></div>
+      </div>
+
+      <div class="pill-row" style="margin-bottom:10px;">
+        <button type="button" class="seg-pill active" id="dl-mode-portion" onclick="setDishLogMode('portion')">Порциями</button>
+        <button type="button" class="seg-pill" id="dl-mode-grams" onclick="setDishLogMode('grams')">В граммах</button>
+      </div>
+
+      <div id="dl-portion-box">
+        <label class="label">Сколько порций съели</label>
+        <div class="pill-row" style="margin-bottom:8px;">
+          <button type="button" class="seg-pill" onclick="setDishPortionPreset(0.5)">0.5</button>
+          <button type="button" class="seg-pill" onclick="setDishPortionPreset(1)">1</button>
+          <button type="button" class="seg-pill" onclick="setDishPortionPreset(1.5)">1.5</button>
+          <button type="button" class="seg-pill" onclick="setDishPortionPreset(2)">2</button>
+        </div>
+        <input type="number" step="0.25" min="0.1" id="dl-portions-val" class="input" value="1" oninput="updateDishLogPreview()">
+      </div>
+
+      <div id="dl-grams-box" style="display:none;">
+        <label class="label">Вес съеденного (г)</label>
+        <input type="number" min="1" id="dl-grams-val" class="input" value="150" oninput="updateDishLogPreview()">
+      </div>
+
+      <div class="sub-card" style="margin-bottom:12px;">
+        <div style="font-size:11px; color:var(--text-muted); margin-bottom:2px;">Итого в дневник:</div>
+        <strong style="font-size:14px; color:var(--accent-soft);" id="dl-calc-preview"></strong>
+      </div>
+
+      <button type="button" class="btn" onclick="commitDishLogEntry()">Добавить в дневник</button>
+    </div>
   </div>
 </div>
 
@@ -2832,11 +2913,31 @@
 
 
 <!-- ПОЛНОЦЕННЫЙ ШАГОМЕР (СТАТИСТИКА, ПАУЗА, КАЛОРИИ, РУЧНОЙ ВВОД, ДИАГНОСТИКА) -->
+<!-- МОДАЛКА ВАРИАТИВНОГО ПЕРЕНОСА ДЕЛА ИЗ КАЛЕНДАРЯ -->
+<div class="modal-backdrop" id="modal-reschedule-task" style="z-index:4460;">
+  <div class="modal-sheet modal-compact">
+    <div class="modal-title">
+      <span>Перенести задачу</span>
+      <button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-reschedule-task')">✕</button>
+    </div>
+    <div id="rs-task-name" style="font-size:13.5px; font-weight:700; margin-bottom:12px;"></div>
+    <button type="button" id="rs-btn-next-day" class="btn" style="margin-bottom:12px;" onclick="confirmRescheduleNextDay()">На следующий день</button>
+    <div class="sub-card" style="margin-bottom:10px;">
+      <div style="font-size:11.5px; font-weight:700; color:var(--text-muted); margin-bottom:8px;">Или выберите дату и время:</div>
+      <div style="display:grid; grid-template-columns:1.3fr 1fr; gap:8px;">
+        <div><label class="label">Дата</label><input type="date" id="rs-date-input" class="input"></div>
+        <div id="rs-time-wrap"><label class="label">Время (необяз.)</label><input type="time" id="rs-time-input" class="input"></div>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" style="width:100%;" onclick="confirmRescheduleCustom()">Перенести на выбранную дату</button>
+    </div>
+  </div>
+</div>
+
 <!-- МОДАЛКА СВОИХ РИТМОВ КАЛЕНДАРЯ -->
 <div class="modal-backdrop" id="modal-rhythms">
   <div class="modal-sheet" style="max-height:86vh; overflow-y:auto;">
     <div class="modal-title">
-      <span>Свои ритмы календаря</span>
+      <span>Свои метки календаря</span>
       <button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-rhythms')">✕</button>
     </div>
     <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:10px;">
@@ -2851,7 +2952,7 @@
         <button type="button" class="seg-pill" onclick="applyRhythmPreset('Смена линз', 14, '#38bdf8')">Линзы (14 дн.)</button>
         <button type="button" class="seg-pill" onclick="applyRhythmPreset('Маникюр', 21, '#e879a8')">Маникюр (21 дн.)</button>
       </div>
-      <label class="label">Название ритма</label>
+      <label class="label">Название метки</label>
       <input type="text" id="rh-name" class="input" placeholder="Например: Мытьё головы">
       <div style="display:grid; grid-template-columns:1fr 1.5fr; gap:10px; align-items:end; margin-bottom:10px;">
         <div>
@@ -2863,7 +2964,7 @@
           <div id="rh-color-swatches" style="display:flex; gap:7px; flex-wrap:wrap; padding:4px 0;"></div>
         </div>
       </div>
-      <button type="button" id="rh-save-btn" class="btn" onclick="saveRhythmForm()">Добавить ритм</button>
+      <button type="button" id="rh-save-btn" class="btn" onclick="saveRhythmForm()">Добавить метку</button>
     </div>
   </div>
 </div>

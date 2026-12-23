@@ -132,7 +132,7 @@
   const ID_LISTS = [
     "tasks", "transactions", "habits", "bundles", "recurring", "reminders",
     "brainDump", "movies", "books", "pointsLog", "foodLog", "medications",
-    "quests", "wishlists", "vaultItems", "medFolders", "doctors", "workouts", "customWorkouts", "calendarRhythms", "birthdays", "salaryRules"
+    "quests", "wishlists", "vaultItems", "medFolders", "doctors", "workouts", "customWorkouts", "calendarRhythms", "birthdays", "salaryRules", "customDishes"
   ];
 
   /**

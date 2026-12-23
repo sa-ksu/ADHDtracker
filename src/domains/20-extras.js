@@ -70,7 +70,7 @@ function shiftFoodDiaryDate(delta) {
 }
 
 function showFoodScreen(screen) {
-  ["diary", "search", "entry"].forEach(s => {
+  ["diary", "search", "entry", "dish-builder", "dish-log"].forEach(s => {
     const el = document.getElementById("food-screen-" + s);
     if (el) el.style.display = s === screen ? "block" : "none";
   });
@@ -160,16 +160,18 @@ function toggleFoodCategoryAccordion(catName) {
 
 function renderFoodSearchScreen() {
   const catalog = getAllFoodCatalog();
+  const dishes = Array.isArray(state.customDishes) ? state.customDishes : [];
   const rawQ = (document.getElementById("food-search").value || "").trim().toLowerCase().replace(/ё/g, "е");
   const tokens = rawQ.split(/\s+/).filter(Boolean);
 
-  if (!["RECENT", "CUSTOM", "CATEGORIES"].includes(activeFoodCatFilter)) {
+  if (!["RECENT", "DISHES", "CUSTOM", "CATEGORIES"].includes(activeFoodCatFilter)) {
     activeFoodCatFilter = "RECENT";
   }
 
   const tabs = [
     { id: "RECENT", label: "Недавнее" },
-    { id: "CUSTOM", label: "Мои продукты" },
+    { id: "DISHES", label: "Блюда" },
+    { id: "CUSTOM", label: "Мои" },
     { id: "CATEGORIES", label: "Категории" }
   ];
   document.getElementById("food-cat-pills").innerHTML = tabs.map(t => `
@@ -181,7 +183,7 @@ function renderFoodSearchScreen() {
   const renderFoodItemRow = (f, idx) => `
     <div class="task-row" style="padding:8px 4px; cursor:pointer;" onclick="openFoodItemEntry(${idx})">
       <div style="min-width:0; flex:1;">
-        <div style="font-size:13px; font-weight:700;">${escapeHtml(f.name)}</div>
+        <div style="font-size:13px; font-weight:700;">${escapeHtml(f.name)}${f._dishId ? ` <span class="tag-pill" style="font-size:10px;">блюдо</span>` : ""}</div>
         <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">
           ${f.brand ? `<span class="tag-pill">${escapeHtml(f.brand)}</span> ` : ""}
           <span>на 100г: <strong>${f.kcal}</strong> ккал · Б: ${f.p} · Ж: ${f.f} · У: ${f.c}</span>
@@ -190,9 +192,18 @@ function renderFoodSearchScreen() {
       <span class="btn btn-ghost btn-pill" style="padding:3px 9px; font-size:11px;">+ Выбрать</span>
     </div>`;
 
-  // If user typed a search query, search across the whole catalog immediately
+  // If user typed a search query, search across dishes + catalog immediately
   if (tokens.length) {
-    const matches = catalog.filter(f => {
+    const dishItems = dishes.map(d => ({
+      name: d.name,
+      category: "Блюда",
+      kcal: d.per100 ? d.per100.kcal : 0,
+      p: d.per100 ? d.per100.p : 0,
+      f: d.per100 ? d.per100.f : 0,
+      c: d.per100 ? d.per100.c : 0,
+      _dishId: d.id
+    }));
+    const matches = dishItems.concat(catalog).filter(f => {
       const hay = `${f.name || ""} ${f.brand || ""} ${f.category || ""}`.toLowerCase().replace(/ё/g, "е");
       return tokens.every(tok => hay.includes(tok));
     }).slice(0, 60);
@@ -202,6 +213,12 @@ function renderFoodSearchScreen() {
       return;
     }
     listBox.innerHTML = matches.map((f, idx) => renderFoodItemRow(f, idx)).join("");
+    return;
+  }
+
+  // Dishes tab
+  if (activeFoodCatFilter === "DISHES") {
+    listBox.innerHTML = typeof window.renderDishesTabHtml === "function" ? window.renderDishesTabHtml() : "";
     return;
   }
 
@@ -273,6 +290,10 @@ function setFoodGramsPreset(g) {
 function openFoodItemEntry(matchIdx) {
   const f = (window._lastFoodMatches || [])[matchIdx];
   if (!f) return;
+  if (f._dishId && typeof window.openDishLogScreen === "function" && (state.customDishes || []).some(d => String(d.id) === String(f._dishId))) {
+    window.openDishLogScreen(f._dishId);
+    return;
+  }
   document.getElementById("fm-edit-id").value = "";
   document.getElementById("fm-screen-title").textContent = "Добавить порцию";
   document.getElementById("fm-submit-btn").textContent = "Добавить в дневник";
