@@ -53,7 +53,7 @@
     const idx = r.dates.indexOf(ds);
     if (idx !== -1) {
       r.dates.splice(idx, 1);
-      showToast(`Отметка «${r.name}» убрана`);
+      showToast(`Метка «${r.name}» убрана`);
     } else {
       r.dates.push(ds);
       r.dates.sort();
@@ -81,7 +81,7 @@
     const bEl = document.getElementById("rh-save-btn");
     if (nEl) nEl.value = "";
     if (iEl) iEl.value = "3";
-    if (bEl) bEl.textContent = "Добавить ритм";
+    if (bEl) bEl.textContent = "Добавить метку";
     renderRhythmColorSwatches();
   }
 
@@ -124,7 +124,7 @@
   window.saveRhythmForm = function () {
     const name = (document.getElementById("rh-name")?.value || "").trim();
     const intervalDays = Math.max(1, Math.min(365, parseInt(document.getElementById("rh-interval")?.value, 10) || 3));
-    if (!name) return uiAlert("Введите название ритма.");
+    if (!name) return uiAlert("Введите название метки.");
     const list = ensureRhythms();
     if (editingRhythmId) {
       const r = list.find((x) => String(x.id) === String(editingRhythmId));
@@ -149,7 +149,7 @@
     resetRhythmForm();
     renderRhythmsModalList();
     renderProgressCalendar();
-    showToast(editingRhythmId ? "Ритм обновлён" : `Ритм «${name}» добавлен`);
+    showToast(editingRhythmId ? "Метка обновлена" : `Метка «${name}» добавлена`);
   };
 
   window.toggleRhythmEnabled = function (id, enabled) {
@@ -161,7 +161,7 @@
   };
 
   window.deleteRhythm = async function (id) {
-    if (!await uiConfirm("Удалить этот ритм и его отметки?")) return;
+    if (!await uiConfirm("Удалить эту метку и её отметки?")) return;
     if (window.SyncPolicy) SyncPolicy.noteDeleted(state, "calendarRhythms", id);
     state.calendarRhythms = ensureRhythms().filter((x) => String(x.id) !== String(id));
     saveState();
@@ -174,7 +174,7 @@
     if (!box) return;
     const list = ensureRhythms();
     if (!list.length) {
-      box.innerHTML = `<div class="sub-card" style="text-align:center; padding:14px; font-size:12px; color:var(--text-muted);">Своих ритмов пока нет. Выберите готовый вариант ниже или добавьте свой — прогноз в календаре будет строиться от вашей последней отметки.</div>`;
+      box.innerHTML = `<div class="sub-card" style="text-align:center; padding:14px; font-size:12px; color:var(--text-muted);">Своих меток пока нет. Выберите готовый вариант ниже или добавьте свой — прогноз в календаре будет строиться от вашей последней отметки.</div>`;
       return;
     }
     box.innerHTML = list.map((r) => {
@@ -536,4 +536,56 @@
 
     return out;
   };
+
+  // ---------- 4. COLLAPSIBLE CUSTOM MARKS DRAWER BELOW BASE LAYERS ----------
+  let calMarksDrawerOpen = false;
+
+  window.toggleCalMarksDrawer = function () {
+    calMarksDrawerOpen = !calMarksDrawerOpen;
+    renderCalMarksDrawer();
+  };
+
+  window.renderCalMarksDrawer = function () {
+    const drawer = document.getElementById("cal-marks-drawer");
+    const toggleBtn = document.getElementById("btn-cal-marks-toggle");
+    const rhythms = ensureRhythms();
+    const layers = (state && state.calLayers) || {};
+    const bdaysOn = layers.birthdays !== false;
+
+    if (toggleBtn) {
+      const activeCount = rhythms.filter((r) => r.enabled !== false).length + (bdaysOn ? 1 : 0);
+      toggleBtn.textContent = calMarksDrawerOpen
+        ? `Свои метки ▴`
+        : `Свои метки${activeCount ? " (" + activeCount + ")" : ""} ▾`;
+    }
+    if (!drawer) return;
+    drawer.style.display = calMarksDrawerOpen ? "block" : "none";
+    if (!calMarksDrawerOpen) return;
+
+    const markPills = rhythms.map((r) => {
+      const on = r.enabled !== false;
+      const col = escapeAttr(r.color || "#5b8def");
+      return `
+        <button type="button" class="cal-mark-pill ${on ? "active" : ""}" style="--rh-col:${col};" onclick="toggleRhythmEnabled(${r.id}, ${!on})">
+          <span class="cal-mark-pill-dot" style="background:${col};"></span>
+          <span>${escapeHtml(r.name)}</span>
+        </button>`;
+    }).join("");
+
+    drawer.innerHTML = `
+      <div class="cal-marks-drawer-inner">
+        <div class="pill-row" style="margin-bottom:0;">
+          <button type="button" class="cal-mark-pill ${bdaysOn ? "active" : ""}" style="--rh-col:var(--warning, #e5a93c);" onclick="toggleCalLayer('birthdays'); renderCalMarksDrawer();">
+            <span class="cal-mark-pill-dot" style="background:var(--warning, #e5a93c);"></span>
+            <span>Дни рождения</span>
+          </button>
+          ${markPills}
+        </div>
+        <div style="display:flex; gap:6px; margin-top:7px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-ghost btn-pill" style="padding:2px 9px; font-size:10.5px;" onclick="openRhythmsModal()">Настроить метки</button>
+          <button type="button" class="btn btn-ghost btn-pill" style="padding:2px 9px; font-size:10.5px;" onclick="openBirthdaysModal('list')">Список ДР</button>
+        </div>
+      </div>`;
+  };
+
 })();

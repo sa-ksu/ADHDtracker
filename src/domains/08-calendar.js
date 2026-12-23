@@ -142,13 +142,30 @@ function renderProgressCalendar() {
     `;
   }
   document.getElementById("progress-calendar").innerHTML = html;
-  selectCalendarDay(selectedCalDay, true);
+  if (typeof window.renderCalMarksDrawer === "function") window.renderCalMarksDrawer();
+  if (selectedCalDay) {
+    selectCalendarDay(selectedCalDay, true);
+  } else {
+    const det = document.getElementById("calendar-day-detail");
+    if (det) { det.innerHTML = ""; det.style.display = "none"; }
+  }
   if (typeof window.enhanceSummaryCalendar === "function") window.enhanceSummaryCalendar();
 }
 
 function selectCalendarDay(ds, silent = false) {
+  if (!silent && selectedCalDay === ds) {
+    selectedCalDay = null;
+    renderProgressCalendar();
+    return;
+  }
   selectedCalDay = ds;
-  if (!silent) renderProgressCalendar();
+  if (!silent) {
+    renderProgressCalendar();
+    return;
+  }
+  const detEl = document.getElementById("calendar-day-detail");
+  if (!detEl || !ds) return;
+  detEl.style.display = "block";
   const td = todayStr();
   const h = state.history[ds] || { pts: 0, tasksDone: 0 };
   const items = getScheduledItemsForDate(ds);
@@ -162,22 +179,12 @@ function selectCalendarDay(ds, silent = false) {
   const hasOverload = isShiftDay && (cInfo.isPeriod || cInfo.isPms) && heavyTasks.length > 0;
 
   let statusLabel = ds > td ? "План" : ds < td ? "Архив" : "Сегодня";
+  const virtualOnly = items.filter(it => !(state.tasks || []).some(t => t.date === ds && t.name === it.name));
   let bodyHtml = "";
-  if (ds > td) {
-    bodyHtml = items.length
-      ? items.map(it => `<div style="padding:2px 0;">• ${it.time ? `<strong>${it.time}</strong> — ` : ""}${escapeHtml(it.name)} <span style="color:var(--accent-soft);">(+${it.pts} б.)</span></div>`).join("")
-      : `<div style="color:var(--text-muted);">На этот день дел пока не запланировано.</div>`;
-  } else if (ds < td) {
-    bodyHtml = items.length || h.pts
-      ? `${doneItems.length ? `<div style="color:var(--success); margin-bottom:2px;">✓ Выполнено: ${doneItems.map(x => escapeHtml(x.name)).join(", ")}</div>` : ""}
-         ${missedOrTodoItems.length ? `<div style="color:var(--danger);">✕ Не закрыто: ${missedOrTodoItems.map(x => escapeHtml(x.name)).join(", ")}</div>` : ""}`
-      : `<div style="color:var(--text-muted);">За этот день нет записей.</div>`;
-  } else {
-    bodyHtml = `
-      ${doneItems.length ? `<div style="color:var(--success);">✓ Выполнено: ${doneItems.map(x => escapeHtml(x.name)).join(", ")}</div>` : ""}
-      ${missedOrTodoItems.length ? `<div style="color:var(--text-muted);">• Осталось: ${missedOrTodoItems.map(x => (x.time ? x.time + " " : "") + escapeHtml(x.name)).join(", ")}</div>` : ""}
-      ${!items.length ? `<div style="color:var(--text-muted);">План на сегодня пока пуст.</div>` : ""}
-    `;
+  if (virtualOnly.length) {
+    bodyHtml = virtualOnly.map(it => `<div style="padding:2px 0; font-size:12px; color:var(--text-muted);">• ${it.time ? `<strong>${it.time}</strong> — ` : ""}${escapeHtml(it.name)}</div>`).join("");
+  } else if (!(state.tasks || []).some(t => t.date === ds)) {
+    bodyHtml = `<div style="font-size:12px; color:var(--text-muted);">${ds > td ? "На этот день дел пока не запланировано." : "За этот день дел нет."}</div>`;
   }
 
   const medsHtml = activeMeds.length
@@ -312,41 +319,47 @@ function renderWeeklyStats() {
     if (typeof renderProgressCalendar === "function") renderProgressCalendar();
   };
 
+  function formatShortDdMm(ds) {
+    if (!ds || ds.length < 10) return "";
+    return `${ds.slice(8, 10)}.${ds.slice(5, 7)}`;
+  }
+
   function enhanceSummaryCalendar() {
     const td = todayStr();
     const grid = document.getElementById("progress-calendar");
     if (grid) {
-      // Highlight today's cell clearly
-      grid.querySelectorAll(".month-day").forEach(cell => {
+      grid.querySelectorAll(".cal-cell").forEach(cell => {
         const oc = cell.getAttribute("onclick") || "";
         if (oc.includes(`'${td}'`)) cell.classList.add("is-today-cell");
       });
     }
 
-    // Add quick "Сегодня" button in calendar controls if viewing another month/day
+    // Dynamic current-date button (e.g. "23.12") instead of "Сегодня"
     const calLbl = document.getElementById("cal-month-label");
-    if (calLbl && calLbl.parentNode && !document.getElementById("btn-sumcal-today")) {
-      const btn = document.createElement("button");
-      btn.id = "btn-sumcal-today";
-      btn.type = "button";
-      btn.className = "btn btn-ghost btn-pill";
-      btn.style.cssText = "font-size:10px; padding:3px 7px;";
-      btn.textContent = "Сегодня";
-      btn.onclick = (e) => { e.stopPropagation(); window.jumpSummaryCalendarToToday(); };
-      calLbl.parentNode.appendChild(btn);
+    if (calLbl && calLbl.parentNode) {
+      let btn = document.getElementById("btn-sumcal-today");
+      if (!btn) {
+        btn = document.createElement("button");
+        btn.id = "btn-sumcal-today";
+        btn.type = "button";
+        btn.className = "btn btn-ghost btn-pill";
+        btn.style.cssText = "font-size:11.5px; font-weight:700; padding:4px 9px; letter-spacing:0.2px;";
+        btn.title = "Перейти к сегодняшнему дню";
+        btn.onclick = (e) => { e.stopPropagation(); window.jumpSummaryCalendarToToday(); };
+        calLbl.parentNode.appendChild(btn);
+      }
+      btn.textContent = formatShortDdMm(td);
     }
 
-    // Enhance #calendar-day-detail with interactive task rows + delete buttons + conditional shift button
     const box = document.getElementById("calendar-day-detail");
-    const ds = (typeof selectedCalDay === "string" && selectedCalDay) ? selectedCalDay : td;
-    if (!box || !state) return;
+    const ds = (typeof selectedCalDay === "string" && selectedCalDay) ? selectedCalDay : null;
+    if (!box || !state || !ds) return;
 
     const dayTasks = (state.tasks || []).filter(t => t.date === ds);
     const layers = state.calLayers || {};
     const finOn = !(state.sectionConfig && state.sectionConfig.nav && state.sectionConfig.nav.finance === false);
     const shiftsVisible = finOn && layers.shifts !== false;
 
-    // Hide "Отметить смену" / "Убрать смену" button if shifts layer is off
     box.querySelectorAll("button").forEach(b => {
       const oc = b.getAttribute("onclick") || "";
       if (oc.includes("toggleWorkShift") && !shiftsVisible) {
@@ -354,7 +367,6 @@ function renderWeeklyStats() {
       }
     });
 
-    // Inject interactive list of tasks with delete buttons for the selected day
     let listEl = document.getElementById("cal-day-tasks-interactive");
     if (!listEl) {
       listEl = document.createElement("div");
@@ -367,13 +379,21 @@ function renderWeeklyStats() {
 
     if (dayTasks.length) {
       listEl.innerHTML = dayTasks.map(t => {
+        const isFailed = !!t.failed && !t.done;
         const repBadge = ((t.repeat && t.repeat !== "none") || t.repKey || t.recId) ? ` <span class="tag-pill" style="font-size:9.5px;">повтор</span>` : "";
         return `
           <div class="cal-day-task-row">
-            <span style="flex:1; min-width:0; ${t.done ? 'text-decoration:line-through; color:var(--text-muted);' : ''}">
-              ${t.done ? "✓ " : (t.failed ? "✕ " : "• ")}${t.time ? t.time + " " : ""}${escapeHtml(t.name)}${repBadge}
-            </span>
-            <button type="button" class="mini-icon" style="width:24px; height:24px; font-size:11px;" title="Удалить задачу" onclick="deleteTaskFromCalendar('${t.id}', '${ds}')">✕</button>
+            <div style="display:flex; align-items:center; gap:7px; flex:1; min-width:0; cursor:pointer;" onclick="toggleTask(${t.id})">
+              <div class="chk ${t.done ? "done" : (isFailed ? "failed" : "")}" style="width:18px; height:18px; font-size:11px; flex-shrink:0;">${t.done ? "✓" : (isFailed ? "✕" : "")}</div>
+              <span style="flex:1; min-width:0; ${(t.done || isFailed) ? "text-decoration:line-through; color:var(--text-muted);" : ""}">
+                ${t.time ? `<strong style="font-size:11px;">${t.time}</strong> ` : ""}${escapeHtml(t.name)}${repBadge}
+              </span>
+            </div>
+            <div style="display:flex; gap:4px; flex-shrink:0;">
+              <button type="button" class="mini-icon" style="width:26px; height:26px; font-size:11px;" title="Перенести" onclick="openTaskRescheduleModal('${t.id}', '${ds}')">→</button>
+              <button type="button" class="mini-icon" style="width:26px; height:26px; font-size:11px;" title="Редактировать" onclick="openTaskModal(${t.id})">✎</button>
+              <button type="button" class="mini-icon" style="width:26px; height:26px; font-size:11px;" title="Удалить задачу" onclick="deleteTaskFromCalendar('${t.id}', '${ds}')">✕</button>
+            </div>
           </div>
         `;
       }).join("");
@@ -383,6 +403,81 @@ function renderWeeklyStats() {
 
     if (typeof window.syncModuleVisibility === "function") window.syncModuleVisibility();
   }
+
+  // Collapse selected calendar day when tapping outside the calendar card (ignoring scroll drags)
+  let _calTapStartX = 0, _calTapStartY = 0;
+  document.addEventListener("pointerdown", (e) => {
+    _calTapStartX = e.clientX;
+    _calTapStartY = e.clientY;
+  }, { passive: true });
+  document.addEventListener("click", (e) => {
+    if (!selectedCalDay) return;
+    if (Math.hypot(e.clientX - _calTapStartX, e.clientY - _calTapStartY) > 10) return;
+    if (document.querySelector(".modal-backdrop.show")) return;
+    const calCard = document.getElementById("acc-calendar");
+    if (calCard && !calCard.contains(e.target)) {
+      selectedCalDay = null;
+      const det = document.getElementById("calendar-day-detail");
+      if (det) { det.innerHTML = ""; det.style.display = "none"; }
+      document.querySelectorAll("#progress-calendar .cal-cell.selected-day").forEach((el) => el.classList.remove("selected-day"));
+    }
+  });
+
+  // Variable reschedule modal (Next Day OR Specific Date & Time)
+  let _reschedTaskId = null;
+  let _reschedFromDs = null;
+
+  window.openTaskRescheduleModal = function (taskId, fromDs) {
+    const t = (state.tasks || []).find(x => String(x.id) === String(taskId));
+    if (!t) return;
+    _reschedTaskId = t.id;
+    _reschedFromDs = fromDs || t.date || todayStr();
+
+    const nextDs = addDaysToStr(_reschedFromDs, 1);
+    const titleEl = document.getElementById("rs-task-name");
+    const nextBtn = document.getElementById("rs-btn-next-day");
+    const dInp = document.getElementById("rs-date-input");
+    const tWrap = document.getElementById("rs-time-wrap");
+    const tInp = document.getElementById("rs-time-input");
+
+    if (titleEl) titleEl.textContent = t.name;
+    if (nextBtn) nextBtn.textContent = `На следующий день (${formatShortDdMm(nextDs)})`;
+    if (dInp) dInp.value = nextDs;
+    if (tInp) tInp.value = t.time || "";
+    if (tWrap) tWrap.style.display = "block";
+    openModal("modal-reschedule-task");
+  };
+
+  window.confirmRescheduleNextDay = function () {
+    const t = (state.tasks || []).find(x => String(x.id) === String(_reschedTaskId));
+    if (!t) return closeModal("modal-reschedule-task");
+    const nextDs = addDaysToStr(_reschedFromDs || t.date || todayStr(), 1);
+    t.date = nextDs;
+    t.failed = false;
+    t.postpones = (t.postpones || 0) + 1;
+    saveState();
+    closeModal("modal-reschedule-task");
+    renderAll();
+    if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+    showToast(`Перенесено на ${formatShortDdMm(nextDs)}`);
+  };
+
+  window.confirmRescheduleCustom = function () {
+    const t = (state.tasks || []).find(x => String(x.id) === String(_reschedTaskId));
+    if (!t) return closeModal("modal-reschedule-task");
+    const newDate = (document.getElementById("rs-date-input")?.value || "").trim();
+    const newTime = (document.getElementById("rs-time-input")?.value || "").trim();
+    if (!newDate) return uiAlert("Выберите дату переноса.");
+    t.date = newDate;
+    t.time = newTime;
+    t.failed = false;
+    t.postpones = (t.postpones || 0) + 1;
+    saveState();
+    closeModal("modal-reschedule-task");
+    renderAll();
+    if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+    showToast(`Перенесено на ${formatShortDdMm(newDate)}${newTime ? " в " + newTime : ""}`);
+  };
 
 
   TodayScreen.after(function () {

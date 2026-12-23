@@ -14,7 +14,7 @@ let bndFilterCat = "Все";
 let curTxType = "expense";
 let selectedTxCat = "Продукты";
 let calViewDate = new Date();
-let selectedCalDay = todayStr();
+let selectedCalDay = null;
 let cycleViewDate = new Date();
 let selectedCycleDayStr = todayStr();
 let finViewDate = new Date();
@@ -206,6 +206,7 @@ function defaultState() {
     initialBalance: 0,
     foodLog: [],
     customFoods: [],
+    customDishes: [],
     recentFoods: [],
     workouts: [],
     customWorkouts: [],
@@ -314,7 +315,7 @@ function mergeWithDefaults(raw) {
   m.salaryConfig = Object.assign({}, base.salaryConfig, (raw && raw.salaryConfig) || {});
   m.initialBalance = (raw && typeof raw.initialBalance === "number") ? raw.initialBalance : 0;
   if (m.theme === "espresso") m.theme = "oatmeal";
-  ["movies","reminders","workShifts","foodLog","customFoods","recentFoods","workouts","customWorkouts","recentWorkouts","calendarRhythms","birthdays","salaryRules","finForecast","finPlans","wishlists","vaultItems","brainDump","dayTemplates","medications","transactions","habits","bundles","tasks","recurring","vuz","ruVocab","books","doctors","quests","orientirs"].forEach(arrKey => {
+  ["movies","reminders","workShifts","foodLog","customFoods","customDishes","recentFoods","workouts","customWorkouts","recentWorkouts","calendarRhythms","birthdays","salaryRules","finForecast","finPlans","wishlists","vaultItems","brainDump","dayTemplates","medications","transactions","habits","bundles","tasks","recurring","vuz","ruVocab","books","doctors","quests","orientirs"].forEach(arrKey => {
     if (!Array.isArray(m[arrKey])) m[arrKey] = [];
   });
   if (!m.stepsHistory || typeof m.stepsHistory !== "object") m.stepsHistory = {};
