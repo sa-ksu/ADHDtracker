@@ -340,11 +340,23 @@ async function deleteVaultItem(id) {
 }
 
 function updateBackupStatusUI() {
-  const dot = document.getElementById("settings-backup-dot");
+  const headerDot = document.getElementById("settings-backup-dot");
+  const tabDataDot = document.getElementById("tab-dot-data");
+  const backupCardDot = document.getElementById("backup-card-dot");
+  const tabGenDot = document.getElementById("tab-dot-general");
+  const updCardDot = document.getElementById("update-card-dot");
   const lbl = document.getElementById("backup-status-label");
-  const last = state.lastBackupDate;
-  const stale = !last || diffDaysStr(last, todayStr()) >= 7;
-  if (dot) dot.style.display = stale ? "block" : "none";
+
+  const last = state && state.lastBackupDate;
+  const backupStale = !last || diffDaysStr(last, todayStr()) >= 7;
+  const hasUpdate = !!window._hasAppUpdateAvailable;
+
+  if (tabDataDot) tabDataDot.style.display = backupStale ? "block" : "none";
+  if (backupCardDot) backupCardDot.style.display = backupStale ? "inline-block" : "none";
+  if (tabGenDot) tabGenDot.style.display = hasUpdate ? "block" : "none";
+  if (updCardDot) updCardDot.style.display = hasUpdate ? "inline-block" : "none";
+  if (headerDot) headerDot.style.display = (backupStale || hasUpdate) ? "block" : "none";
+
   if (lbl) {
     lbl.textContent = last
       ? `Резервная копия JSON (последняя: ${last})`

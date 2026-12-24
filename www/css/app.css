@@ -1880,3 +1880,27 @@ body.no-budget-widget .today-ring-grid-single { grid-template-columns:1fr !impor
   border-radius: 50%;
   flex-shrink: 0;
 }
+
+/* ==================== V2.13.2: ТОЧЕЧНЫЕ ИНДИКАТОРЫ В ПРОФИЛЕ ==================== */
+.has-tab-dot {
+  position: relative;
+}
+.tab-alert-dot {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--danger);
+  display: none;
+  pointer-events: none;
+}
+.inline-alert-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--danger);
+  display: none;
+  flex-shrink: 0;
+}
