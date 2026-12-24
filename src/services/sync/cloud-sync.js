@@ -3,7 +3,7 @@
  * проверка обновлений и единая точка старта приложения (bootstrapApp).
  */
 (function() {
-  const APP_VERSION = "2.13.1";
+  const APP_VERSION = "2.13.2";
   const VERSION_JSON_URLS = [
     "https://raw.githubusercontent.com/sa-ksu/ADHDtracker/main/version.json",
     "https://raw.githubusercontent.com/sa-ksu/AHDHtracker/main/version.json"
@@ -516,7 +516,9 @@
           if (n) n.textContent = info.notes || "Новая версия Трекер2000 готова к установке";
           if (l) l.href = dlUrl;
           if (b) b.classList.add("show");
+          window._hasAppUpdateAvailable = true;
           syncHeaderUpdateBtn();
+          if (typeof updateBackupStatusUI === "function") updateBackupStatusUI();
           if (statusEl) statusEl.innerHTML = `Есть v${escapeHtml(info.version)} — <a href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener" style="color:var(--accent-soft); font-weight:700;">скачать APK</a>`;
           if (manual) showToast(`Доступна версия v${info.version}`);
         } else {

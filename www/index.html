@@ -1043,11 +1043,11 @@
       <button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-settings')">✕</button>
     </div>
     <div class="pill-row settings-tabs-row">
-      <button type="button" class="seg-pill active" id="set-tab-general" onclick="switchSettingsTab('general')">Профиль</button>
+      <button type="button" class="seg-pill active has-tab-dot" id="set-tab-general" onclick="switchSettingsTab('general')">Профиль<span class="tab-alert-dot" id="tab-dot-general"></span></button>
       <button type="button" class="seg-pill" id="set-tab-helper" onclick="switchSettingsTab('helper')">Помощник</button>
       <button type="button" class="seg-pill" id="set-tab-themes" onclick="switchSettingsTab('themes')">Темы</button>
       <button type="button" class="seg-pill" id="set-tab-vault" onclick="switchSettingsTab('vault')">Сейф</button>
-      <button type="button" class="seg-pill" id="set-tab-data" onclick="switchSettingsTab('data')">Данные</button>
+      <button type="button" class="seg-pill has-tab-dot" id="set-tab-data" onclick="switchSettingsTab('data')">Данные<span class="tab-alert-dot" id="tab-dot-data"></span></button>
     </div>
 
     <!-- ВКЛАДКА 1: ПРОФИЛЬ -->
@@ -1112,7 +1112,7 @@
       <div class="sub-card" style="margin-bottom:12px; padding:9px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <div style="min-width:0; flex:1;">
           <div style="font-weight:700; font-size:12.5px;">Обновление приложения</div>
-          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.13.1</div>
+          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.13.2</div>
         </div>
         <button type="button" class="btn btn-ghost btn-pill" onclick="checkForAppUpdate(true)">Проверить</button>
       </div>
@@ -1230,7 +1230,7 @@
     <!-- ВКЛАДКА 5: ДАННЫЕ -->
     <div id="set-pane-data" class="settings-pane-scroll" style="display:none;">
       <div class="sub-card" style="margin-bottom:12px;">
-        <div style="font-weight:700; font-size:13px; margin-bottom:4px;">Резервные копии и перенос</div>
+        <div style="font-weight:700; font-size:13px; margin-bottom:4px; display:flex; align-items:center; gap:6px;"><span>Резервные копии и перенос</span><span class="inline-alert-dot" id="backup-card-dot"></span></div>
         <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:10px; line-height:1.45;">
           Файл сохраняется локально на ваше устройство или в ваше личное облако. Для автоматической синхронизации между устройствами используется ваш облачный аккаунт Supabase.
         </div>

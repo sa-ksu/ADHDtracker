@@ -1938,8 +1938,12 @@ function renderToday() {
 
   const td = todayStr();
   const nowTime = new Date().toTimeString().slice(0, 5);
-  const todayTasks = state.tasks.filter(t => t.date === td);
+  const allTodayTasks = state.tasks.filter(t => t.date === td);
+  const todayTasks = allTodayTasks.filter(t => !t.hidden);
   todayTasks.sort((a, b) => {
+    const aClosed = !!(a.done || a.failed);
+    const bClosed = !!(b.done || b.failed);
+    if (aClosed !== bClosed) return aClosed ? 1 : -1;
     if (a.done !== b.done) return a.done ? 1 : -1;
     if (a.time && b.time) return a.time.localeCompare(b.time);
     if (a.time && !b.time) return -1;
@@ -1947,8 +1951,8 @@ function renderToday() {
     return 0;
   });
 
-  const done = todayTasks.filter(t => t.done).length;
-  const total = todayTasks.length;
+  const done = allTodayTasks.filter(t => t.done).length;
+  const total = allTodayTasks.length;
   const pct = total ? Math.round((done / total) * 100) : 0;
 
   document.getElementById("day-pct").textContent = pct + "%";
@@ -2025,7 +2029,7 @@ function renderToday() {
           <div style="display:flex; gap:5px;">
             <button class="mini-icon" onclick="openTaskModal(${t.id})" title="Редактировать">✎</button>
             <button class="mini-icon" onclick="postponeTask(${t.id})" title="Перенести на завтра">→</button>
-            <button class="mini-icon" style="${isFailed ? "border-color:var(--danger); color:var(--danger);" : ""}" onclick="dismissOrDeleteTask(${t.id})" title="${t.highEnergy ? "Убрать в запас" : (isFailed ? "Вернуть в план" : "Отметить как невыполненное")}">✕</button>
+            <button class="mini-icon" style="${isFailed ? "border-color:var(--danger); color:var(--danger);" : ""}" onclick="dismissOrDeleteTask(${t.id})" title="${t.highEnergy ? "Убрать в запас" : (isFailed ? "Скрыть из списка" : "Отметить как невыполненное")}">✕</button>
           </div>
         </div>
       `}).join("");
@@ -2054,6 +2058,7 @@ function toggleTask(id) {
   if (!t.done && (!t.pts || t.pts <= 0)) {
     t.done = true;
     t.failed = false;
+    t.hidden = false;
     recordHistoryDay(0, 1);
     saveState(); renderAll();
     const td = todayStr();
@@ -2066,6 +2071,7 @@ function toggleTask(id) {
   if (!t.done) {
     t.done = true;
     t.failed = false;
+    t.hidden = false;
     if (t.doctorLink) {
       const doc = state.doctors.find(d => d.id === t.doctorLink.docId);
       const grp = doc && doc.groups && doc.groups[t.doctorLink.gIdx];
@@ -2100,16 +2106,26 @@ function dismissOrDeleteTask(id) {
   if (t.highEnergy) {
     t.date = "";
     t.failed = false;
+    t.hidden = false;
     saveState(); renderToday();
     showToast("Задача убрана в запас");
     return;
   }
-  t.failed = !t.failed;
-  if (t.failed) t.done = false;
-  saveState();
-  renderAll();
-  if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
-  showToast(t.failed ? "Отмечено как невыполненное" : "Возвращено в план");
+  if (!t.failed) {
+    t.failed = true;
+    t.done = false;
+    t.hidden = false;
+    saveState();
+    renderAll();
+    if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+    showToast("Отмечено как невыполненное (повторный ✕ скроет из списка)");
+  } else {
+    t.hidden = true;
+    saveState();
+    renderAll();
+    if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+    showToast("Скрыто из списка на сегодня (осталось в календаре)");
+  }
 }
 
 function deleteTaskFromModal() {
@@ -10915,11 +10931,23 @@ async function deleteVaultItem(id) {
 }
 
 function updateBackupStatusUI() {
-  const dot = document.getElementById("settings-backup-dot");
+  const headerDot = document.getElementById("settings-backup-dot");
+  const tabDataDot = document.getElementById("tab-dot-data");
+  const backupCardDot = document.getElementById("backup-card-dot");
+  const tabGenDot = document.getElementById("tab-dot-general");
+  const updCardDot = document.getElementById("update-card-dot");
   const lbl = document.getElementById("backup-status-label");
-  const last = state.lastBackupDate;
-  const stale = !last || diffDaysStr(last, todayStr()) >= 7;
-  if (dot) dot.style.display = stale ? "block" : "none";
+
+  const last = state && state.lastBackupDate;
+  const backupStale = !last || diffDaysStr(last, todayStr()) >= 7;
+  const hasUpdate = !!window._hasAppUpdateAvailable;
+
+  if (tabDataDot) tabDataDot.style.display = backupStale ? "block" : "none";
+  if (backupCardDot) backupCardDot.style.display = backupStale ? "inline-block" : "none";
+  if (tabGenDot) tabGenDot.style.display = hasUpdate ? "block" : "none";
+  if (updCardDot) updCardDot.style.display = hasUpdate ? "inline-block" : "none";
+  if (headerDot) headerDot.style.display = (backupStale || hasUpdate) ? "block" : "none";
+
   if (lbl) {
     lbl.textContent = last
       ? `Резервная копия JSON (последняя: ${last})`
