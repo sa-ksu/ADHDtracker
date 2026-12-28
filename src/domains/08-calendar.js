@@ -204,7 +204,7 @@ function selectCalendarDay(ds, silent = false) {
       <div style="display:flex; gap:4px; flex-wrap:wrap;">
         ${isShiftDay ? `<span class="tag-pill" style="border-color:var(--shift-border); color:var(--shift-text); background:var(--shift-bg);">Смена</span>` : ""}
         <span class="tag-pill">${cInfo.day}д · ${cInfo.phase}</span>
-        <span class="tag-pill">${h.pts || 0} б.</span>
+        ${isFarmModeOn() ? `<span class="tag-pill pts-hide-when-no-farm">${h.pts || 0} б.</span>` : ""}
       </div>
     </div>
     ${bodyHtml}
@@ -246,7 +246,7 @@ function renderWeeklyStats() {
     sumPts += h.pts; sumTasks += h.tasksDone; sumExp += exp;
     days.push({ label: ds.slice(8), pts: h.pts });
   }
-  document.getElementById("weekly-mini-summary").textContent = `+${formatPts(sumPts)} б. · Дел: ${sumTasks} ▾`;
+  document.getElementById("weekly-mini-summary").textContent = isFarmModeOn() ? `+${formatPts(sumPts)} б. · Дел: ${sumTasks} ▾` : `Дел: ${sumTasks} ▾`;
   const maxP = Math.max(25, ...days.map(x => x.pts));
   document.getElementById("weekly-stats-box").innerHTML = `
     <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:6px; text-align:center; margin-bottom:10px;">

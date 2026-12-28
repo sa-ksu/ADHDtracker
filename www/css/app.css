@@ -1139,8 +1139,12 @@ select option,
 /* Hide all points UI when Farm (points) module is disabled */
 body.no-farm-mode #header-points-pill,
 body.no-farm-mode #budget-badge,
+body.no-farm-mode #btn-claim-budget,
+body.no-farm-mode #btn-claim-kcal-bonus,
+body.no-farm-mode #steps-points-badge,
 body.no-farm-mode .pts-hide-when-no-farm,
-body.no-farm-mode #nt-pts-wrap {
+body.no-farm-mode #nt-pts-wrap,
+body.no-farm-mode #rec-pts {
   display: none !important;
 }
 

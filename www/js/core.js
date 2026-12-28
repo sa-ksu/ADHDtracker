@@ -78,6 +78,10 @@ function fmtDdMm(ds) {
   return `${ds.slice(8, 10)}.${ds.slice(5, 7)}`;
 }
 
+function isFarmModeOn() {
+  return !(typeof state !== "undefined" && state && state.sectionConfig && state.sectionConfig.nav && state.sectionConfig.nav.farm === false);
+}
+
 // ==================== 1. 10 THEMES & CORE DATASETS ====================
 const THEMES_META = [
   { id: "mist", name: "Ледяной туман", bg: "#0b1e28", card: "#14303f", acc: "#d1dee4", sub: "Холодные голубые подтоны", light: false },
@@ -1645,7 +1649,7 @@ function processButlerInputOffline() {
   matchedTasks.forEach(t => {
     t.done = true;
     totalPts += t.pts;
-    labels.push(`${t.name} (+${t.pts} б.)`);
+    labels.push(isFarmModeOn() ? `${t.name} (+${t.pts} б.)` : t.name);
     recordHistoryDay(t.pts, 1);
     state.pointsLog.unshift({ id: Date.now() + Math.random(), date: td, time: new Date().toTimeString().slice(0, 5), type: "earn", pts: t.pts, label: t.name, taskId: t.id });
   });
@@ -1653,7 +1657,7 @@ function processButlerInputOffline() {
   matched.forEach(h => {
     if (matchedTasks.some(t => t.name.toLowerCase().includes(h.name.toLowerCase()))) return;
     totalPts += h.pts;
-    labels.push(`${h.name} (+${h.pts} б.)`);
+    labels.push(isFarmModeOn() ? `${h.name} (+${h.pts} б.)` : h.name);
     recordHistoryDay(h.pts, 0);
     advanceLinkedQuests(h.id, null, 1);
     state.pointsLog.unshift({ id: Date.now() + Math.random(), date: td, time: new Date().toTimeString().slice(0, 5), type: "earn", pts: h.pts, label: h.name, habitId: h.id });
@@ -1661,7 +1665,7 @@ function processButlerInputOffline() {
 
   state.points = formatPts(state.points + totalPts);
   const reply = labels.length
-    ? `Зафиксировано, ${addr}: ${labels.join(", ")}. Итого +${formatPts(totalPts)} б.`
+    ? (isFarmModeOn() ? `Зафиксировано, ${addr}: ${labels.join(", ")}. Итого +${formatPts(totalPts)} б.` : `Зафиксировано, ${addr}: ${labels.join(", ")}.`)
     : `Записано, ${addr}, но совпадений с пунктами фарма не нашлось. Попробуй назвать действие короче (например: «зал», «посуда», «мусор», «зубы»).`;
 
   const rb = document.getElementById("bc-reply-box"); if (rb) rb.textContent = reply; else appendButlerChatBubble("bot", reply);
@@ -1864,15 +1868,15 @@ function openTaskModalForPlannerDate() {
 
 function sortPlannerTasks(list) {
   return list.slice().sort((a, b) => {
-    const aClosed = !!(a.done || a.failed);
-    const bClosed = !!(b.done || b.failed);
-    if (aClosed !== bClosed) return aClosed ? 1 : -1;
-    if (a.done !== b.done) return a.done ? 1 : -1;
     const aHasOrd = typeof a.sortOrder === "number";
     const bHasOrd = typeof b.sortOrder === "number";
     if (aHasOrd && bHasOrd && a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
     if (aHasOrd && !bHasOrd) return -1;
     if (!aHasOrd && bHasOrd) return 1;
+    const aClosed = !!(a.done || a.failed);
+    const bClosed = !!(b.done || b.failed);
+    if (aClosed !== bClosed) return aClosed ? 1 : -1;
+    if (a.done !== b.done) return a.done ? 1 : -1;
     if (a.time && b.time) return a.time.localeCompare(b.time);
     if (a.time && !b.time) return -1;
     if (!a.time && b.time) return 1;
@@ -1961,21 +1965,7 @@ function renderToday() {
   const allTodayTasks = state.tasks.filter(t => t.date === td);
   const allPlannerTasks = state.tasks.filter(t => t.date === pDate);
   const todayTasks = allPlannerTasks.filter(t => !t.hidden);
-  todayTasks.sort((a, b) => {
-    const aClosed = !!(a.done || a.failed);
-    const bClosed = !!(b.done || b.failed);
-    if (aClosed !== bClosed) return aClosed ? 1 : -1;
-    if (a.done !== b.done) return a.done ? 1 : -1;
-    const aHasOrd = typeof a.sortOrder === "number";
-    const bHasOrd = typeof b.sortOrder === "number";
-    if (aHasOrd && bHasOrd && a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
-    if (aHasOrd && !bHasOrd) return -1;
-    if (!aHasOrd && bHasOrd) return 1;
-    if (a.time && b.time) return a.time.localeCompare(b.time);
-    if (a.time && !b.time) return -1;
-    if (!a.time && b.time) return 1;
-    return 0;
-  });
+  todayTasks.splice(0, todayTasks.length, ...sortPlannerTasks(todayTasks));
 
   const done = allTodayTasks.filter(t => t.done).length;
   const total = allTodayTasks.length;
@@ -2044,15 +2034,15 @@ function renderToday() {
         const isFailed = !!t.failed && !t.done;
         const overdue = isPlannerToday && !t.done && !isFailed && t.time && t.time < nowTime;
         return `
-        <div class="task-row" id="trow-${t.id}" data-task-id="${t.id}" data-closed="${(t.done || isFailed) ? "1" : "0"}" ontouchstart="tTouchStart(event,${t.id})" ontouchend="tTouchEnd(event,${t.id})">
-          ${(!t.done && !isFailed) ? `<span class="task-drag-handle" title="Перетащить">⋮⋮</span>` : ""}
+        <div class="task-row" id="trow-${t.id}" data-task-id="${t.id}" ontouchstart="tTouchStart(event,${t.id})" ontouchend="tTouchEnd(event,${t.id})">
+          <span class="task-drag-handle" title="Перетащить">⋮⋮</span>
           <div class="task-left" onclick="toggleTask(${t.id})">
             <div class="chk ${t.done ? "done" : (isFailed ? "failed" : "")}">${t.done ? "✓" : (isFailed ? "✕" : "")}</div>
             <div style="min-width:0;">
               <div class="task-name ${t.done ? "done" : (isFailed ? "failed" : "")}">${escapeHtml(t.name)}</div>
               <div class="task-meta">
-                ${t.time ? `<span class="tag-pill ${overdue ? 'time-overdue' : ''}">${t.time}</span>` : ""}
-                ${isFailed ? `<span class="tag-pill" style="color:var(--danger); border-color:var(--danger);">не выполнено</span>` : `<span>+${t.pts} б.</span>`}
+                ${t.time ? `<span class="tag-pill ${overdue ? 'time-overdue' : ''}">${t.time}${t.remindBefore > 0 ? " (" + formatRemindShort(t.remindBefore) + ")" : ""}</span>` : ""}
+                ${isFailed ? `<span class="tag-pill" style="color:var(--danger); border-color:var(--danger);">не выполнено</span>` : (isFarmModeOn() ? `<span class="pts-hide-when-no-farm">+${t.pts} б.</span>` : "")}
                 ${t.highEnergy ? `<span class="tag-pill">⚡ На высокую энергию</span>` : ""}
                 ${t.postpones ? `<span class="tag-pill">перенос: ${t.postpones}</span>` : ""}
               </div>
@@ -2066,14 +2056,15 @@ function renderToday() {
         </div>
       `}).join("");
       const recHtml = virtualRecs.map(r => `
-        <div class="task-row" style="opacity:0.85;">
+        <div class="task-row" data-rec-id="${r.id}" data-rec-date="${pDate}">
+          <span class="task-drag-handle" title="Перетащить">⋮⋮</span>
           <div class="task-left" onclick="completeRecurringForDate(${r.id}, '${pDate}')">
             <div class="chk"></div>
             <div style="min-width:0;">
               <div class="task-name">↻ ${escapeHtml(r.name)}</div>
               <div class="task-meta">
                 ${r.time ? `<span class="tag-pill">${r.time}</span>` : ""}
-                <span>+${r.pts || 3} б. · регулярное</span>
+                ${isFarmModeOn() ? `<span class="pts-hide-when-no-farm">+${r.pts || 3} б. · </span>` : ""}<span>регулярное</span>
               </div>
             </div>
           </div>
@@ -2202,7 +2193,7 @@ function postponeTask(id) {
   t.pts = formatPts(Math.max(0.5, t.pts / 2));
   t.date = addDaysToStr(t.date || (typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr()), 1);
   saveState(); renderToday();
-  showToast(`Перенесено на завтра (награда ${t.pts} б.)`);
+  showToast(isFarmModeOn() ? `Перенесено на завтра (награда ${t.pts} б.)` : "Перенесено на завтра");
   const _pt = state.tasks.find(x => x.id === id);
   if (_pt && typeof window.triggerButlerEvent === "function") window.triggerButlerEvent("task_postponed", { name: _pt.name, targetDate: _pt.date });
 }
@@ -2540,7 +2531,7 @@ function claimBudgetBonus() {
           <div class="sub-card" style="padding:16px; border-color:var(--accent-soft);">
             <div style="font-size:10.5px; color:var(--accent-soft); font-weight:700; text-transform:uppercase; margin-bottom:6px;">Задача ${currentFocusIdx + 1} из ${nonMedPending.length}</div>
             <div style="font-size:16px; font-weight:800; margin-bottom:6px;">${escapeHtml(chosen.name)}</div>
-            <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:12px;">${chosen.time ? "Ко времени: " + chosen.time + " · " : ""}${chosen.pts ? "+" + formatPts(chosen.pts) + " б." : "Без баллов"}</div>
+            <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:12px;">${chosen.time ? "Ко времени: " + chosen.time : ""}${isFarmModeOn() && chosen.pts ? (chosen.time ? " · " : "") + "+" + formatPts(chosen.pts) + " б." : ""}</div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
               <button type="button" class="btn" onclick="toggleTask(${chosen.id}); rerollSingleFocusTask(true);">Выполнить</button>
               <button type="button" class="btn btn-ghost" onclick="rerollSingleFocusTask(false)">Следующее →</button>
@@ -2663,7 +2654,7 @@ function claimBudgetBonus() {
 
 })();
 
-// --- Прямое перетаскивание задач в «Плане на сегодня» (touch + mouse для Android WebView) ---
+// --- Прямое перетаскивание любых задач в «Плане на сегодня» (без ограничений) ---
 (function () {
   let _taskDragBound = false;
 
@@ -2702,8 +2693,8 @@ function claimBudgetBonus() {
       if (ev.type === "mousedown" && ev.button !== 0) return;
       if (ev.touches && ev.touches.length > 1) return;
       if (ev.target.closest("button, .chk, input, a")) return;
-      const row = ev.target.closest(".task-row[data-task-id]");
-      if (!row || row.dataset.closed === "1") return;
+      const row = ev.target.closest(".task-row");
+      if (!row || (!row.dataset.taskId && !row.dataset.recId)) return;
 
       const pt = getPoint(ev);
       startX = pt.x;
@@ -2716,7 +2707,7 @@ function claimBudgetBonus() {
         return;
       }
 
-      holdTimer = setTimeout(() => activateDrag(row), 300);
+      holdTimer = setTimeout(() => activateDrag(row), 280);
     };
 
     const onMove = (ev) => {
@@ -2734,9 +2725,7 @@ function claimBudgetBonus() {
       if (pt.y < 90) window.scrollBy(0, -10);
       else if (pt.y > window.innerHeight - 100) window.scrollBy(0, 10);
 
-      const rows = [...listEl.querySelectorAll('.task-row[data-task-id][data-closed="0"]')]
-        .filter((r) => r !== draggingRow);
-
+      const rows = [...listEl.querySelectorAll(".task-row")].filter((r) => r !== draggingRow);
       for (const target of rows) {
         const rect = target.getBoundingClientRect();
         const midY = rect.top + rect.height / 2;
@@ -2759,13 +2748,45 @@ function claimBudgetBonus() {
       draggingRow = null;
       window._taskDragActive = false;
 
-      const orderedIds = [...listEl.querySelectorAll('.task-row[data-task-id][data-closed="0"]')]
-        .map((r) => r.dataset.taskId);
-      orderedIds.forEach((idStr, idx) => {
-        const t = (state.tasks || []).find((x) => String(x.id) === idStr);
-        if (t) t.sortOrder = idx + 1;
+      const allRows = [...listEl.querySelectorAll(".task-row")];
+      const pDate = typeof getPlannerDate === "function" ? getPlannerDate() : todayStr();
+
+      allRows.forEach((row, idx) => {
+        const ord = idx + 1;
+        if (row.dataset.taskId) {
+          const t = (state.tasks || []).find((x) => String(x.id) === row.dataset.taskId);
+          if (t) t.sortOrder = ord;
+        } else if (row.dataset.recId) {
+          // Materialize virtual recurring task for this date so its custom position persists!
+          const r = (state.recurring || []).find((x) => String(x.id) === row.dataset.recId);
+          const ds = row.dataset.recDate || pDate;
+          if (r) {
+            let t = (state.tasks || []).find((x) => x.date === ds && x.recId === r.id);
+            if (!t) {
+              t = {
+                id: Date.now() + Math.random(),
+                recId: r.id,
+                name: r.name,
+                pts: r.pts || 3,
+                done: false,
+                date: ds,
+                time: r.time || "",
+                highEnergy: false,
+                postpones: 0,
+                sortOrder: ord
+              };
+              state.tasks.push(t);
+            } else {
+              t.sortOrder = ord;
+            }
+            row.dataset.taskId = String(t.id);
+            delete row.dataset.recId;
+          }
+        }
       });
+
       saveState();
+      renderToday();
       showToast("Порядок задач сохранён");
       setTimeout(() => { suppressClick = false; }, 160);
     };
@@ -2823,7 +2844,7 @@ function renderRecurringList() {
             <strong style="font-size:12.5px; color:var(--accent-soft);">${dayNames[d]}</strong>
             <span class="tag-pill">${items.length} дел</span>
           </div>
-          ${items.length ? items.map(it => `<div style="font-size:11.5px; display:flex; justify-content:space-between; padding:2px 0;"><span>• ${escapeHtml(it.name)} (+${it.pts} б.)</span><span style="cursor:pointer; color:var(--text-muted);" onclick="openRecurringModal(${it.id})">✎</span></div>`).join("") : `<div style="font-size:11px; color:var(--text-muted);">Свободный день</div>`}
+          ${items.length ? items.map(it => `<div style="font-size:11.5px; display:flex; justify-content:space-between; padding:2px 0;"><span>• ${escapeHtml(it.name)}${isFarmModeOn() ? ` (+${it.pts} б.)` : ""}</span><span style="cursor:pointer; color:var(--text-muted);" onclick="openRecurringModal(${it.id})">✎</span></div>`).join("") : `<div style="font-size:11px; color:var(--text-muted);">Свободный день</div>`}
         </div>
       `;
     }).join("");
@@ -2832,7 +2853,7 @@ function renderRecurringList() {
   el.innerHTML = state.recurring.map(r => `
     <div class="task-row" style="padding:7px 2px;">
       <div>
-        <div style="font-weight:600; font-size:13px;">${escapeHtml(r.name)} <span style="color:var(--accent-soft); font-size:11px;">+${r.pts} б.</span></div>
+        <div style="font-weight:600; font-size:13px;">${escapeHtml(r.name)} ${isFarmModeOn() ? `<span class="pts-hide-when-no-farm" style="color:var(--accent-soft); font-size:11px;">+${r.pts} б.</span>` : ""}</div>
         <div style="font-size:11px; color:var(--text-muted);">${r.days.map(d => dayNames[d]).join(", ")}${r.time ? " · " + r.time : ""}</div>
       </div>
       <div style="display:flex; gap:5px;">
@@ -3231,7 +3252,7 @@ function selectCalendarDay(ds, silent = false) {
       <div style="display:flex; gap:4px; flex-wrap:wrap;">
         ${isShiftDay ? `<span class="tag-pill" style="border-color:var(--shift-border); color:var(--shift-text); background:var(--shift-bg);">Смена</span>` : ""}
         <span class="tag-pill">${cInfo.day}д · ${cInfo.phase}</span>
-        <span class="tag-pill">${h.pts || 0} б.</span>
+        ${isFarmModeOn() ? `<span class="tag-pill pts-hide-when-no-farm">${h.pts || 0} б.</span>` : ""}
       </div>
     </div>
     ${bodyHtml}
@@ -3273,7 +3294,7 @@ function renderWeeklyStats() {
     sumPts += h.pts; sumTasks += h.tasksDone; sumExp += exp;
     days.push({ label: ds.slice(8), pts: h.pts });
   }
-  document.getElementById("weekly-mini-summary").textContent = `+${formatPts(sumPts)} б. · Дел: ${sumTasks} ▾`;
+  document.getElementById("weekly-mini-summary").textContent = isFarmModeOn() ? `+${formatPts(sumPts)} б. · Дел: ${sumTasks} ▾` : `Дел: ${sumTasks} ▾`;
   const maxP = Math.max(25, ...days.map(x => x.pts));
   document.getElementById("weekly-stats-box").innerHTML = `
     <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:6px; text-align:center; margin-bottom:10px;">
@@ -4758,7 +4779,7 @@ function renderVerbsTrainer() {
       <div class="flash-back" style="opacity:${verbsRevealed ? 1 : 0};"><strong>${v.full}</strong><br>${v.b}</div>
     </div>
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-      <button class="btn btn-ghost" onclick="gradeVerb(${v.id}, 'known')">Уже знаю (0 б.)</button>
+      <button class="btn btn-ghost" onclick="gradeVerb(${v.id}, 'known')">Уже знаю</button>
       <button class="btn" onclick="gradeVerb(${v.id}, 'learn')">Учить / Повторить</button>
     </div>
   `;
@@ -7707,7 +7728,7 @@ function renderBody() {
   document.getElementById("steps-display").textContent = `${(b.steps || 0).toLocaleString("ru-RU")} шагов`;
   document.getElementById("steps-points-badge").textContent = `+${(b.stepsPtsClaimed || 0) * 15} б.`;
   const avgLbl = document.getElementById("steps-avg-label");
-  if (avgLbl) avgLbl.textContent = `Среднее: ${tgt.avgSteps.toLocaleString("ru-RU")} шаг. · 15 б. за 10 000`;
+  if (avgLbl) avgLbl.textContent = isFarmModeOn() ? `Среднее: ${tgt.avgSteps.toLocaleString("ru-RU")} шаг. · 15 б. за 10 000` : `Среднее: ${tgt.avgSteps.toLocaleString("ru-RU")} шаг.`;
 
   const histEntries = Object.entries(state.stepsHistory || {}).sort((a, b) => a[0].localeCompare(b[0])).slice(-7);
   const svg = document.getElementById("steps-chart");
@@ -8395,7 +8416,7 @@ async function addDoctorSubitem(docId, gIdx) {
   if (!grp) return;
   const name = await uiPrompt("Название подпункта (процедуры или анализа):");
   if (!name || !name.trim()) return;
-  const pts = parseFloat(await uiPrompt("Баллы за выполнение:", "10")) || 10;
+  const pts = isFarmModeOn() ? (parseFloat(await uiPrompt("Баллы за выполнение:", "10")) || 10) : 0;
   grp.subitems.push({ id: Date.now(), name: name.trim(), pts, done: false });
   saveState(); renderDoctorsAndMeds();
 }
@@ -8406,7 +8427,7 @@ async function editDoctorSubitem(docId, gIdx, sIdx) {
   if (!sub) return;
   const nn = await uiPrompt("Название подпункта:", sub.name);
   if (nn && nn.trim()) sub.name = nn.trim();
-  const np = await uiPrompt("Баллы за выполнение:", sub.pts || 10);
+  const np = isFarmModeOn() ? await uiPrompt("Баллы за выполнение:", sub.pts || 10) : String(sub.pts || 0);
   if (np !== null && !isNaN(parseFloat(np))) sub.pts = parseFloat(np);
   saveState(); renderDoctorsAndMeds();
 }
@@ -10331,7 +10352,7 @@ function filterQuestHabitChecklist() {
         <input type="checkbox" ${questModalLinkedDraft.includes(h.id) ? "checked" : ""} onchange="toggleQuestHabitDraft(${h.id}, this.checked)">
         <span>${escapeHtml(h.name)}</span>
       </div>
-      <span style="font-size:10.5px; color:var(--text-muted);">+${h.pts} б.</span>
+      ${isFarmModeOn() ? `<span class="pts-hide-when-no-farm" style="font-size:10.5px; color:var(--text-muted);">+${h.pts} б.</span>` : ""}
     </label>
   `).join("");
 }
@@ -10828,7 +10849,7 @@ function renderSnapshotsList() {
   el.innerHTML = keys.map(k => {
     const s = state.snapshots[k];
     return `<div style="display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid var(--border-color); font-size:12px;">
-      <span>${k} · ${formatPts(s.points || 0)} б.</span>
+      <span>${k}${isFarmModeOn() ? ` · ${formatPts(s.points || 0)} б.` : ""}</span>
       <button class="btn btn-ghost btn-pill" style="padding:3px 9px; font-size:11px;" onclick="restoreSnapshot('${k}')">Восстановить</button>
     </div>`;
   }).join("");

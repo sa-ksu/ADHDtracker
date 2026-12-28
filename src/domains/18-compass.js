@@ -169,7 +169,7 @@ function filterQuestHabitChecklist() {
         <input type="checkbox" ${questModalLinkedDraft.includes(h.id) ? "checked" : ""} onchange="toggleQuestHabitDraft(${h.id}, this.checked)">
         <span>${escapeHtml(h.name)}</span>
       </div>
-      <span style="font-size:10.5px; color:var(--text-muted);">+${h.pts} б.</span>
+      ${isFarmModeOn() ? `<span class="pts-hide-when-no-farm" style="font-size:10.5px; color:var(--text-muted);">+${h.pts} б.</span>` : ""}
     </label>
   `).join("");
 }
