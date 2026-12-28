@@ -371,7 +371,7 @@ function renderSnapshotsList() {
   el.innerHTML = keys.map(k => {
     const s = state.snapshots[k];
     return `<div style="display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid var(--border-color); font-size:12px;">
-      <span>${k} · ${formatPts(s.points || 0)} б.</span>
+      <span>${k}${isFarmModeOn() ? ` · ${formatPts(s.points || 0)} б.` : ""}</span>
       <button class="btn btn-ghost btn-pill" style="padding:3px 9px; font-size:11px;" onclick="restoreSnapshot('${k}')">Восстановить</button>
     </div>`;
   }).join("");

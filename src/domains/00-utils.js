@@ -77,3 +77,7 @@ function fmtDdMm(ds) {
   if (!ds || ds.length < 10) return ds || "";
   return `${ds.slice(8, 10)}.${ds.slice(5, 7)}`;
 }
+
+function isFarmModeOn() {
+  return !(typeof state !== "undefined" && state && state.sectionConfig && state.sectionConfig.nav && state.sectionConfig.nav.farm === false);
+}

@@ -327,7 +327,7 @@ function processButlerInputOffline() {
   matchedTasks.forEach(t => {
     t.done = true;
     totalPts += t.pts;
-    labels.push(`${t.name} (+${t.pts} б.)`);
+    labels.push(isFarmModeOn() ? `${t.name} (+${t.pts} б.)` : t.name);
     recordHistoryDay(t.pts, 1);
     state.pointsLog.unshift({ id: Date.now() + Math.random(), date: td, time: new Date().toTimeString().slice(0, 5), type: "earn", pts: t.pts, label: t.name, taskId: t.id });
   });
@@ -335,7 +335,7 @@ function processButlerInputOffline() {
   matched.forEach(h => {
     if (matchedTasks.some(t => t.name.toLowerCase().includes(h.name.toLowerCase()))) return;
     totalPts += h.pts;
-    labels.push(`${h.name} (+${h.pts} б.)`);
+    labels.push(isFarmModeOn() ? `${h.name} (+${h.pts} б.)` : h.name);
     recordHistoryDay(h.pts, 0);
     advanceLinkedQuests(h.id, null, 1);
     state.pointsLog.unshift({ id: Date.now() + Math.random(), date: td, time: new Date().toTimeString().slice(0, 5), type: "earn", pts: h.pts, label: h.name, habitId: h.id });
@@ -343,7 +343,7 @@ function processButlerInputOffline() {
 
   state.points = formatPts(state.points + totalPts);
   const reply = labels.length
-    ? `Зафиксировано, ${addr}: ${labels.join(", ")}. Итого +${formatPts(totalPts)} б.`
+    ? (isFarmModeOn() ? `Зафиксировано, ${addr}: ${labels.join(", ")}. Итого +${formatPts(totalPts)} б.` : `Зафиксировано, ${addr}: ${labels.join(", ")}.`)
     : `Записано, ${addr}, но совпадений с пунктами фарма не нашлось. Попробуй назвать действие короче (например: «зал», «посуда», «мусор», «зубы»).`;
 
   const rb = document.getElementById("bc-reply-box"); if (rb) rb.textContent = reply; else appendButlerChatBubble("bot", reply);

@@ -424,7 +424,7 @@
               <span class="card-title">Темы грамматики</span>
               <div style="display:flex; gap:5px;">
                 <button class="btn btn-pill" onclick="startMixedLevelGramSession()">Микс тем</button>
-                <button class="btn btn-ghost btn-pill" onclick="earnAction(4, 'Грамматика (10 мин.)', { habitId: 308 })">+4 б.</button>
+                <button class="btn btn-ghost btn-pill pts-hide-when-no-farm" onclick="earnAction(4, 'Грамматика (10 мин.)', { habitId: 308 })">+4 б.</button>
               </div>
             </div>
             <div class="pill-row" id="gram-lvl-pills">
@@ -497,7 +497,7 @@
           </div>
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
             <button class="btn btn-ghost" onclick="answerRuCard()">Повторить позже</button>
-            <button class="btn" onclick="answerRuCard()">Знаю (без баллов)</button>
+            <button class="btn" onclick="answerRuCard()">Знаю</button>
           </div>
         </div>
 
@@ -1593,7 +1593,7 @@
     <label class="label">Название задачи</label>
     <input type="text" id="nt-name" class="input" placeholder="Название задачи">
     <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px;">
-      <div><label class="label">Баллы</label><input type="number" step="any" id="nt-pts" class="input" value="5"></div>
+      <div id="nt-pts-wrap"><label class="label">Баллы</label><input type="number" step="any" id="nt-pts" class="input" value="5"></div>
       <div><label class="label">Дата (пусто=список)</label><input type="date" id="nt-date" class="input"></div>
       <div><label class="label">Время (необяз.)</label><input type="time" id="nt-time" class="input" oninput="onTaskTimeInputChange()" onchange="onTaskTimeInputChange()"></div>
     </div>
@@ -1691,7 +1691,7 @@
       <label class="label">3. Название, баллы и время уведомления</label>
       <div style="display:grid; grid-template-columns:1fr 72px 92px; gap:6px;">
         <input type="text" id="rec-name" class="input" placeholder="Название дела">
-        <input type="number" step="any" id="rec-pts" class="input" value="5" title="Баллы">
+        <input type="number" step="any" id="rec-pts" class="input pts-hide-when-no-farm" value="5" title="Баллы">
         <input type="time" id="rec-time" class="input" title="Время уведомления (необязательно)">
       </div>
     </div>

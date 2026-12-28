@@ -114,7 +114,7 @@ function renderBody() {
   document.getElementById("steps-display").textContent = `${(b.steps || 0).toLocaleString("ru-RU")} шагов`;
   document.getElementById("steps-points-badge").textContent = `+${(b.stepsPtsClaimed || 0) * 15} б.`;
   const avgLbl = document.getElementById("steps-avg-label");
-  if (avgLbl) avgLbl.textContent = `Среднее: ${tgt.avgSteps.toLocaleString("ru-RU")} шаг. · 15 б. за 10 000`;
+  if (avgLbl) avgLbl.textContent = isFarmModeOn() ? `Среднее: ${tgt.avgSteps.toLocaleString("ru-RU")} шаг. · 15 б. за 10 000` : `Среднее: ${tgt.avgSteps.toLocaleString("ru-RU")} шаг.`;
 
   const histEntries = Object.entries(state.stepsHistory || {}).sort((a, b) => a[0].localeCompare(b[0])).slice(-7);
   const svg = document.getElementById("steps-chart");
@@ -802,7 +802,7 @@ async function addDoctorSubitem(docId, gIdx) {
   if (!grp) return;
   const name = await uiPrompt("Название подпункта (процедуры или анализа):");
   if (!name || !name.trim()) return;
-  const pts = parseFloat(await uiPrompt("Баллы за выполнение:", "10")) || 10;
+  const pts = isFarmModeOn() ? (parseFloat(await uiPrompt("Баллы за выполнение:", "10")) || 10) : 0;
   grp.subitems.push({ id: Date.now(), name: name.trim(), pts, done: false });
   saveState(); renderDoctorsAndMeds();
 }
@@ -813,7 +813,7 @@ async function editDoctorSubitem(docId, gIdx, sIdx) {
   if (!sub) return;
   const nn = await uiPrompt("Название подпункта:", sub.name);
   if (nn && nn.trim()) sub.name = nn.trim();
-  const np = await uiPrompt("Баллы за выполнение:", sub.pts || 10);
+  const np = isFarmModeOn() ? await uiPrompt("Баллы за выполнение:", sub.pts || 10) : String(sub.pts || 0);
   if (np !== null && !isNaN(parseFloat(np))) sub.pts = parseFloat(np);
   saveState(); renderDoctorsAndMeds();
 }

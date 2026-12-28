@@ -443,7 +443,7 @@
     if (badge) badge.textContent = `+${formatPts(b.stepsPtsClaimed || 0)} б.`;
 
     const avgLbl = document.getElementById("steps-avg-label");
-    if (avgLbl) avgLbl.textContent = `Среднее за 7 дн.: ${avg7.toLocaleString("ru-RU")} шаг. · 15 б. за 10 000`;
+    if (avgLbl) avgLbl.textContent = isFarmModeOn() ? `Среднее за 7 дн.: ${avg7.toLocaleString("ru-RU")} шаг. · 15 б. за 10 000` : `Среднее за 7 дн.: ${avg7.toLocaleString("ru-RU")} шаг.`;
 
     const svg = document.getElementById("steps-chart");
     if (svg) {

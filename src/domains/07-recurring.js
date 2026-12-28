@@ -24,7 +24,7 @@ function renderRecurringList() {
             <strong style="font-size:12.5px; color:var(--accent-soft);">${dayNames[d]}</strong>
             <span class="tag-pill">${items.length} дел</span>
           </div>
-          ${items.length ? items.map(it => `<div style="font-size:11.5px; display:flex; justify-content:space-between; padding:2px 0;"><span>• ${escapeHtml(it.name)} (+${it.pts} б.)</span><span style="cursor:pointer; color:var(--text-muted);" onclick="openRecurringModal(${it.id})">✎</span></div>`).join("") : `<div style="font-size:11px; color:var(--text-muted);">Свободный день</div>`}
+          ${items.length ? items.map(it => `<div style="font-size:11.5px; display:flex; justify-content:space-between; padding:2px 0;"><span>• ${escapeHtml(it.name)}${isFarmModeOn() ? ` (+${it.pts} б.)` : ""}</span><span style="cursor:pointer; color:var(--text-muted);" onclick="openRecurringModal(${it.id})">✎</span></div>`).join("") : `<div style="font-size:11px; color:var(--text-muted);">Свободный день</div>`}
         </div>
       `;
     }).join("");
@@ -33,7 +33,7 @@ function renderRecurringList() {
   el.innerHTML = state.recurring.map(r => `
     <div class="task-row" style="padding:7px 2px;">
       <div>
-        <div style="font-weight:600; font-size:13px;">${escapeHtml(r.name)} <span style="color:var(--accent-soft); font-size:11px;">+${r.pts} б.</span></div>
+        <div style="font-weight:600; font-size:13px;">${escapeHtml(r.name)} ${isFarmModeOn() ? `<span class="pts-hide-when-no-farm" style="color:var(--accent-soft); font-size:11px;">+${r.pts} б.</span>` : ""}</div>
         <div style="font-size:11px; color:var(--text-muted);">${r.days.map(d => dayNames[d]).join(", ")}${r.time ? " · " + r.time : ""}</div>
       </div>
       <div style="display:flex; gap:5px;">
