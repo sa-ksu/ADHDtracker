@@ -193,6 +193,7 @@ function defaultState() {
     finCategories: JSON.parse(JSON.stringify(DEFAULT_FIN_CATS)),
     transactions: [],
     finForecast: [],
+    committedAutoPayouts: [],
     finPlans: [],
     finGoals: { monthlyExpenseLimit: 20000, monthlyInvestGoal: 10000 },
     wishCategories: ["Основное", "Техника и дом", "Книги и учёба"],
@@ -315,7 +316,7 @@ function mergeWithDefaults(raw) {
   m.salaryConfig = Object.assign({}, base.salaryConfig, (raw && raw.salaryConfig) || {});
   m.initialBalance = (raw && typeof raw.initialBalance === "number") ? raw.initialBalance : 0;
   if (m.theme === "espresso") m.theme = "oatmeal";
-  ["movies","reminders","workShifts","foodLog","customFoods","customDishes","recentFoods","workouts","customWorkouts","recentWorkouts","calendarRhythms","birthdays","salaryRules","finForecast","finPlans","wishlists","vaultItems","brainDump","dayTemplates","medications","transactions","habits","bundles","tasks","recurring","vuz","ruVocab","books","doctors","quests","orientirs"].forEach(arrKey => {
+  ["movies","reminders","workShifts","foodLog","customFoods","customDishes","recentFoods","workouts","customWorkouts","recentWorkouts","calendarRhythms","birthdays","salaryRules","finForecast","committedAutoPayouts","finPlans","wishlists","vaultItems","brainDump","dayTemplates","medications","transactions","habits","bundles","tasks","recurring","vuz","ruVocab","books","doctors","quests","orientirs"].forEach(arrKey => {
     if (!Array.isArray(m[arrKey])) m[arrKey] = [];
   });
   if (!m.stepsHistory || typeof m.stepsHistory !== "object") m.stepsHistory = {};
@@ -333,54 +334,6 @@ function mergeWithDefaults(raw) {
     });
   }
   return m;
-}
-
-function applyTheme(t) {
-  if (t === "espresso") t = "oatmeal";
-  if (!THEMES_META.find(x => x.id === t)) t = "oatmeal";
-  state.theme = t;
-  document.documentElement.setAttribute("theme", t);
-  const meta = THEMES_META.find(x => x.id === t);
-  if (meta) document.getElementById("meta-theme-color").setAttribute("content", meta.bg);
-  saveState();
-  renderThemeGallery();
-}
-
-function renderThemeGallery() {
-  const grid = document.getElementById("theme-gallery-grid");
-  if (!grid) return;
-  grid.innerHTML = THEMES_META.map(t => `
-    <div class="theme-preview-card ${state.theme === t.id ? "active" : ""}" style="background:${t.bg}; color:${t.light ? '#2d251d' : '#f4f5f7'};" onclick="applyTheme('${t.id}')">
-      <div style="display:flex; gap:5px; margin-bottom:7px;">
-        <span style="width:16px; height:16px; border-radius:50%; background:${t.card}; border:1px solid rgba(128,128,128,0.35);"></span>
-        <span style="width:16px; height:16px; border-radius:50%; background:${t.acc};"></span>
-      </div>
-      <div style="font-size:12.5px; font-weight:700;">${t.name}</div>
-      <div style="font-size:10px; opacity:0.75; margin-top:2px;">${t.sub}</div>
-    </div>
-  `).join("");
-}
-
-function isMedicationActiveOnDate(m, ds) {
-  const startD = m.startDate || ds;
-  const durDays = Math.max(1, parseInt(m.durationDays, 10) || 30);
-  const endD = addDaysToStr(startD, durDays - 1);
-  if (ds < startD || ds > endD) return { active: false };
-  const dayOffset = diffDaysStr(startD, ds);
-  const dayNum = dayOffset + 1;
-  const scheme = m.scheme || "daily";
-  if (scheme === "eod" && (dayOffset % 2 !== 0)) return { active: false };
-  if (scheme === "weekdays") {
-    const [yy, mm, dd] = ds.split("-").map(Number);
-    const dw = new Date(yy, mm - 1, dd).getDay();
-    const allowed = Array.isArray(m.weekdays) ? m.weekdays : [1, 3, 5];
-    if (!allowed.includes(dw)) return { active: false };
-  }
-  let doseLabel = "";
-  if (scheme === "alt_dose") {
-    doseLabel = (dayOffset % 2 === 0) ? (m.doseA || "День 1") : (m.doseB || "День 2");
-  }
-  return { active: true, dayNum, durDays, doseLabel };
 }
 
 function checkNewDayRollover() {
@@ -404,17 +357,20 @@ function checkNewDayRollover() {
   } else if (!state.body.stepsDate) {
     state.body.stepsDate = td;
   }
-  if (state.lastActiveDate !== td) {
-    state.tasks.forEach(t => { if (t.date && t.date < td && !t.done && !t.failed && !t.highEnergy && !t.recId) t.date = td; });
-    state.lastActiveDate = td;
+  const lTd = typeof logicalTodayStr === "function" ? logicalTodayStr() : td;
+  if (state.lastActiveDate !== lTd) {
+    state.tasks.forEach(t => { if (t.date && t.date < lTd && !t.done && !t.failed && !t.highEnergy && !t.recId) t.date = lTd; });
+    state.lastActiveDate = lTd;
     state.dayMode = "normal";
   }
-  const dow = new Date().getDay();
+  const lDateObj = new Date(lTd + "T12:00:00");
+  const dow = lDateObj.getDay();
+  const dom = lDateObj.getDate();
   state.recurring.forEach(r => {
     if (r.days.includes(dow)) {
-      const exists = state.tasks.some(t => t.date === td && t.recId === r.id);
+      const exists = state.tasks.some(t => t.date === lTd && t.recId === r.id);
       if (!exists) {
-        state.tasks.push({ id: Date.now() + Math.random(), recId: r.id, name: r.name, pts: r.pts, done: false, date: td, time: "", highEnergy: false, postpones: 0 });
+        state.tasks.push({ id: Date.now() + Math.random(), recId: r.id, name: r.name, pts: r.pts, done: false, date: lTd, time: r.time || "", highEnergy: false, postpones: 0 });
       }
     }
   });
@@ -424,29 +380,29 @@ function checkNewDayRollover() {
     let shouldSpawn = false;
     if (t.repeat === "daily") shouldSpawn = true;
     else if (t.repeat === "weekly" && typeof t.repeatDow === "number") shouldSpawn = (dow === t.repeatDow);
-    else if (t.repeat === "monthly" && typeof t.repeatDom === "number") shouldSpawn = (new Date().getDate() === t.repeatDom);
+    else if (t.repeat === "monthly" && typeof t.repeatDom === "number") shouldSpawn = (dom === t.repeatDom);
     if (shouldSpawn) {
       const repKey = `rep_${t.id}`;
-      if (!state.tasks.some(x => x.date === td && x.repKey === repKey)) {
+      if (!state.tasks.some(x => x.date === lTd && x.repKey === repKey)) {
         state.tasks.push({
           id: Date.now() + Math.random(), repKey, name: t.name, pts: t.pts || 3,
-          done: false, date: td, time: t.time || "", highEnergy: !!t.highEnergy, postpones: 0
+          done: false, date: lTd, time: t.time || "", remindBefore: t.remindBefore || 0, highEnergy: !!t.highEnergy, postpones: 0
         });
       }
     }
   });
 
   (state.medications || []).forEach(m => {
-    const info = isMedicationActiveOnDate(m, td);
+    const info = isMedicationActiveOnDate(m, lTd);
     if (!info.active) return;
     (m.slots || []).forEach(slot => {
-      const medKey = `${m.id}_${slot.time}_${td}`;
-      if (!state.tasks.some(t => t.date === td && t.medKey === medKey)) {
+      const medKey = `${m.id}_${slot.time}_${lTd}`;
+      if (!state.tasks.some(t => t.date === lTd && t.medKey === medKey)) {
         const dPart = info.doseLabel ? ` · ${info.doseLabel}` : "";
         state.tasks.push({
           id: Date.now() + Math.random(), medKey,
           name: `${m.name}${dPart} [день ${info.dayNum}/${info.durDays}] (${slot.label}, ${m.meal})`,
-          pts: 2, done: false, date: td, time: slot.time, highEnergy: false, postpones: 0
+          pts: 2, done: false, date: lTd, time: slot.time, highEnergy: false, postpones: 0
         });
       }
     });

@@ -79,7 +79,7 @@ function renderProgressCalendar() {
     if (btn) btn.classList.toggle("active", layers[k] !== false);
   });
 
-  const months = ["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
+  const months = ["Янв","Фев","Мар","Апр","Май","Июн","Июл","Авг","Сен","Окт","Ноя","Дек"];
   const y = calViewDate.getFullYear(), m = calViewDate.getMonth();
   document.getElementById("cal-month-label").textContent = `${months[m]} ${y}`;
   const firstDay = new Date(y, m, 1).getDay();
@@ -166,7 +166,7 @@ function selectCalendarDay(ds, silent = false) {
   const detEl = document.getElementById("calendar-day-detail");
   if (!detEl || !ds) return;
   detEl.style.display = "block";
-  const td = todayStr();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
   const h = state.history[ds] || { pts: 0, tasksDone: 0 };
   const items = getScheduledItemsForDate(ds);
   const doneItems = items.filter(x => x.done);
@@ -200,7 +200,7 @@ function selectCalendarDay(ds, silent = false) {
 
   document.getElementById("calendar-day-detail").innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px; gap:6px; flex-wrap:wrap;">
-      <strong>${ds} · ${statusLabel}</strong>
+      <strong>${fmtDdMm(ds)} · ${statusLabel}</strong>
       <div style="display:flex; gap:4px; flex-wrap:wrap;">
         ${isShiftDay ? `<span class="tag-pill" style="border-color:var(--shift-border); color:var(--shift-text); background:var(--shift-bg);">Смена</span>` : ""}
         <span class="tag-pill">${cInfo.day}д · ${cInfo.phase}</span>
@@ -213,7 +213,7 @@ function selectCalendarDay(ds, silent = false) {
     ${typeof window.renderCalendarExtrasForDay === "function" ? window.renderCalendarExtrasForDay(ds) : ""}
     <div style="margin-top:8px; display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap;">
       <button class="btn btn-ghost btn-pill" onclick="toggleWorkShift('${ds}')">${isShiftDay ? "Убрать смену" : "Отметить смену"}</button>
-      <button class="btn btn-ghost btn-pill" onclick="openTaskModal(null, '', 5, null, '${ds}')">+ Задача на ${ds.slice(5)}</button>
+      <button class="btn btn-ghost btn-pill" onclick="openTaskModal(null, '', 5, null, '${ds}')">+ Задача на ${fmtDdMm(ds)}</button>
     </div>
   `;
 }
@@ -280,7 +280,7 @@ function renderWeeklyStats() {
     if (!t) return;
     const isRepeating = (t.repeat && t.repeat !== "none") || !!t.repKey || !!t.recId;
     if (isRepeating) {
-      const delAll = await uiConfirm(`«${t.name}» — это повторяющаяся задача. Удалить все её повторы? (Нажми «Отмена», чтобы удалить только за ${formatShortDateRu(ds)}.)`);
+      const delAll = await uiConfirm(`«${t.name}» — это повторяющаяся задача. Удалить все её повторы? (Нажмите «Отмена», чтобы удалить только за ${formatShortDateRu(ds)}.)`);
       if (delAll) {
         const baseName = t.name;
         const recId = t.recId;
@@ -315,7 +315,7 @@ function renderWeeklyStats() {
 
   window.jumpSummaryCalendarToToday = function() {
     if (typeof calViewDate !== "undefined") calViewDate = new Date();
-    if (typeof selectedCalDay !== "undefined") selectedCalDay = todayStr();
+    if (typeof selectedCalDay !== "undefined") selectedCalDay = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
     if (typeof renderProgressCalendar === "function") renderProgressCalendar();
   };
 
@@ -325,7 +325,7 @@ function renderWeeklyStats() {
   }
 
   function enhanceSummaryCalendar() {
-    const td = todayStr();
+    const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
     const grid = document.getElementById("progress-calendar");
     if (grid) {
       grid.querySelectorAll(".cal-cell").forEach(cell => {
@@ -351,6 +351,13 @@ function renderWeeklyStats() {
       btn.textContent = formatShortDdMm(td);
     }
 
+    const legShiftTop = document.getElementById("cal-leg-shift-item");
+    if (legShiftTop && state) {
+      const lyr = state.calLayers || {};
+      const finEnabled = !(state.sectionConfig && state.sectionConfig.nav && state.sectionConfig.nav.finance === false);
+      const hasShiftLayer = finEnabled && lyr.shifts !== false;
+      legShiftTop.style.display = hasShiftLayer ? "inline-flex" : "none";
+    }
     const box = document.getElementById("calendar-day-detail");
     const ds = (typeof selectedCalDay === "string" && selectedCalDay) ? selectedCalDay : null;
     if (!box || !state || !ds) return;
@@ -359,6 +366,8 @@ function renderWeeklyStats() {
     const layers = state.calLayers || {};
     const finOn = !(state.sectionConfig && state.sectionConfig.nav && state.sectionConfig.nav.finance === false);
     const shiftsVisible = finOn && layers.shifts !== false;
+    const legShift = document.getElementById("cal-leg-shift-item");
+    if (legShift) legShift.style.display = shiftsVisible ? "inline-flex" : "none";
 
     box.querySelectorAll("button").forEach(b => {
       const oc = b.getAttribute("onclick") || "";
@@ -414,7 +423,7 @@ function renderWeeklyStats() {
     if (!selectedCalDay) return;
     if (Math.hypot(e.clientX - _calTapStartX, e.clientY - _calTapStartY) > 10) return;
     if (document.querySelector(".modal-backdrop.show")) return;
-    const calCard = document.getElementById("acc-calendar");
+    const calCard = document.getElementById("acc-progress-cal");
     if (calCard && !calCard.contains(e.target)) {
       selectedCalDay = null;
       const det = document.getElementById("calendar-day-detail");

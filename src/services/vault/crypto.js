@@ -176,7 +176,7 @@
       bar.innerHTML = `
         <div class="sub-card" style="padding:14px; text-align:center;">
           <div style="font-weight:800; font-size:14px; margin-bottom:4px;">Сейф зашифрован (AES-256)</div>
-          <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:12px;">Введи мастер-пароль, чтобы расшифровать анкету и пароли.</div>
+          <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:12px;">Введите мастер-пароль для расшифровки данных сейфа.</div>
           <input type="password" id="vault-unlock-input" class="input" placeholder="Мастер-пароль или PIN" onkeydown="if(event.key==='Enter') unlockVaultWithPassword()">
           <button class="btn" style="width:100%; margin-bottom:8px;" onclick="unlockVaultWithPassword()">Разблокировать</button>
           <button class="btn btn-ghost btn-sm" style="width:100%; font-size:11px; color:var(--text-muted);" onclick="resetLockedVault()">Забыла пароль — очистить сейф</button>
@@ -233,7 +233,7 @@
   window.unlockVaultWithPassword = async function() {
     const inp = document.getElementById("vault-unlock-input");
     const pass = inp ? inp.value : "";
-    if (!pass) return uiAlert("Введи мастер-пароль.");
+    if (!pass) return uiAlert("Введите мастер-пароль.");
     try {
       const res = await decryptVaultPayload(pass, state.vaultEncrypted);
       state.vaultItems = Array.isArray(res.data.vaultItems) ? res.data.vaultItems : [];

@@ -65,37 +65,7 @@ function deleteBrainDump(id) {
   renderBrainDump();
 }
 
-function renderQuote() {
-  if (!state.quotes.length) return;
-  if (state.quoteIdx >= state.quotes.length) state.quoteIdx = 0;
-  document.getElementById("quote-card-text").textContent = state.quotes[state.quoteIdx];
-}
-
-function nextQuote(forceRandom = true) {
-  if (!state.quotes.length) return;
-  if (state.quotes.length === 1) state.quoteIdx = 0;
-  else if (forceRandom) {
-    let nextIdx = state.quoteIdx;
-    while (nextIdx === state.quoteIdx) nextIdx = Math.floor(Math.random() * state.quotes.length);
-    state.quoteIdx = nextIdx;
-  } else state.quoteIdx = (state.quoteIdx + 1) % state.quotes.length;
-  saveState(); renderQuote();
-}
-
 function openQuotesModal() { renderQuotesModalList(); openModal("modal-quotes"); }
-
-function renderQuotesModalList() {
-  document.getElementById("quotes-modal-cnt").textContent = state.quotes.length;
-  document.getElementById("quotes-full-list").innerHTML = state.quotes.map((q, i) => `
-    <div class="sub-card" style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-      <div style="font-size:12px; line-height:1.4; flex:1;">${escapeHtml(q)}</div>
-      <div style="display:flex; gap:4px;">
-        <button class="mini-icon" onclick="editQuote(${i})">✎</button>
-        <button class="mini-icon" onclick="deleteQuote(${i})">✕</button>
-      </div>
-    </div>
-  `).join("");
-}
 
 function addQuotesBulk() {
   const raw = document.getElementById("new-quote-input").value.trim();
@@ -128,7 +98,7 @@ function deleteQuote(i) {
     const pinned = !!state.quotePinned;
     btn.style.background = pinned ? "var(--pill-active-bg)" : "";
     btn.style.color = pinned ? "var(--pill-active-text)" : "";
-    btn.title = pinned ? "Цитата закреплена (нажми, чтобы открепить)" : "Закрепить цитату на каждый день";
+    btn.title = pinned ? "Цитата закреплена (нажмите для снятия)" : "Закрепить цитату на каждый день";
   }
 
   window.toggleQuotePin = function(forceVal = null) {

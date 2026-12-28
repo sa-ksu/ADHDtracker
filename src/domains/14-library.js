@@ -207,17 +207,7 @@ function toggleRuCardMode() {
   }
 }
 
-function renderRuCard() {
-  if (!state.ruVocab.length) return;
-  const item = state.ruVocab[ruCurIdx % state.ruVocab.length];
-  document.getElementById("ru-front").textContent = item.w;
-  document.getElementById("ru-back").textContent = item.d;
-  document.getElementById("ru-back").style.opacity = "0";
-}
-
 function revealRuCard() { document.getElementById("ru-back").style.opacity = "1"; }
-function answerRuCard() { ruCurIdx = (ruCurIdx + 1) % Math.max(1, state.ruVocab.length); renderRuCard(); }
-
 async function lookupRussianWord() {
   const word = (document.getElementById("ru-word-input")?.value || "").trim();
   if (!word) return showToast("Введите слово для поиска");
@@ -293,22 +283,6 @@ function switchBookShelf(sh) {
   renderMoviesList();
 }
 
-function renderBooks() {
-  const list = state.books.filter(b => b.shelf === activeBookShelf);
-  document.getElementById("books-list").innerHTML = list.map(b => `
-    <div class="sub-card" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-      <div style="min-width:0; flex:1;">
-        <div style="font-weight:700; font-size:13px;">${escapeHtml(b.title)}</div>
-        ${b.note ? `<div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${escapeHtml(b.note)}</div>` : ""}
-      </div>
-      <div style="display:flex; gap:4px;">
-        <button class="btn btn-ghost btn-pill" onclick="addBookToToday(${b.id})">В план</button>
-        <button class="mini-icon" onclick="openBookModal(${b.id})">✎</button>
-      </div>
-    </div>
-  `).join("");
-}
-
 function addBookToToday(id) {
   const b = state.books.find(x => x.id === id);
   if (!b) return;
@@ -344,21 +318,6 @@ function openBookModal(editId = null) {
     const hasFile = existing && existing.readerBookId && (state.readerBooks || []).some(rb => String(rb.id) === String(existing.readerBookId));
     fileLbl.textContent = hasFile ? "Файл прикреплён (нажмите, чтобы заменить)" : "+ Выбрать файл (FB2, EPUB, DOCX, RTF, TXT, PDF)";
   }
-}
-
-function saveBook() {
-  const editId = document.getElementById("bk-edit-id").value;
-  const shelf = document.getElementById("bk-shelf").value;
-  const title = document.getElementById("bk-title").value.trim();
-  const note = document.getElementById("bk-note").value.trim();
-  if (!title) return;
-  if (editId) {
-    const b = state.books.find(x => String(x.id) === String(editId));
-    if (b) Object.assign(b, { shelf, title, note });
-  } else {
-    state.books.unshift({ id: Date.now(), shelf, title, note });
-  }
-  saveState(); closeModal("modal-book"); renderBooks();
 }
 
 function deleteBookFromModal() {
@@ -545,7 +504,7 @@ function deleteBookFromModal() {
   window.saveMovieModal = function() {
     const editId = document.getElementById("mv-edit-id").value;
     const title = document.getElementById("mv-title").value.trim();
-    if (!title) return uiAlert("Введи название фильма.");
+    if (!title) return uiAlert("Введите название фильма.");
     const year = document.getElementById("mv-year").value.trim();
     const status = document.getElementById("mv-status").value;
     const age = document.getElementById("mv-age").value;
@@ -633,7 +592,7 @@ function deleteBookFromModal() {
       return true;
     });
     if (!filtered.length) {
-      box.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px;">Фильмов по фильтру нет. Нажми «+ Фильм» или загляни в «Рекомендации».</div>`;
+      box.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px;">По выбранному фильтру фильмов нет. Нажмите «+ Фильм» или загляни в «Рекомендации».</div>`;
       return;
     }
     // Strict sorting: watching -> want -> watched!
@@ -829,7 +788,7 @@ function deleteBookFromModal() {
     const note = document.getElementById("bk-note").value.trim();
     const fileInput = document.getElementById("bk-file-input");
     const file = fileInput && fileInput.files && fileInput.files[0];
-    if (!title) return uiAlert("Введи название книги.");
+    if (!title) return uiAlert("Введите название книги.");
 
     let bookObj = null;
     if (editId) {
@@ -892,7 +851,7 @@ function deleteBookFromModal() {
     const box = document.getElementById("books-list");
     if (!box) return;
     if (!list.length) {
-      box.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px;">На этой полке пока пусто. Нажми «+ Книга», можно сразу прикрепить файл.</div>`;
+      box.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px;">На этой полке книг нет. Нажмите «+ Книга», можно сразу прикрепить файл.</div>`;
       return;
     }
     box.innerHTML = list.map(b => {

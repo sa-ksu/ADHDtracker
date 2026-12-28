@@ -36,19 +36,8 @@ function getActiveHelper() {
   return state.helpers.find(x => x.id === state.activeHelperId) || state.helpers[0];
 }
 
-function onCornerHelperTap() {
-  haptic(15);
-  const dock = document.getElementById("butler-dock");
-  if (dock.classList.contains("visible")) {
-    // Cycle to another contextual remark right away!
-    summonButler(null);
-  } else {
-    summonButler(null);
-  }
-}
-
 function buildContextualHelperPhrase(h) {
-  const td = todayStr();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
   const now = new Date();
   const hr = now.getHours();
   const nowMin = hr * 60 + now.getMinutes();
@@ -56,7 +45,7 @@ function buildContextualHelperPhrase(h) {
   const addrCap = addr.charAt(0).toUpperCase() + addr.slice(1);
 
   const todayTasks = state.tasks.filter(t => t.date === td);
-  const pending = todayTasks.filter(t => !t.done);
+  const pending = todayTasks.filter(t => !t.done && !t.failed && !t.hidden);
   const doneCnt = todayTasks.length - pending.length;
 
   const budgetCats = new Set((state.finCategories.expense || []).filter(c => c.countsBudget !== false).map(c => c.name));
@@ -307,7 +296,7 @@ function processButlerInputOffline() {
   if (!raw) return;
   const low = raw.toLowerCase().replace(/ё/g, "е");
   const addr = (state.profile && state.profile.addressForm) ? state.profile.addressForm : "мисс";
-  const td = todayStr();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
 
   const stopWords = new Set(["сделать", "посмотреть", "почитать", "убрать", "купить", "сходить", "помыть", "вынести", "день", "минут", "часа", "комплекса", "хорошо"]);
   const stems = low.split(/[^а-яa-z0-9]+/).filter(w => w.length >= 3 && !stopWords.has(w)).map(w => w.length > 5 ? w.slice(0, w.length - 1) : w);
@@ -366,7 +355,7 @@ function processButlerInputOffline() {
 const notifiedTaskIds = new Set();
 setInterval(() => {
   if (!state) return;
-  const td = todayStr();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
   const now = new Date();
   const nowMin = now.getHours() * 60 + now.getMinutes();
   state.tasks.filter(t => t.date === td && !t.done && t.time).forEach(t => {
@@ -411,9 +400,9 @@ function requestPhoneNotifications() {
     if (!h) return "";
     const addr = getUserAddr();
     const p = h.persona || "alfred";
-    const td = todayStr();
+    const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
     const todayTasks = state.tasks.filter(t => t.date === td);
-    const pending = todayTasks.filter(t => !t.done);
+    const pending = todayTasks.filter(t => !t.done && !t.failed && !t.hidden);
 
     if (eventType === "hourly_reminder") {
       const nm = payload.name || "задача";
@@ -464,9 +453,14 @@ function requestPhoneNotifications() {
     const hr = new Date().getHours();
     const focusQ = state.quests.find(q => q.focus) || state.quests[0];
     const activeBook = (state.reader && state.reader.books || []).find(b => !b.isRead && calcBookOverallPct(b) > 0);
+    const wakeH = typeof getWakeHour === "function" ? getWakeHour() : 6;
+    if (hr < wakeH) {
+      if (pending.length === 0) return `${addr}, на сегодня незавершённых задач нет.`;
+      return `${addr}, осталось незавершённых задач: ${pending.length}. Ближайшая: «${pending[0].name}».`;
+    }
     if (hr < 12) {
       const firstTask = pending.find(t => !t.medKey) || pending[0];
-      const detail = firstTask ? `На сегодня в плане: «${firstTask.name}» (всего дел: ${pending.length}).` : (focusQ ? `Главный фокус: «${focusQ.title}».` : "План на день пока свободен.");
+      const detail = firstTask ? `В плане на сегодня: «${firstTask.name}» (всего: ${pending.length}).` : (focusQ ? `Приоритетная цель: «${focusQ.title}».` : "План на день свободен.");
       return `Доброе утро, ${addr}. ${detail}`;
     }
     if (hr >= 20) {
@@ -509,7 +503,7 @@ function requestPhoneNotifications() {
   const firedRemindersToday = new Set();
   function checkScheduledButlerReminders() {
     if (!state || !state.tasks) return;
-    const td = todayStr();
+    const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
     const now = new Date();
     const curHM = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
     const todayTasks = state.tasks.filter(t => t.date === td && !t.done && t.time);

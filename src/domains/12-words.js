@@ -117,154 +117,6 @@ function toggleWordShuffle() {
   renderWordsWorkspace();
 }
 
-function renderWordLearnStage(lang, queues) {
-  const shufBtn = document.getElementById("btn-w-shuffle");
-  if (shufBtn) shufBtn.classList.toggle("active", lang.shuffle !== false);
-
-  const stage = document.getElementById("w-srs-stage");
-  let pool = [];
-  if (wordSessionMode === "review") pool = queues.dueReview;
-  else if (wordSessionMode === "hard") pool = queues.hardPool;
-  else pool = [...queues.inLearning, ...queues.newPool];
-
-  if (!pool.length) {
-    stage.innerHTML = `<div class="sub-card" style="text-align:center; padding:18px;">
-      <div style="font-weight:700; margin-bottom:4px;">В этой очереди сейчас пусто</div>
-      <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Переключись на «Учить новые» или выбери дополнительные категории.</div>
-      <button class="btn btn-sm" onclick="setWordSessionMode('new')">Учить новые слова</button>
-    </div>`;
-    return;
-  }
-
-  let card = pool.find(w => w.id === srsCurWordId);
-  if (!card) {
-    if (lang.shuffle !== false && pool.length > 1) {
-      const learningFirst = pool.filter(w => w.status === "LEARNING");
-      const pickPool = learningFirst.length ? learningFirst : pool.slice(0, Math.min(pool.length, 40));
-      card = pickPool[Math.floor(Math.random() * pickPool.length)];
-    } else {
-      card = pool[0];
-    }
-    srsCurWordId = card.id;
-    srsRevealed = false;
-    srsMatchState = null;
-  }
-  const gCls = getGenderClass(lang.id, card.f);
-
-  if (card.status === "NEW") {
-    stage.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; color:var(--text-muted);">
-        <span>Новое · ${escapeHtml(card.cat)} (${card.lvl})</span>
-        <button class="btn btn-ghost btn-pill" onclick="speakText('${escapeAttr(card.f)}','${lang.tts}')"> Озвучить</button>
-      </div>
-      <div class="flash-box ${gCls}" onclick="srsRevealed=true; renderWordsWorkspace();">
-        ${card.img ? `<img src="${card.img}" class="word-card-img">` : ""}
-        <div class="flash-front">${escapeHtml(card.f)}</div>
-        <div class="flash-back" style="opacity:${srsRevealed ? 1 : 0};">${escapeHtml(card.b)}${card.ex ? `<div style="font-size:11px; color:var(--text-muted); margin-top:4px;">${escapeHtml(card.ex)}</div>` : ""}</div>
-        ${!srsRevealed ? `<div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Нажми, чтобы открыть перевод</div>` : ""}
-      </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <button class="btn btn-ghost" onclick="markWordKnown(${card.id})">Уже знаю (0 в норму)</button>
-        <button class="btn" onclick="startLearningWord(${card.id})">Учить (7 касаний)</button>
-      </div>
-    `;
-    return;
-  }
-
-  if (card.status === "LEARNING") {
-    const exp = card.exposuresCount || 0;
-    const stepType = exp % 5;
-
-    if (stepType === 1 && lang.words.length >= 4) {
-      const distractors = lang.words.filter(w => w.id !== card.id).sort(() => 0.5 - Math.random()).slice(0, 3);
-      const opts = [card, ...distractors].sort(() => 0.5 - Math.random());
-      stage.innerHTML = `
-        <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted);">
-          <span>Касание ${exp + 1} / 7 · Выбор перевода</span>
-          <button class="btn btn-ghost btn-pill" onclick="speakText('${escapeAttr(card.f)}','${lang.tts}')"></button>
-        </div>
-        <div class="flash-box ${gCls}" style="cursor:default;"><div class="flash-front">${escapeHtml(card.f)}</div></div>
-        ${opts.map(o => `<div class="quiz-opt" onclick="answerWordChoice(${card.id}, ${o.id === card.id}, this)">${escapeHtml(o.b)}</div>`).join("")}
-      `;
-      return;
-    }
-
-    if (stepType === 2 && lang.words.length >= 4) {
-      const distractors = lang.words.filter(w => w.id !== card.id).sort(() => 0.5 - Math.random()).slice(0, 3);
-      const opts = [card, ...distractors].sort(() => 0.5 - Math.random());
-      stage.innerHTML = `
-        <div style="font-size:11px; color:var(--text-muted); margin-bottom:6px;">Касание ${exp + 1} / 7 · Аудирование (нажми динамик и выбери перевод)</div>
-        <div class="flash-box" onclick="speakText('${escapeAttr(card.f)}','${lang.tts}')">
-          <div style="font-size:28px;"></div>
-          <div style="font-size:12px; color:var(--accent-soft); margin-top:4px;">Нажми, чтобы прослушать слово</div>
-        </div>
-        ${opts.map(o => `<div class="quiz-opt" onclick="answerWordChoice(${card.id}, ${o.id === card.id}, this)">${escapeHtml(o.b)}</div>`).join("")}
-      `;
-      return;
-    }
-
-    if (stepType === 3 && lang.words.length >= 4) {
-      if (!srsMatchState) {
-        const peers = lang.words.filter(w => w.id !== card.id).sort(() => 0.5 - Math.random()).slice(0, 3);
-        const pairPool = [card, ...peers];
-        srsMatchState = {
-          left: pairPool.map(w => ({ id: w.id, txt: w.f })).sort(() => 0.5 - Math.random()),
-          right: pairPool.map(w => ({ id: w.id, txt: w.b })).sort(() => 0.5 - Math.random()),
-          pickedLeft: null, solvedIds: []
-        };
-      }
-      const ms = srsMatchState;
-      stage.innerHTML = `
-        <div style="font-size:11px; color:var(--text-muted); margin-bottom:6px;">Касание ${exp + 1} / 7 · Соедини пары</div>
-        <div class="match-grid">
-          <div>${ms.left.map(item => `<div class="match-tile ${ms.solvedIds.includes(item.id) ? 'solved' : (ms.pickedLeft === item.id ? 'picked' : '')}" onclick="pickWordMatchLeft(${item.id})">${escapeHtml(item.txt)}</div>`).join("")}</div>
-          <div>${ms.right.map(item => `<div class="match-tile ${ms.solvedIds.includes(item.id) ? 'solved' : ''}" onclick="pickWordMatchRight(${card.id}, ${item.id})">${escapeHtml(item.txt)}</div>`).join("")}</div>
-        </div>
-      `;
-      return;
-    }
-
-    if (stepType === 4) {
-      stage.innerHTML = `
-        <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted);">
-          <span>Касание ${exp + 1} / 7 · Собери / впиши слово</span>
-          <button class="btn btn-ghost btn-pill" onclick="speakText('${escapeAttr(card.f)}','${lang.tts}')"> Подсказка</button>
-        </div>
-        <div class="flash-box ${gCls}" style="cursor:default;">
-          <div class="flash-front">${escapeHtml(card.b)}</div>
-          <div style="font-size:11px; color:var(--text-muted);">Введи точное написание (при ошибке не перелистывает)</div>
-        </div>
-        <input type="text" id="w-type-input" class="input" autocomplete="off" placeholder="Напиши слово...">
-        <div id="w-type-feedback" style="font-size:12px; margin-bottom:8px;"></div>
-        <button class="btn" onclick="checkWordTyping(${card.id})">Проверить</button>
-      `;
-      return;
-    }
-  }
-
-  const showBackFirst = lang.dir === "b2f" || (lang.dir === "mixed" && (card.stepIndex % 2 === 1));
-  const frontText = showBackFirst ? card.b : card.f;
-  const backText = showBackFirst ? card.f : card.b;
-  const lbl = card.status === "LEARNING" ? `Касание ${(card.exposuresCount || 0) + 1} / 7` : `Интервальное повторение (шаг ${(card.stepIndex || 0) + 1})`;
-
-  stage.innerHTML = `
-    <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; color:var(--text-muted);">
-      <span>${lbl}</span>
-      <button class="btn btn-ghost btn-pill" onclick="speakText('${escapeAttr(card.f)}','${lang.tts}')"> Озвучить</button>
-    </div>
-    <div class="flash-box ${gCls}" onclick="srsRevealed=true; renderWordsWorkspace();">
-      ${card.img ? `<img src="${card.img}" class="word-card-img">` : ""}
-      <div class="flash-front">${escapeHtml(frontText)}</div>
-      <div class="flash-back" style="opacity:${srsRevealed ? 1 : 0};">${escapeHtml(backText)}${card.ex ? `<div style="font-size:11px; color:var(--text-muted); margin-top:4px;">${escapeHtml(card.ex)}</div>` : ""}</div>
-      ${!srsRevealed ? `<div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Вспомни перевод, затем нажми на карточку</div>` : ""}
-    </div>
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-      <button class="btn btn-ghost" onclick="gradeWordCard(${card.id}, false)">Не помню / Ошибка</button>
-      <button class="btn" onclick="gradeWordCard(${card.id}, true)">Помню верно</button>
-    </div>
-  `;
-}
-
 function markWordKnown(id) {
   const lang = getCurLang();
   const w = lang.words.find(x => x.id === id);
@@ -330,7 +182,7 @@ function checkWordTyping(id) {
     setTimeout(() => gradeWordCard(id, true), 450);
   } else {
     w.mistakesCount = (w.mistakesCount || 0) + 1;
-    fb.innerHTML = `<span style="color:var(--danger);">Ошибка. Правильно: <strong>${escapeHtml(w.f)}</strong> — введи ещё раз.</span>`;
+    fb.innerHTML = `<span style="color:var(--danger);">Ошибка. Правильно: <strong>${escapeHtml(w.f)}</strong> — введите повторно.</span>`;
     inp.value = ""; inp.focus();
     saveState();
   }
@@ -849,8 +701,8 @@ function gradeVerb(id, mode) {
     if (fb) {
       fb.style.display = "block";
       fb.textContent = matchLen > 0
-        ? `Ошибка после «${target.slice(0, matchLen)}» — хвост стёрт. Допиши слово или нажми «Подсказка».`
-        : "Ошибка в начале слова — попробуй ещё раз или нажми «Подсказка».";
+        ? `Ошибка после «${target.slice(0, matchLen)}» — хвост стёрт. Допишите слово или нажмите «Подсказка».`
+        : "Ошибка в начале слова — повторите ввод или нажмите «Подсказка».";
     }
     if (hintBtn) hintBtn.style.display = "inline-flex";
     inp.focus();
@@ -968,7 +820,7 @@ function gradeVerb(id, mode) {
 
       stageEl.innerHTML = barHtml + `
         <div class="flash-box ${isF2B ? getGenderClass((w.f || w.front || ""), activeLangId) : ""}" onclick="speakText('${escapeAttr((w.f || w.front || ""))}', '${lang.code || "en-US"}')">
-          <div style="font-size:10.5px; color:var(--text-muted); margin-bottom:6px;">${isF2B ? "Выбери перевод" : "Обратный перевод"} · Осталось шагов: ${window._rwSession.quizQueue.length}</div>
+          <div style="font-size:10.5px; color:var(--text-muted); margin-bottom:6px;">${isF2B ? "Выберите перевод" : "Обратный перевод"} · Осталось шагов: ${window._rwSession.quizQueue.length}</div>
           <div class="flash-front">${escapeHtml(promptTxt)}</div>
         </div>
         <div>
@@ -1003,10 +855,10 @@ function gradeVerb(id, mode) {
       if (!w) { window._rwSession.stage = "done"; renderWordsWorkspace(); return; }
       stageEl.innerHTML = barHtml + `
         <div class="flash-box">
-          <div style="font-size:10.5px; color:var(--text-muted); margin-bottom:6px;">Финальный этап: введи слово по памяти (осталось ${window._rwSession.typeQueue.length})</div>
+          <div style="font-size:10.5px; color:var(--text-muted); margin-bottom:6px;">Финальный этап: введите слово по памяти (осталось ${window._rwSession.typeQueue.length})</div>
           <div class="flash-front">${escapeHtml((w.b || w.back || ""))}</div>
         </div>
-        <input type="text" id="rw-type-input" class="input" placeholder="Введи слово..." autocomplete="off" autocorrect="off" autocapitalize="off" onkeydown="if(event.key==='Enter'){event.preventDefault(); rwCheckTyping();}">
+        <input type="text" id="rw-type-input" class="input" placeholder="Введите слово..." autocomplete="off" autocorrect="off" autocapitalize="off" onkeydown="if(event.key==='Enter'){event.preventDefault(); rwCheckTyping();}">
         <div id="rw-type-fb" style="display:none; font-size:11.5px; color:var(--danger); margin-bottom:8px;"></div>
         <div style="display:flex; gap:8px;">
           <button class="btn" style="flex:1;" onclick="rwCheckTyping()">Проверить</button>

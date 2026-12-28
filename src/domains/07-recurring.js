@@ -34,7 +34,7 @@ function renderRecurringList() {
     <div class="task-row" style="padding:7px 2px;">
       <div>
         <div style="font-weight:600; font-size:13px;">${escapeHtml(r.name)} <span style="color:var(--accent-soft); font-size:11px;">+${r.pts} б.</span></div>
-        <div style="font-size:11px; color:var(--text-muted);">${r.days.map(d => dayNames[d]).join(", ")}</div>
+        <div style="font-size:11px; color:var(--text-muted);">${r.days.map(d => dayNames[d]).join(", ")}${r.time ? " · " + r.time : ""}</div>
       </div>
       <div style="display:flex; gap:5px;">
         <button class="mini-icon" onclick="openRecurringModal(${r.id})">✎</button>
@@ -91,11 +91,13 @@ function openRecurringModal(editId = null) {
     document.getElementById("rec-modal-title").textContent = "Редактировать регулярное дело";
     document.getElementById("rec-name").value = r.name;
     document.getElementById("rec-pts").value = r.pts;
+    const rt = document.getElementById("rec-time"); if (rt) rt.value = r.time || "";
     selectedDays = [...r.days];
   } else {
     document.getElementById("rec-modal-title").textContent = "Новое регулярное дело";
     document.getElementById("rec-name").value = "";
     document.getElementById("rec-pts").value = 5;
+    const rt = document.getElementById("rec-time"); if (rt) rt.value = "";
   }
   onRecCatChange();
   renderRecDowGrid(selectedDays);
@@ -117,12 +119,12 @@ function onRecCatChange() {
   if (cat === "__bundle__") {
     manualBox.style.display = "none";
     document.getElementById("rec-item-picker-lbl").textContent = "2. Выбрать комплекс (все его дела добавятся по отдельности)";
-    itemSel.innerHTML = `<option value="">— Выбери комплекс —</option>` + state.bundles.map(b => `<option value="${b.id}">${escapeHtml(b.name)} (${b.habitIds.length} дел)</option>`).join("");
+    itemSel.innerHTML = `<option value="">— Выберите комплекс —</option>` + state.bundles.map(b => `<option value="${b.id}">${escapeHtml(b.name)} (${b.habitIds.length} дел)</option>`).join("");
   } else {
     manualBox.style.display = "block";
     document.getElementById("rec-item-picker-lbl").textContent = "2. Выбрать дело из категории";
     const items = state.habits.filter(h => h.type === "earn" && h.cat === cat).sort((a, b) => a.pts - b.pts);
-    itemSel.innerHTML = `<option value="">— Выбери дело —</option>` + items.map(h => `<option value="${h.id}">${escapeHtml(h.name)} (+${h.pts} б.)</option>`).join("");
+    itemSel.innerHTML = `<option value="">— Выберите задачу —</option>` + items.map(h => `<option value="${h.id}">${escapeHtml(h.name)} (+${h.pts} б.)</option>`).join("");
   }
 }
 
@@ -150,12 +152,12 @@ function saveRecurring() {
   const editId = document.getElementById("rec-edit-id").value;
   const cat = document.getElementById("rec-cat-select").value;
   const days = [...document.querySelectorAll("#rec-dow-grid .dow-btn.selected")].map(el => parseInt(el.dataset.dow));
-  if (!days.length) return uiAlert("Выбери хотя бы один день недели.");
+  if (!days.length) return uiAlert("Выберите хотя бы один день недели.");
 
   if (cat === "__bundle__" && !editId) {
     const bId = parseInt(document.getElementById("rec-item-select").value);
     const b = state.bundles.find(x => x.id === bId);
-    if (!b) return uiAlert("Выбери комплекс.");
+    if (!b) return uiAlert("Выберите комплекс.");
     let cnt = 0;
     b.habitIds.forEach(hid => {
       const h = state.habits.find(x => x.id === hid);
@@ -172,7 +174,8 @@ function saveRecurring() {
 
   const name = document.getElementById("rec-name").value.trim();
   const pts = parseFloat(document.getElementById("rec-pts").value) || 3;
-  if (!name) return uiAlert("Укажи название дела.");
+  const time = (document.getElementById("rec-time")?.value || "").trim();
+  if (!name) return uiAlert("Укажите название задачи.");
 
   const td = todayStr();
   const dow = new Date().getDay();

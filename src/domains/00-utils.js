@@ -58,3 +58,22 @@ function haptic(ms = 18) {
     document.getElementById('pwa-manifest').href = "data:application/manifest+json;base64," + encoded;
   } catch (e) {}
 })();
+
+function getWakeHour() {
+  const h = state && state.energyPrompt && parseInt(state.energyPrompt.wakeHour, 10);
+  return (!isNaN(h) && h >= 0 && h <= 12) ? h : 6;
+}
+
+function logicalTodayStr() {
+  const now = new Date();
+  const wakeH = getWakeHour();
+  if (now.getHours() < wakeH) {
+    return addDaysToStr(todayStr(), -1);
+  }
+  return todayStr();
+}
+
+function fmtDdMm(ds) {
+  if (!ds || ds.length < 10) return ds || "";
+  return `${ds.slice(8, 10)}.${ds.slice(5, 7)}`;
+}

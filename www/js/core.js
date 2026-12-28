@@ -59,6 +59,25 @@ function haptic(ms = 18) {
   } catch (e) {}
 })();
 
+function getWakeHour() {
+  const h = state && state.energyPrompt && parseInt(state.energyPrompt.wakeHour, 10);
+  return (!isNaN(h) && h >= 0 && h <= 12) ? h : 6;
+}
+
+function logicalTodayStr() {
+  const now = new Date();
+  const wakeH = getWakeHour();
+  if (now.getHours() < wakeH) {
+    return addDaysToStr(todayStr(), -1);
+  }
+  return todayStr();
+}
+
+function fmtDdMm(ds) {
+  if (!ds || ds.length < 10) return ds || "";
+  return `${ds.slice(8, 10)}.${ds.slice(5, 7)}`;
+}
+
 // ==================== 1. 10 THEMES & CORE DATASETS ====================
 const THEMES_META = [
   { id: "mist", name: "Ледяной туман", bg: "#0b1e28", card: "#14303f", acc: "#d1dee4", sub: "Холодные голубые подтоны", light: false },
@@ -461,6 +480,7 @@ function defaultState() {
     finCategories: JSON.parse(JSON.stringify(DEFAULT_FIN_CATS)),
     transactions: [],
     finForecast: [],
+    committedAutoPayouts: [],
     finPlans: [],
     finGoals: { monthlyExpenseLimit: 20000, monthlyInvestGoal: 10000 },
     wishCategories: ["Основное", "Техника и дом", "Книги и учёба"],
@@ -583,7 +603,7 @@ function mergeWithDefaults(raw) {
   m.salaryConfig = Object.assign({}, base.salaryConfig, (raw && raw.salaryConfig) || {});
   m.initialBalance = (raw && typeof raw.initialBalance === "number") ? raw.initialBalance : 0;
   if (m.theme === "espresso") m.theme = "oatmeal";
-  ["movies","reminders","workShifts","foodLog","customFoods","customDishes","recentFoods","workouts","customWorkouts","recentWorkouts","calendarRhythms","birthdays","salaryRules","finForecast","finPlans","wishlists","vaultItems","brainDump","dayTemplates","medications","transactions","habits","bundles","tasks","recurring","vuz","ruVocab","books","doctors","quests","orientirs"].forEach(arrKey => {
+  ["movies","reminders","workShifts","foodLog","customFoods","customDishes","recentFoods","workouts","customWorkouts","recentWorkouts","calendarRhythms","birthdays","salaryRules","finForecast","committedAutoPayouts","finPlans","wishlists","vaultItems","brainDump","dayTemplates","medications","transactions","habits","bundles","tasks","recurring","vuz","ruVocab","books","doctors","quests","orientirs"].forEach(arrKey => {
     if (!Array.isArray(m[arrKey])) m[arrKey] = [];
   });
   if (!m.stepsHistory || typeof m.stepsHistory !== "object") m.stepsHistory = {};
@@ -601,54 +621,6 @@ function mergeWithDefaults(raw) {
     });
   }
   return m;
-}
-
-function applyTheme(t) {
-  if (t === "espresso") t = "oatmeal";
-  if (!THEMES_META.find(x => x.id === t)) t = "oatmeal";
-  state.theme = t;
-  document.documentElement.setAttribute("theme", t);
-  const meta = THEMES_META.find(x => x.id === t);
-  if (meta) document.getElementById("meta-theme-color").setAttribute("content", meta.bg);
-  saveState();
-  renderThemeGallery();
-}
-
-function renderThemeGallery() {
-  const grid = document.getElementById("theme-gallery-grid");
-  if (!grid) return;
-  grid.innerHTML = THEMES_META.map(t => `
-    <div class="theme-preview-card ${state.theme === t.id ? "active" : ""}" style="background:${t.bg}; color:${t.light ? '#2d251d' : '#f4f5f7'};" onclick="applyTheme('${t.id}')">
-      <div style="display:flex; gap:5px; margin-bottom:7px;">
-        <span style="width:16px; height:16px; border-radius:50%; background:${t.card}; border:1px solid rgba(128,128,128,0.35);"></span>
-        <span style="width:16px; height:16px; border-radius:50%; background:${t.acc};"></span>
-      </div>
-      <div style="font-size:12.5px; font-weight:700;">${t.name}</div>
-      <div style="font-size:10px; opacity:0.75; margin-top:2px;">${t.sub}</div>
-    </div>
-  `).join("");
-}
-
-function isMedicationActiveOnDate(m, ds) {
-  const startD = m.startDate || ds;
-  const durDays = Math.max(1, parseInt(m.durationDays, 10) || 30);
-  const endD = addDaysToStr(startD, durDays - 1);
-  if (ds < startD || ds > endD) return { active: false };
-  const dayOffset = diffDaysStr(startD, ds);
-  const dayNum = dayOffset + 1;
-  const scheme = m.scheme || "daily";
-  if (scheme === "eod" && (dayOffset % 2 !== 0)) return { active: false };
-  if (scheme === "weekdays") {
-    const [yy, mm, dd] = ds.split("-").map(Number);
-    const dw = new Date(yy, mm - 1, dd).getDay();
-    const allowed = Array.isArray(m.weekdays) ? m.weekdays : [1, 3, 5];
-    if (!allowed.includes(dw)) return { active: false };
-  }
-  let doseLabel = "";
-  if (scheme === "alt_dose") {
-    doseLabel = (dayOffset % 2 === 0) ? (m.doseA || "День 1") : (m.doseB || "День 2");
-  }
-  return { active: true, dayNum, durDays, doseLabel };
 }
 
 function checkNewDayRollover() {
@@ -672,17 +644,20 @@ function checkNewDayRollover() {
   } else if (!state.body.stepsDate) {
     state.body.stepsDate = td;
   }
-  if (state.lastActiveDate !== td) {
-    state.tasks.forEach(t => { if (t.date && t.date < td && !t.done && !t.failed && !t.highEnergy && !t.recId) t.date = td; });
-    state.lastActiveDate = td;
+  const lTd = typeof logicalTodayStr === "function" ? logicalTodayStr() : td;
+  if (state.lastActiveDate !== lTd) {
+    state.tasks.forEach(t => { if (t.date && t.date < lTd && !t.done && !t.failed && !t.highEnergy && !t.recId) t.date = lTd; });
+    state.lastActiveDate = lTd;
     state.dayMode = "normal";
   }
-  const dow = new Date().getDay();
+  const lDateObj = new Date(lTd + "T12:00:00");
+  const dow = lDateObj.getDay();
+  const dom = lDateObj.getDate();
   state.recurring.forEach(r => {
     if (r.days.includes(dow)) {
-      const exists = state.tasks.some(t => t.date === td && t.recId === r.id);
+      const exists = state.tasks.some(t => t.date === lTd && t.recId === r.id);
       if (!exists) {
-        state.tasks.push({ id: Date.now() + Math.random(), recId: r.id, name: r.name, pts: r.pts, done: false, date: td, time: "", highEnergy: false, postpones: 0 });
+        state.tasks.push({ id: Date.now() + Math.random(), recId: r.id, name: r.name, pts: r.pts, done: false, date: lTd, time: r.time || "", highEnergy: false, postpones: 0 });
       }
     }
   });
@@ -692,29 +667,29 @@ function checkNewDayRollover() {
     let shouldSpawn = false;
     if (t.repeat === "daily") shouldSpawn = true;
     else if (t.repeat === "weekly" && typeof t.repeatDow === "number") shouldSpawn = (dow === t.repeatDow);
-    else if (t.repeat === "monthly" && typeof t.repeatDom === "number") shouldSpawn = (new Date().getDate() === t.repeatDom);
+    else if (t.repeat === "monthly" && typeof t.repeatDom === "number") shouldSpawn = (dom === t.repeatDom);
     if (shouldSpawn) {
       const repKey = `rep_${t.id}`;
-      if (!state.tasks.some(x => x.date === td && x.repKey === repKey)) {
+      if (!state.tasks.some(x => x.date === lTd && x.repKey === repKey)) {
         state.tasks.push({
           id: Date.now() + Math.random(), repKey, name: t.name, pts: t.pts || 3,
-          done: false, date: td, time: t.time || "", highEnergy: !!t.highEnergy, postpones: 0
+          done: false, date: lTd, time: t.time || "", remindBefore: t.remindBefore || 0, highEnergy: !!t.highEnergy, postpones: 0
         });
       }
     }
   });
 
   (state.medications || []).forEach(m => {
-    const info = isMedicationActiveOnDate(m, td);
+    const info = isMedicationActiveOnDate(m, lTd);
     if (!info.active) return;
     (m.slots || []).forEach(slot => {
-      const medKey = `${m.id}_${slot.time}_${td}`;
-      if (!state.tasks.some(t => t.date === td && t.medKey === medKey)) {
+      const medKey = `${m.id}_${slot.time}_${lTd}`;
+      if (!state.tasks.some(t => t.date === lTd && t.medKey === medKey)) {
         const dPart = info.doseLabel ? ` · ${info.doseLabel}` : "";
         state.tasks.push({
           id: Date.now() + Math.random(), medKey,
           name: `${m.name}${dPart} [день ${info.dayNum}/${info.durDays}] (${slot.label}, ${m.meal})`,
-          pts: 2, done: false, date: td, time: slot.time, highEnergy: false, postpones: 0
+          pts: 2, done: false, date: lTd, time: slot.time, highEnergy: false, postpones: 0
         });
       }
     });
@@ -1095,7 +1070,7 @@ function checkNewDayRollover() {
       if (box) {
         box.scrollIntoView({ behavior: "smooth", block: "center" });
       }
-      showToast("Цвета темы загружены в конструктор — поменяй нужные и нажми «Сохранить»");
+      showToast("Цвета темы загружены в конструктор. Нажмите «Сохранить» после редактирования.");
     }, 60);
   };
 
@@ -1111,7 +1086,7 @@ function checkNewDayRollover() {
     const nameInp = document.getElementById("cth-name");
     if (nameInp) nameInp.value = p.name;
     if (typeof previewCustomTheme === "function") previewCustomTheme();
-    showToast(`Палитра «${p.name}» — нажми «Сохранить», чтобы закрепить`);
+    showToast(`Палитра «${p.name}» применена. Нажмите «Сохранить» для закрепления.`);
   };
 
   window.resetCustomThemeDefaults = function() {
@@ -1138,7 +1113,7 @@ function checkNewDayRollover() {
 
 // ==================== 4. POINTS ENGINE, TOAST SWIPE & WORKING UNDO ====================
 function recordHistoryDay(ptsDelta, taskDelta) {
-  const td = todayStr();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
   if (!state.history[td]) state.history[td] = { pts: 0, tasksDone: 0 };
   state.history[td].pts = formatPts(Math.max(0, state.history[td].pts + ptsDelta));
   state.history[td].tasksDone = Math.max(0, state.history[td].tasksDone + taskDelta);
@@ -1329,7 +1304,7 @@ function renderPointsHistoryModal() {
 
 function applyManualPts(dir) {
   const val = parseFloat(document.getElementById("mp-val").value);
-  if (isNaN(val) || val <= 0) return uiAlert("Введи число больше 0.");
+  if (isNaN(val) || val <= 0) return uiAlert("Введите число больше 0.");
   const reason = document.getElementById("mp-reason").value.trim() || "Ручная корректировка";
   document.getElementById("mp-val").value = "";
   document.getElementById("mp-reason").value = "";
@@ -1376,19 +1351,8 @@ function getActiveHelper() {
   return state.helpers.find(x => x.id === state.activeHelperId) || state.helpers[0];
 }
 
-function onCornerHelperTap() {
-  haptic(15);
-  const dock = document.getElementById("butler-dock");
-  if (dock.classList.contains("visible")) {
-    // Cycle to another contextual remark right away!
-    summonButler(null);
-  } else {
-    summonButler(null);
-  }
-}
-
 function buildContextualHelperPhrase(h) {
-  const td = todayStr();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
   const now = new Date();
   const hr = now.getHours();
   const nowMin = hr * 60 + now.getMinutes();
@@ -1396,7 +1360,7 @@ function buildContextualHelperPhrase(h) {
   const addrCap = addr.charAt(0).toUpperCase() + addr.slice(1);
 
   const todayTasks = state.tasks.filter(t => t.date === td);
-  const pending = todayTasks.filter(t => !t.done);
+  const pending = todayTasks.filter(t => !t.done && !t.failed && !t.hidden);
   const doneCnt = todayTasks.length - pending.length;
 
   const budgetCats = new Set((state.finCategories.expense || []).filter(c => c.countsBudget !== false).map(c => c.name));
@@ -1647,7 +1611,7 @@ function processButlerInputOffline() {
   if (!raw) return;
   const low = raw.toLowerCase().replace(/ё/g, "е");
   const addr = (state.profile && state.profile.addressForm) ? state.profile.addressForm : "мисс";
-  const td = todayStr();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
 
   const stopWords = new Set(["сделать", "посмотреть", "почитать", "убрать", "купить", "сходить", "помыть", "вынести", "день", "минут", "часа", "комплекса", "хорошо"]);
   const stems = low.split(/[^а-яa-z0-9]+/).filter(w => w.length >= 3 && !stopWords.has(w)).map(w => w.length > 5 ? w.slice(0, w.length - 1) : w);
@@ -1706,7 +1670,7 @@ function processButlerInputOffline() {
 const notifiedTaskIds = new Set();
 setInterval(() => {
   if (!state) return;
-  const td = todayStr();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
   const now = new Date();
   const nowMin = now.getHours() * 60 + now.getMinutes();
   state.tasks.filter(t => t.date === td && !t.done && t.time).forEach(t => {
@@ -1751,9 +1715,9 @@ function requestPhoneNotifications() {
     if (!h) return "";
     const addr = getUserAddr();
     const p = h.persona || "alfred";
-    const td = todayStr();
+    const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
     const todayTasks = state.tasks.filter(t => t.date === td);
-    const pending = todayTasks.filter(t => !t.done);
+    const pending = todayTasks.filter(t => !t.done && !t.failed && !t.hidden);
 
     if (eventType === "hourly_reminder") {
       const nm = payload.name || "задача";
@@ -1804,9 +1768,14 @@ function requestPhoneNotifications() {
     const hr = new Date().getHours();
     const focusQ = state.quests.find(q => q.focus) || state.quests[0];
     const activeBook = (state.reader && state.reader.books || []).find(b => !b.isRead && calcBookOverallPct(b) > 0);
+    const wakeH = typeof getWakeHour === "function" ? getWakeHour() : 6;
+    if (hr < wakeH) {
+      if (pending.length === 0) return `${addr}, на сегодня незавершённых задач нет.`;
+      return `${addr}, осталось незавершённых задач: ${pending.length}. Ближайшая: «${pending[0].name}».`;
+    }
     if (hr < 12) {
       const firstTask = pending.find(t => !t.medKey) || pending[0];
-      const detail = firstTask ? `На сегодня в плане: «${firstTask.name}» (всего дел: ${pending.length}).` : (focusQ ? `Главный фокус: «${focusQ.title}».` : "План на день пока свободен.");
+      const detail = firstTask ? `В плане на сегодня: «${firstTask.name}» (всего: ${pending.length}).` : (focusQ ? `Приоритетная цель: «${focusQ.title}».` : "План на день свободен.");
       return `Доброе утро, ${addr}. ${detail}`;
     }
     if (hr >= 20) {
@@ -1849,7 +1818,7 @@ function requestPhoneNotifications() {
   const firedRemindersToday = new Set();
   function checkScheduledButlerReminders() {
     if (!state || !state.tasks) return;
-    const td = todayStr();
+    const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
     const now = new Date();
     const curHM = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
     const todayTasks = state.tasks.filter(t => t.date === td && !t.done && t.time);
@@ -1892,7 +1861,7 @@ function resetMicroHints() {
 }
 
 function startTwoMinuteQuickWin() {
-  const td = todayStr();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
   const candidates = state.tasks.filter(t => t.date === td && !t.done).sort((a, b) => a.pts - b.pts);
   const pick = candidates[0] || state.habits.filter(h => h.type === "earn" && h.pts <= 3)[0];
   if (!pick) return uiAlert("Все дела закрыты!");
@@ -1907,19 +1876,13 @@ function startTwoMinuteQuickWin() {
   summonButler(`Старт на 2 минуты: просто начни «${pick.name}» (+${pick.pts} б.).`);
 }
 
-function toggleSingleFocusMode() {
-  singleFocusMode = !singleFocusMode;
-  singleFocusIdx = 0;
-  renderToday();
-}
-
 function openMorningCheckin() {
   const tdInfo = getCycleDayAndPhase(todayStr());
   const hintEl = document.getElementById("morning-cycle-hint");
   if (tdInfo.isPeriod || tdInfo.isPms) {
     hintEl.textContent = `Сегодня ${tdInfo.day}-й день цикла (${tdInfo.phase}). Можно включить «Лёгкий» режим и сократить норму новых слов вдвое.`;
   } else {
-    hintEl.textContent = `Сегодня ${tdInfo.day}-й день цикла (${tdInfo.phase}). Выбери темп по текущему запасу энергии:`;
+    hintEl.textContent = `Сегодня ${tdInfo.day}-й день цикла (${tdInfo.phase}). Выберите режим дня:`;
   }
   openModal("modal-morning");
 }
@@ -1936,7 +1899,7 @@ function renderToday() {
 
   renderMicroHint("hint-today-swipe", "today_swipe", "Свайп вправо по делу — выполнить, влево — перенести на завтра без лишних кликов.");
 
-  const td = todayStr();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
   const nowTime = new Date().toTimeString().slice(0, 5);
   const allTodayTasks = state.tasks.filter(t => t.date === td);
   const todayTasks = allTodayTasks.filter(t => !t.hidden);
@@ -2007,7 +1970,7 @@ function renderToday() {
     focusPane.style.display = "none";
     listEl.style.display = "block";
     if (!todayTasks.length) {
-      listEl.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px 0;">На сегодня задач нет. Добавь новую или выбери из списков.</div>`;
+      listEl.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px 0;">На сегодня задач нет.</div>`;
     } else {
       listEl.innerHTML = todayTasks.map(t => {
         const isFailed = !!t.failed && !t.done;
@@ -2045,13 +2008,6 @@ function renderToday() {
 }
 
 let tSwipeX = 0;
-function tTouchStart(e, id) { tSwipeX = e.changedTouches[0].screenX; }
-function tTouchEnd(e, id) {
-  const dx = e.changedTouches[0].screenX - tSwipeX;
-  if (dx > 68) toggleTask(id);
-  else if (dx < -68) postponeTask(id);
-}
-
 function toggleTask(id) {
   const t = state.tasks.find(x => x.id === id);
   if (!t) return;
@@ -2061,7 +2017,8 @@ function toggleTask(id) {
     t.hidden = false;
     recordHistoryDay(0, 1);
     saveState(); renderAll();
-    const td = todayStr();
+    if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+    const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
     const left = state.tasks.filter(x => x.date === td && !x.done).length;
     if (left === 0 && typeof window.triggerButlerEvent === "function") window.triggerButlerEvent("day_complete");
     else showToast(`Выполнено: ${t.name}`);
@@ -2094,7 +2051,7 @@ function toggleTask(id) {
     saveState(); renderAll();
   }
   if (!_wasDone && typeof window.triggerButlerEvent === "function") {
-    const td = todayStr();
+    const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
     const left = state.tasks.filter(x => x.date === td && !x.done).length;
     if (left === 0) window.triggerButlerEvent("day_complete");
   }
@@ -2148,18 +2105,32 @@ function postponeTask(id) {
   if (t.highEnergy || (state.dayMode === "survival" && !t.survivalProtected)) {
     if (!t.highEnergy) t.survivalProtected = true;
     t.postpones = curPostpones + 1;
-    t.date = addDaysToStr(t.date || todayStr(), 1);
+    t.date = addDaysToStr(t.date || (typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr()), 1);
     saveState(); renderToday();
     showToast(`Перенесено на завтра (переносов: ${t.postpones})`);
     return;
   }
   t.postpones = curPostpones + 1;
   t.pts = formatPts(Math.max(0.5, t.pts / 2));
-  t.date = addDaysToStr(t.date || todayStr(), 1);
+  t.date = addDaysToStr(t.date || (typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr()), 1);
   saveState(); renderToday();
   showToast(`Перенесено на завтра (награда ${t.pts} б.)`);
   const _pt = state.tasks.find(x => x.id === id);
   if (_pt && typeof window.triggerButlerEvent === "function") window.triggerButlerEvent("task_postponed", { name: _pt.name, targetDate: _pt.date });
+}
+
+function formatRemindShort(mins) {
+  const m = parseInt(mins, 10) || 0;
+  if (m <= 0) return "";
+  if (m >= 1440) return "−1 д";
+  if (m >= 60) return `−${Math.round(m / 60)} ч`;
+  return `−${m} м`;
+}
+
+function onTaskTimeInputChange() {
+  const tVal = (document.getElementById("nt-time")?.value || "").trim();
+  const wrap = document.getElementById("nt-remind-wrap");
+  if (wrap) wrap.style.display = tVal ? "block" : "none";
 }
 
 function openTaskModal(editId = null, presetName = "", presetPts = 5, presetMeta = null, presetDate = null) {
@@ -2167,6 +2138,8 @@ function openTaskModal(editId = null, presetName = "", presetPts = 5, presetMeta
   document.getElementById("tsk-edit-id").value = editId || "";
   const delTaskBtn = document.getElementById("btn-del-task");
   if (delTaskBtn) delTaskBtn.style.display = editId ? "inline-flex" : "none";
+  const moreBtn = document.getElementById("btn-save-task-more");
+  if (moreBtn) moreBtn.style.display = editId ? "none" : "inline-flex";
   if (editId) {
     const t = state.tasks.find(x => x.id === editId);
     if (!t) return;
@@ -2175,6 +2148,7 @@ function openTaskModal(editId = null, presetName = "", presetPts = 5, presetMeta
     document.getElementById("nt-pts").value = t.pts;
     document.getElementById("nt-date").value = t.date || "";
     document.getElementById("nt-time").value = t.time || "";
+    const rb = document.getElementById("nt-remind-before"); if (rb) rb.value = String(t.remindBefore || 0);
     document.getElementById("nt-repeat").value = t.repeat || "none";
     document.getElementById("nt-month-day").value = t.repeatDom || 1;
     document.getElementById("nt-high-energy").checked = !!t.highEnergy;
@@ -2182,23 +2156,26 @@ function openTaskModal(editId = null, presetName = "", presetPts = 5, presetMeta
     document.getElementById("tsk-modal-title").textContent = "Новая задача";
     document.getElementById("nt-name").value = presetName;
     document.getElementById("nt-pts").value = presetPts;
-    document.getElementById("nt-date").value = presetDate !== null ? presetDate : todayStr();
+    document.getElementById("nt-date").value = presetDate !== null ? presetDate : (typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr());
     document.getElementById("nt-time").value = "";
+    const rb = document.getElementById("nt-remind-before"); if (rb) rb.value = "0";
     document.getElementById("nt-repeat").value = "none";
     document.getElementById("nt-month-day").value = new Date().getDate();
     document.getElementById("nt-high-energy").checked = false;
   }
   onTaskRepeatSelectChange();
+  onTaskTimeInputChange();
   openModal("modal-task");
 }
 
-function saveTask() {
+function saveTask(keepOpen = false) {
   const editId = document.getElementById("tsk-edit-id").value;
   const name = document.getElementById("nt-name").value.trim();
-  if (!name) return uiAlert("Введи название задачи.");
+  if (!name) return uiAlert("Введите название задачи.");
   const pts = parseFloat(document.getElementById("nt-pts").value) || 3;
   const date = document.getElementById("nt-date").value;
   const time = document.getElementById("nt-time").value;
+  const remindBefore = time ? (parseInt(document.getElementById("nt-remind-before")?.value, 10) || 0) : 0;
   const repeat = document.getElementById("nt-repeat").value || "none";
   const repeatDom = Math.min(31, Math.max(1, parseInt(document.getElementById("nt-month-day").value, 10) || 1));
   const repeatDow = date ? new Date(date + "T12:00:00").getDay() : new Date().getDay();
@@ -2208,21 +2185,33 @@ function saveTask() {
 
   if (editId) {
     const t = state.tasks.find(x => String(x.id) === String(editId));
-    if (t) Object.assign(t, { name, pts, date, time, repeat, repeatDom, repeatDow, highEnergy });
+    if (t) Object.assign(t, { name, pts, date, time, remindBefore, repeat, repeatDom, repeatDow, highEnergy });
   } else {
-    const newT = { id: Date.now() + Math.random(), name, pts, done: false, date, time, repeat, repeatDom, repeatDow, highEnergy, postpones: 0 };
+    const newT = { id: Date.now() + Math.random(), name, pts, done: false, date, time, remindBefore, repeat, repeatDom, repeatDow, highEnergy, postpones: 0 };
     if (window._pendingTaskMeta) Object.assign(newT, window._pendingTaskMeta);
     state.tasks.push(newT);
     window._pendingTaskMeta = null;
   }
-  saveState(); closeModal("modal-task"); renderToday();
+  saveState();
+  if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+  renderAll();
+  if (keepOpen && !editId) {
+    document.getElementById("nt-name").value = "";
+    document.getElementById("nt-time").value = "";
+    const rb = document.getElementById("nt-remind-before"); if (rb) rb.value = "0";
+    onTaskTimeInputChange();
+    document.getElementById("nt-name").focus();
+    showToast(`Добавлено: ${name}`);
+    return;
+  }
+  closeModal("modal-task");
   showToast(date ? `Запланировано на ${date}${time ? " в " + time : ""}` : "Добавлено в общий список");
   if (window._returnToEnergyModal) { window._returnToEnergyModal = false; openBacklogAndTemplates("energy"); }
 }
 
 function selectMorningMode(mode) {
   state.dayMode = mode;
-  const td = todayStr();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
   state.energyLog[td] = mode;
   if (mode === "turbo") {
     let added = 0;
@@ -2236,7 +2225,7 @@ function selectMorningMode(mode) {
       }
     });
     if (added) showToast(`Турбо: добавлено ${added} дел для высокой энергии`);
-    else showToast("Режим Турбо активирован (отметь нужные дела для режима «Турбо» в задачах)");
+    else showToast("Активный режим включён");
   }
   saveState(); closeModal("modal-morning"); renderToday();
 }
@@ -2275,43 +2264,17 @@ function renderBacklogList() {
   }
 }
 
-function renderHighEnergyPool() {
-  const el = document.getElementById("bl-pane-energy");
-  const poolTasks = state.tasks.filter(t => !t.date && t.highEnergy);
-  const poolHabits = state.habits.filter(h => h.type === "earn" && h.highEnergy);
-  if (!poolTasks.length && !poolHabits.length) {
-    el.innerHTML = `
-      <div style="font-size:12px; color:var(--text-muted); text-align:center; padding:14px;">
-        Список ресурсных дел пока пуст — ты добавляешь их сама (при создании задачи или пункта в Фарме поставь галочку «Для ресурсного дня»).
-      </div>
-      <button class="btn btn-sm" style="width:100%;" onclick="closeModal('modal-backlog'); openTaskModal(null, '', 5, null, ''); document.getElementById('nt-high-energy').checked=true;">+ Создать ресурсное дело</button>
-    `;
-    return;
-  }
-  el.innerHTML = `
-    <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:8px;">Твои дела для ресурсного дня. Можно закинуть в план дня и убрать крестиком ✕ без штрафа.</div>
-    ${poolTasks.map(t => `<div class="sub-card" style="display:flex; justify-content:space-between; align-items:center;"><span>⚡ ${escapeHtml(t.name)} (+${t.pts} б.)</span><button class="btn btn-pill" onclick="moveBacklogToToday(${t.id})">+ В план</button></div>`).join("")}
-    ${poolHabits.map(h => `<div class="sub-card" style="display:flex; justify-content:space-between; align-items:center;"><span>⚡ ${escapeHtml(h.name)} (+${h.pts} б.)</span><button class="btn btn-pill" onclick="addHabitToTodayPlan(${h.id}, true)">+ В план</button></div>`).join("")}
-  `;
-}
-
 function addHabitToTodayPlan(hid, highEnergy = false) {
   const h = state.habits.find(x => x.id === hid);
   if (!h) return;
-  state.tasks.push({ id: Date.now() + Math.random(), name: h.name, pts: h.pts, done: false, date: todayStr(), time: "", highEnergy, postpones: 0 });
+  state.tasks.push({ id: Date.now() + Math.random(), name: h.name, pts: h.pts, done: false, date: (typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr()), time: "", highEnergy, postpones: 0 });
   saveState(); renderToday();
   showToast(`«${h.name}» добавлено на сегодня`);
 }
 
 function moveBacklogToToday(id) {
   const t = state.tasks.find(x => x.id === id);
-  if (t) { t.date = todayStr(); saveState(); renderToday(); renderBacklogList(); renderHighEnergyPool(); }
-}
-
-function deleteBacklogItem(id) {
-  SyncPolicy.noteDeleted(state, "tasks", id);
-  state.tasks = state.tasks.filter(x => x.id !== id);
-  saveState(); renderBacklogList();
+  if (t) { t.date = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr(); saveState(); renderToday(); renderBacklogList(); renderHighEnergyPool(); }
 }
 
 function openTemplateBuilder() {
@@ -2333,7 +2296,7 @@ function onTplCatChange() {
   if (cat === "__manual__") { wrap.style.display = "none"; return; }
   wrap.style.display = "block";
   const items = state.habits.filter(h => h.type === "earn" && h.cat === cat).sort((a, b) => a.pts - b.pts);
-  document.getElementById("tpl-b-item").innerHTML = `<option value="">— Выбери дело из категории —</option>` + items.map(h => `<option value="${h.id}">${escapeHtml(h.name)} (+${h.pts} б.)</option>`).join("");
+  document.getElementById("tpl-b-item").innerHTML = `<option value="">— Выберите задачу —</option>` + items.map(h => `<option value="${h.id}">${escapeHtml(h.name)} (+${h.pts} б.)</option>`).join("");
 }
 
 function onTplItemChange() {
@@ -2366,7 +2329,7 @@ function renderTemplateDraftList() {
 
 function commitTemplateDraft() {
   const title = document.getElementById("tpl-b-title").value.trim();
-  if (!title || !templateDraftItems.length) return uiAlert("Введи название шаблона и добавь хотя бы одну задачу.");
+  if (!title || !templateDraftItems.length) return uiAlert("Введите название шаблона и добавьте хотя бы одну задачу.");
   state.dayTemplates.push({ id: Date.now(), title, items: [...templateDraftItems] });
   document.getElementById("tpl-builder-box").style.display = "none";
   saveState(); renderTemplatesList();
@@ -2374,7 +2337,7 @@ function commitTemplateDraft() {
 }
 
 async function saveTodayAsTemplate() {
-  const tdTasks = state.tasks.filter(t => t.date === todayStr());
+  const tdTasks = state.tasks.filter(t => t.date === (typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr()));
   if (!tdTasks.length) return uiAlert("На сегодня нет задач для сохранения в шаблон.");
   const title = await uiPrompt("Название шаблона дня:");
   if (!title || !title.trim()) return;
@@ -2408,7 +2371,7 @@ function renderTemplatesList() {
 function applyDayTemplate(id) {
   const tpl = state.dayTemplates.find(x => x.id === id);
   if (!tpl) return;
-  const td = todayStr();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
   tpl.items.forEach(it => {
     state.tasks.push({ id: Date.now() + Math.random(), name: it.name, pts: it.pts, done: false, date: td, time: it.time || "", highEnergy: false, postpones: 0 });
   });
@@ -2422,7 +2385,7 @@ function deleteDayTemplate(id) {
 }
 
 function claimBudgetBonus() {
-  const td = todayStr();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
   if (state.budgetBonusClaimedDate === td) return;
   const budgetCats = new Set((state.finCategories.expense || []).filter(c => c.countsBudget !== false).map(c => c.name));
   const todayExp = state.transactions.filter(t => t.date === td && t.type === "expense" && budgetCats.has(t.cat)).reduce((s, t) => s + t.amount, 0);
@@ -2440,7 +2403,7 @@ function claimBudgetBonus() {
   // ---------- 5. "ОДНО ДЕЛО" (RANDOM NON-MED TASK + DYNAMIC LABEL) ----------
   let currentRandomFocusTaskId = null;
   function pickRandomNonMedTask(todayTasks) {
-    const pool = todayTasks.filter(t => !t.done && !t.medKey);
+    const pool = todayTasks.filter(t => !t.done && !t.failed && !t.hidden && !t.medKey);
     if (!pool.length) return null;
     if (pool.length === 1) return pool[0];
     const filtered = pool.filter(t => t.id !== currentRandomFocusTaskId);
@@ -2453,14 +2416,14 @@ function claimBudgetBonus() {
   window.toggleSingleFocusMode = function() {
     singleFocusMode = !singleFocusMode;
     if (singleFocusMode) {
-      const td = todayStr();
+      const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
       const todayTasks = state.tasks.filter(t => t.date === td);
       pickRandomNonMedTask(todayTasks);
     }
     renderToday();
   };
   window.rerollSingleFocusTask = function() {
-    const td = todayStr();
+    const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
     const todayTasks = state.tasks.filter(t => t.date === td);
     pickRandomNonMedTask(todayTasks);
     renderToday();
@@ -2474,9 +2437,9 @@ function claimBudgetBonus() {
     if (btn) btn.textContent = singleFocusMode ? "Дела на сегодня" : "Одно дело";
 
     if (singleFocusMode) {
-      const td = todayStr();
+      const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
       const todayTasks = state.tasks.filter(t => t.date === td);
-      const nonMedPending = todayTasks.filter(t => !t.done && !t.medKey);
+      const nonMedPending = todayTasks.filter(t => !t.done && !t.failed && !t.hidden && !t.medKey);
       const focusPane = document.getElementById("single-focus-pane");
       if (!focusPane) return;
 
@@ -2527,7 +2490,7 @@ function claimBudgetBonus() {
   function updateTodayKcalBar() {
     const bar = document.getElementById("kcal-day-bar");
     if (!bar || typeof getKbzhuTargets !== "function") return;
-    const td = todayStr();
+    const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
     const tgt = getKbzhuTargets(td);
     const list = (state.foodLog || []).filter(e => e.date === td);
     const eatenK = list.reduce((s, it) => s + (it.kcal || 0), 0);
@@ -2557,7 +2520,7 @@ function claimBudgetBonus() {
     `;
 
     if (!allHeTasks.length && !poolHabits.length) {
-      out += `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px;">Список пока пуст. Добавь сюда дела, которые удобно брать в дни с высокой энергией.</div>`;
+      out += `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px;">Список пуст. Добавьте задачи, которые удобно брать в дни с высокой энергией.</div>`;
     } else {
       out += allHeTasks.map(t => {
         const isInPlan = !!t.date;
@@ -2655,7 +2618,7 @@ function renderRecurringList() {
     <div class="task-row" style="padding:7px 2px;">
       <div>
         <div style="font-weight:600; font-size:13px;">${escapeHtml(r.name)} <span style="color:var(--accent-soft); font-size:11px;">+${r.pts} б.</span></div>
-        <div style="font-size:11px; color:var(--text-muted);">${r.days.map(d => dayNames[d]).join(", ")}</div>
+        <div style="font-size:11px; color:var(--text-muted);">${r.days.map(d => dayNames[d]).join(", ")}${r.time ? " · " + r.time : ""}</div>
       </div>
       <div style="display:flex; gap:5px;">
         <button class="mini-icon" onclick="openRecurringModal(${r.id})">✎</button>
@@ -2712,11 +2675,13 @@ function openRecurringModal(editId = null) {
     document.getElementById("rec-modal-title").textContent = "Редактировать регулярное дело";
     document.getElementById("rec-name").value = r.name;
     document.getElementById("rec-pts").value = r.pts;
+    const rt = document.getElementById("rec-time"); if (rt) rt.value = r.time || "";
     selectedDays = [...r.days];
   } else {
     document.getElementById("rec-modal-title").textContent = "Новое регулярное дело";
     document.getElementById("rec-name").value = "";
     document.getElementById("rec-pts").value = 5;
+    const rt = document.getElementById("rec-time"); if (rt) rt.value = "";
   }
   onRecCatChange();
   renderRecDowGrid(selectedDays);
@@ -2738,12 +2703,12 @@ function onRecCatChange() {
   if (cat === "__bundle__") {
     manualBox.style.display = "none";
     document.getElementById("rec-item-picker-lbl").textContent = "2. Выбрать комплекс (все его дела добавятся по отдельности)";
-    itemSel.innerHTML = `<option value="">— Выбери комплекс —</option>` + state.bundles.map(b => `<option value="${b.id}">${escapeHtml(b.name)} (${b.habitIds.length} дел)</option>`).join("");
+    itemSel.innerHTML = `<option value="">— Выберите комплекс —</option>` + state.bundles.map(b => `<option value="${b.id}">${escapeHtml(b.name)} (${b.habitIds.length} дел)</option>`).join("");
   } else {
     manualBox.style.display = "block";
     document.getElementById("rec-item-picker-lbl").textContent = "2. Выбрать дело из категории";
     const items = state.habits.filter(h => h.type === "earn" && h.cat === cat).sort((a, b) => a.pts - b.pts);
-    itemSel.innerHTML = `<option value="">— Выбери дело —</option>` + items.map(h => `<option value="${h.id}">${escapeHtml(h.name)} (+${h.pts} б.)</option>`).join("");
+    itemSel.innerHTML = `<option value="">— Выберите задачу —</option>` + items.map(h => `<option value="${h.id}">${escapeHtml(h.name)} (+${h.pts} б.)</option>`).join("");
   }
 }
 
@@ -2771,12 +2736,12 @@ function saveRecurring() {
   const editId = document.getElementById("rec-edit-id").value;
   const cat = document.getElementById("rec-cat-select").value;
   const days = [...document.querySelectorAll("#rec-dow-grid .dow-btn.selected")].map(el => parseInt(el.dataset.dow));
-  if (!days.length) return uiAlert("Выбери хотя бы один день недели.");
+  if (!days.length) return uiAlert("Выберите хотя бы один день недели.");
 
   if (cat === "__bundle__" && !editId) {
     const bId = parseInt(document.getElementById("rec-item-select").value);
     const b = state.bundles.find(x => x.id === bId);
-    if (!b) return uiAlert("Выбери комплекс.");
+    if (!b) return uiAlert("Выберите комплекс.");
     let cnt = 0;
     b.habitIds.forEach(hid => {
       const h = state.habits.find(x => x.id === hid);
@@ -2793,7 +2758,8 @@ function saveRecurring() {
 
   const name = document.getElementById("rec-name").value.trim();
   const pts = parseFloat(document.getElementById("rec-pts").value) || 3;
-  if (!name) return uiAlert("Укажи название дела.");
+  const time = (document.getElementById("rec-time")?.value || "").trim();
+  if (!name) return uiAlert("Укажите название задачи.");
 
   const td = todayStr();
   const dow = new Date().getDay();
@@ -2925,7 +2891,7 @@ function renderProgressCalendar() {
     if (btn) btn.classList.toggle("active", layers[k] !== false);
   });
 
-  const months = ["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
+  const months = ["Янв","Фев","Мар","Апр","Май","Июн","Июл","Авг","Сен","Окт","Ноя","Дек"];
   const y = calViewDate.getFullYear(), m = calViewDate.getMonth();
   document.getElementById("cal-month-label").textContent = `${months[m]} ${y}`;
   const firstDay = new Date(y, m, 1).getDay();
@@ -3012,7 +2978,7 @@ function selectCalendarDay(ds, silent = false) {
   const detEl = document.getElementById("calendar-day-detail");
   if (!detEl || !ds) return;
   detEl.style.display = "block";
-  const td = todayStr();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
   const h = state.history[ds] || { pts: 0, tasksDone: 0 };
   const items = getScheduledItemsForDate(ds);
   const doneItems = items.filter(x => x.done);
@@ -3046,7 +3012,7 @@ function selectCalendarDay(ds, silent = false) {
 
   document.getElementById("calendar-day-detail").innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px; gap:6px; flex-wrap:wrap;">
-      <strong>${ds} · ${statusLabel}</strong>
+      <strong>${fmtDdMm(ds)} · ${statusLabel}</strong>
       <div style="display:flex; gap:4px; flex-wrap:wrap;">
         ${isShiftDay ? `<span class="tag-pill" style="border-color:var(--shift-border); color:var(--shift-text); background:var(--shift-bg);">Смена</span>` : ""}
         <span class="tag-pill">${cInfo.day}д · ${cInfo.phase}</span>
@@ -3059,7 +3025,7 @@ function selectCalendarDay(ds, silent = false) {
     ${typeof window.renderCalendarExtrasForDay === "function" ? window.renderCalendarExtrasForDay(ds) : ""}
     <div style="margin-top:8px; display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap;">
       <button class="btn btn-ghost btn-pill" onclick="toggleWorkShift('${ds}')">${isShiftDay ? "Убрать смену" : "Отметить смену"}</button>
-      <button class="btn btn-ghost btn-pill" onclick="openTaskModal(null, '', 5, null, '${ds}')">+ Задача на ${ds.slice(5)}</button>
+      <button class="btn btn-ghost btn-pill" onclick="openTaskModal(null, '', 5, null, '${ds}')">+ Задача на ${fmtDdMm(ds)}</button>
     </div>
   `;
 }
@@ -3126,7 +3092,7 @@ function renderWeeklyStats() {
     if (!t) return;
     const isRepeating = (t.repeat && t.repeat !== "none") || !!t.repKey || !!t.recId;
     if (isRepeating) {
-      const delAll = await uiConfirm(`«${t.name}» — это повторяющаяся задача. Удалить все её повторы? (Нажми «Отмена», чтобы удалить только за ${formatShortDateRu(ds)}.)`);
+      const delAll = await uiConfirm(`«${t.name}» — это повторяющаяся задача. Удалить все её повторы? (Нажмите «Отмена», чтобы удалить только за ${formatShortDateRu(ds)}.)`);
       if (delAll) {
         const baseName = t.name;
         const recId = t.recId;
@@ -3161,7 +3127,7 @@ function renderWeeklyStats() {
 
   window.jumpSummaryCalendarToToday = function() {
     if (typeof calViewDate !== "undefined") calViewDate = new Date();
-    if (typeof selectedCalDay !== "undefined") selectedCalDay = todayStr();
+    if (typeof selectedCalDay !== "undefined") selectedCalDay = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
     if (typeof renderProgressCalendar === "function") renderProgressCalendar();
   };
 
@@ -3171,7 +3137,7 @@ function renderWeeklyStats() {
   }
 
   function enhanceSummaryCalendar() {
-    const td = todayStr();
+    const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
     const grid = document.getElementById("progress-calendar");
     if (grid) {
       grid.querySelectorAll(".cal-cell").forEach(cell => {
@@ -3197,6 +3163,13 @@ function renderWeeklyStats() {
       btn.textContent = formatShortDdMm(td);
     }
 
+    const legShiftTop = document.getElementById("cal-leg-shift-item");
+    if (legShiftTop && state) {
+      const lyr = state.calLayers || {};
+      const finEnabled = !(state.sectionConfig && state.sectionConfig.nav && state.sectionConfig.nav.finance === false);
+      const hasShiftLayer = finEnabled && lyr.shifts !== false;
+      legShiftTop.style.display = hasShiftLayer ? "inline-flex" : "none";
+    }
     const box = document.getElementById("calendar-day-detail");
     const ds = (typeof selectedCalDay === "string" && selectedCalDay) ? selectedCalDay : null;
     if (!box || !state || !ds) return;
@@ -3205,6 +3178,8 @@ function renderWeeklyStats() {
     const layers = state.calLayers || {};
     const finOn = !(state.sectionConfig && state.sectionConfig.nav && state.sectionConfig.nav.finance === false);
     const shiftsVisible = finOn && layers.shifts !== false;
+    const legShift = document.getElementById("cal-leg-shift-item");
+    if (legShift) legShift.style.display = shiftsVisible ? "inline-flex" : "none";
 
     box.querySelectorAll("button").forEach(b => {
       const oc = b.getAttribute("onclick") || "";
@@ -3260,7 +3235,7 @@ function renderWeeklyStats() {
     if (!selectedCalDay) return;
     if (Math.hypot(e.clientX - _calTapStartX, e.clientY - _calTapStartY) > 10) return;
     if (document.querySelector(".modal-backdrop.show")) return;
-    const calCard = document.getElementById("acc-calendar");
+    const calCard = document.getElementById("acc-progress-cal");
     if (calCard && !calCard.contains(e.target)) {
       selectedCalDay = null;
       const det = document.getElementById("calendar-day-detail");
@@ -3402,37 +3377,7 @@ function deleteBrainDump(id) {
   renderBrainDump();
 }
 
-function renderQuote() {
-  if (!state.quotes.length) return;
-  if (state.quoteIdx >= state.quotes.length) state.quoteIdx = 0;
-  document.getElementById("quote-card-text").textContent = state.quotes[state.quoteIdx];
-}
-
-function nextQuote(forceRandom = true) {
-  if (!state.quotes.length) return;
-  if (state.quotes.length === 1) state.quoteIdx = 0;
-  else if (forceRandom) {
-    let nextIdx = state.quoteIdx;
-    while (nextIdx === state.quoteIdx) nextIdx = Math.floor(Math.random() * state.quotes.length);
-    state.quoteIdx = nextIdx;
-  } else state.quoteIdx = (state.quoteIdx + 1) % state.quotes.length;
-  saveState(); renderQuote();
-}
-
 function openQuotesModal() { renderQuotesModalList(); openModal("modal-quotes"); }
-
-function renderQuotesModalList() {
-  document.getElementById("quotes-modal-cnt").textContent = state.quotes.length;
-  document.getElementById("quotes-full-list").innerHTML = state.quotes.map((q, i) => `
-    <div class="sub-card" style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-      <div style="font-size:12px; line-height:1.4; flex:1;">${escapeHtml(q)}</div>
-      <div style="display:flex; gap:4px;">
-        <button class="mini-icon" onclick="editQuote(${i})">✎</button>
-        <button class="mini-icon" onclick="deleteQuote(${i})">✕</button>
-      </div>
-    </div>
-  `).join("");
-}
 
 function addQuotesBulk() {
   const raw = document.getElementById("new-quote-input").value.trim();
@@ -3465,7 +3410,7 @@ function deleteQuote(i) {
     const pinned = !!state.quotePinned;
     btn.style.background = pinned ? "var(--pill-active-bg)" : "";
     btn.style.color = pinned ? "var(--pill-active-text)" : "";
-    btn.title = pinned ? "Цитата закреплена (нажми, чтобы открепить)" : "Закрепить цитату на каждый день";
+    btn.title = pinned ? "Цитата закреплена (нажмите для снятия)" : "Закрепить цитату на каждый день";
   }
 
   window.toggleQuotePin = function(forceVal = null) {
@@ -3576,7 +3521,7 @@ function renderFarm() {
       <span>${escapeHtml(h.name)}</span>
       <strong style="color:var(--accent-soft);">${h.type === "earn" ? "+" : "−"}${h.pts} б.</strong>
     </div>
-  `).join("") : `<div style="font-size:11px; color:var(--text-muted);">Нажми ★ на любом пункте для быстрого доступа</div>`;
+  `).join("") : `<div style="font-size:11px; color:var(--text-muted);">Отметьте нужные пункты значком ★ для быстрого доступа.</div>`;
 
   document.getElementById("bundles-grid").innerHTML = state.bundles.map(b => {
     const items = b.habitIds.map(id => state.habits.find(h => h.id === id)).filter(Boolean);
@@ -3587,7 +3532,7 @@ function renderFarm() {
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <div style="flex:1; min-width:0; cursor:pointer;" onclick="toggleBundleExpand(${b.id})">
             <div style="font-weight:700; font-size:13.5px;">${isExp ? "▾ " : "▸ "}${escapeHtml(b.name)}</div>
-            <div style="font-size:11px; color:var(--text-muted);">${items.length} дел · Нажми, чтобы ${isExp ? "свернуть" : "посмотреть состав"}</div>
+            <div style="font-size:11px; color:var(--text-muted);">${items.length} дел · ${isExp ? "Свернуть" : "Показать состав"}</div>
           </div>
           <div style="display:flex; gap:5px; align-items:center;">
             <button class="btn btn-pill" onclick="triggerBundle(${b.id})">+${total} б.</button>
@@ -3818,7 +3763,7 @@ function saveBundle() {
   const name = document.getElementById("bnd-name").value.trim();
   const bonus = parseFloat(document.getElementById("bnd-bonus").value) || 0;
   const habitIds = [...document.querySelectorAll(".bnd-chk:checked")].map(el => parseInt(el.value));
-  if (!name || !habitIds.length) return uiAlert("Введи название и отметь пункты.");
+  if (!name || !habitIds.length) return uiAlert("Введите название и отметьте пункты.");
   if (editId) {
     const b = state.bundles.find(x => String(x.id) === String(editId));
     if (b) { b.name = name; b.bonus = bonus; b.habitIds = habitIds; }
@@ -3953,7 +3898,7 @@ function toggleLanguageEnabled(lid, val) {
 function addCustomLanguage() {
   const name = document.getElementById("new-lang-name").value.trim();
   const tts = document.getElementById("new-lang-code").value.trim() || "es-ES";
-  if (!name) return uiAlert("Введи название языка.");
+  if (!name) return uiAlert("Введите название языка.");
   const id = "lang_" + Date.now();
   state.languages[id] = {
     id, name, tts, enabled: true, dailyGoal: 10, masteryDays: 60, dir: "mixed",
@@ -4240,154 +4185,6 @@ function toggleWordShuffle() {
   renderWordsWorkspace();
 }
 
-function renderWordLearnStage(lang, queues) {
-  const shufBtn = document.getElementById("btn-w-shuffle");
-  if (shufBtn) shufBtn.classList.toggle("active", lang.shuffle !== false);
-
-  const stage = document.getElementById("w-srs-stage");
-  let pool = [];
-  if (wordSessionMode === "review") pool = queues.dueReview;
-  else if (wordSessionMode === "hard") pool = queues.hardPool;
-  else pool = [...queues.inLearning, ...queues.newPool];
-
-  if (!pool.length) {
-    stage.innerHTML = `<div class="sub-card" style="text-align:center; padding:18px;">
-      <div style="font-weight:700; margin-bottom:4px;">В этой очереди сейчас пусто</div>
-      <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Переключись на «Учить новые» или выбери дополнительные категории.</div>
-      <button class="btn btn-sm" onclick="setWordSessionMode('new')">Учить новые слова</button>
-    </div>`;
-    return;
-  }
-
-  let card = pool.find(w => w.id === srsCurWordId);
-  if (!card) {
-    if (lang.shuffle !== false && pool.length > 1) {
-      const learningFirst = pool.filter(w => w.status === "LEARNING");
-      const pickPool = learningFirst.length ? learningFirst : pool.slice(0, Math.min(pool.length, 40));
-      card = pickPool[Math.floor(Math.random() * pickPool.length)];
-    } else {
-      card = pool[0];
-    }
-    srsCurWordId = card.id;
-    srsRevealed = false;
-    srsMatchState = null;
-  }
-  const gCls = getGenderClass(lang.id, card.f);
-
-  if (card.status === "NEW") {
-    stage.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; color:var(--text-muted);">
-        <span>Новое · ${escapeHtml(card.cat)} (${card.lvl})</span>
-        <button class="btn btn-ghost btn-pill" onclick="speakText('${escapeAttr(card.f)}','${lang.tts}')"> Озвучить</button>
-      </div>
-      <div class="flash-box ${gCls}" onclick="srsRevealed=true; renderWordsWorkspace();">
-        ${card.img ? `<img src="${card.img}" class="word-card-img">` : ""}
-        <div class="flash-front">${escapeHtml(card.f)}</div>
-        <div class="flash-back" style="opacity:${srsRevealed ? 1 : 0};">${escapeHtml(card.b)}${card.ex ? `<div style="font-size:11px; color:var(--text-muted); margin-top:4px;">${escapeHtml(card.ex)}</div>` : ""}</div>
-        ${!srsRevealed ? `<div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Нажми, чтобы открыть перевод</div>` : ""}
-      </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <button class="btn btn-ghost" onclick="markWordKnown(${card.id})">Уже знаю (0 в норму)</button>
-        <button class="btn" onclick="startLearningWord(${card.id})">Учить (7 касаний)</button>
-      </div>
-    `;
-    return;
-  }
-
-  if (card.status === "LEARNING") {
-    const exp = card.exposuresCount || 0;
-    const stepType = exp % 5;
-
-    if (stepType === 1 && lang.words.length >= 4) {
-      const distractors = lang.words.filter(w => w.id !== card.id).sort(() => 0.5 - Math.random()).slice(0, 3);
-      const opts = [card, ...distractors].sort(() => 0.5 - Math.random());
-      stage.innerHTML = `
-        <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted);">
-          <span>Касание ${exp + 1} / 7 · Выбор перевода</span>
-          <button class="btn btn-ghost btn-pill" onclick="speakText('${escapeAttr(card.f)}','${lang.tts}')"></button>
-        </div>
-        <div class="flash-box ${gCls}" style="cursor:default;"><div class="flash-front">${escapeHtml(card.f)}</div></div>
-        ${opts.map(o => `<div class="quiz-opt" onclick="answerWordChoice(${card.id}, ${o.id === card.id}, this)">${escapeHtml(o.b)}</div>`).join("")}
-      `;
-      return;
-    }
-
-    if (stepType === 2 && lang.words.length >= 4) {
-      const distractors = lang.words.filter(w => w.id !== card.id).sort(() => 0.5 - Math.random()).slice(0, 3);
-      const opts = [card, ...distractors].sort(() => 0.5 - Math.random());
-      stage.innerHTML = `
-        <div style="font-size:11px; color:var(--text-muted); margin-bottom:6px;">Касание ${exp + 1} / 7 · Аудирование (нажми динамик и выбери перевод)</div>
-        <div class="flash-box" onclick="speakText('${escapeAttr(card.f)}','${lang.tts}')">
-          <div style="font-size:28px;"></div>
-          <div style="font-size:12px; color:var(--accent-soft); margin-top:4px;">Нажми, чтобы прослушать слово</div>
-        </div>
-        ${opts.map(o => `<div class="quiz-opt" onclick="answerWordChoice(${card.id}, ${o.id === card.id}, this)">${escapeHtml(o.b)}</div>`).join("")}
-      `;
-      return;
-    }
-
-    if (stepType === 3 && lang.words.length >= 4) {
-      if (!srsMatchState) {
-        const peers = lang.words.filter(w => w.id !== card.id).sort(() => 0.5 - Math.random()).slice(0, 3);
-        const pairPool = [card, ...peers];
-        srsMatchState = {
-          left: pairPool.map(w => ({ id: w.id, txt: w.f })).sort(() => 0.5 - Math.random()),
-          right: pairPool.map(w => ({ id: w.id, txt: w.b })).sort(() => 0.5 - Math.random()),
-          pickedLeft: null, solvedIds: []
-        };
-      }
-      const ms = srsMatchState;
-      stage.innerHTML = `
-        <div style="font-size:11px; color:var(--text-muted); margin-bottom:6px;">Касание ${exp + 1} / 7 · Соедини пары</div>
-        <div class="match-grid">
-          <div>${ms.left.map(item => `<div class="match-tile ${ms.solvedIds.includes(item.id) ? 'solved' : (ms.pickedLeft === item.id ? 'picked' : '')}" onclick="pickWordMatchLeft(${item.id})">${escapeHtml(item.txt)}</div>`).join("")}</div>
-          <div>${ms.right.map(item => `<div class="match-tile ${ms.solvedIds.includes(item.id) ? 'solved' : ''}" onclick="pickWordMatchRight(${card.id}, ${item.id})">${escapeHtml(item.txt)}</div>`).join("")}</div>
-        </div>
-      `;
-      return;
-    }
-
-    if (stepType === 4) {
-      stage.innerHTML = `
-        <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted);">
-          <span>Касание ${exp + 1} / 7 · Собери / впиши слово</span>
-          <button class="btn btn-ghost btn-pill" onclick="speakText('${escapeAttr(card.f)}','${lang.tts}')"> Подсказка</button>
-        </div>
-        <div class="flash-box ${gCls}" style="cursor:default;">
-          <div class="flash-front">${escapeHtml(card.b)}</div>
-          <div style="font-size:11px; color:var(--text-muted);">Введи точное написание (при ошибке не перелистывает)</div>
-        </div>
-        <input type="text" id="w-type-input" class="input" autocomplete="off" placeholder="Напиши слово...">
-        <div id="w-type-feedback" style="font-size:12px; margin-bottom:8px;"></div>
-        <button class="btn" onclick="checkWordTyping(${card.id})">Проверить</button>
-      `;
-      return;
-    }
-  }
-
-  const showBackFirst = lang.dir === "b2f" || (lang.dir === "mixed" && (card.stepIndex % 2 === 1));
-  const frontText = showBackFirst ? card.b : card.f;
-  const backText = showBackFirst ? card.f : card.b;
-  const lbl = card.status === "LEARNING" ? `Касание ${(card.exposuresCount || 0) + 1} / 7` : `Интервальное повторение (шаг ${(card.stepIndex || 0) + 1})`;
-
-  stage.innerHTML = `
-    <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; color:var(--text-muted);">
-      <span>${lbl}</span>
-      <button class="btn btn-ghost btn-pill" onclick="speakText('${escapeAttr(card.f)}','${lang.tts}')"> Озвучить</button>
-    </div>
-    <div class="flash-box ${gCls}" onclick="srsRevealed=true; renderWordsWorkspace();">
-      ${card.img ? `<img src="${card.img}" class="word-card-img">` : ""}
-      <div class="flash-front">${escapeHtml(frontText)}</div>
-      <div class="flash-back" style="opacity:${srsRevealed ? 1 : 0};">${escapeHtml(backText)}${card.ex ? `<div style="font-size:11px; color:var(--text-muted); margin-top:4px;">${escapeHtml(card.ex)}</div>` : ""}</div>
-      ${!srsRevealed ? `<div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Вспомни перевод, затем нажми на карточку</div>` : ""}
-    </div>
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-      <button class="btn btn-ghost" onclick="gradeWordCard(${card.id}, false)">Не помню / Ошибка</button>
-      <button class="btn" onclick="gradeWordCard(${card.id}, true)">Помню верно</button>
-    </div>
-  `;
-}
-
 function markWordKnown(id) {
   const lang = getCurLang();
   const w = lang.words.find(x => x.id === id);
@@ -4453,7 +4250,7 @@ function checkWordTyping(id) {
     setTimeout(() => gradeWordCard(id, true), 450);
   } else {
     w.mistakesCount = (w.mistakesCount || 0) + 1;
-    fb.innerHTML = `<span style="color:var(--danger);">Ошибка. Правильно: <strong>${escapeHtml(w.f)}</strong> — введи ещё раз.</span>`;
+    fb.innerHTML = `<span style="color:var(--danger);">Ошибка. Правильно: <strong>${escapeHtml(w.f)}</strong> — введите повторно.</span>`;
     inp.value = ""; inp.focus();
     saveState();
   }
@@ -4972,8 +4769,8 @@ function gradeVerb(id, mode) {
     if (fb) {
       fb.style.display = "block";
       fb.textContent = matchLen > 0
-        ? `Ошибка после «${target.slice(0, matchLen)}» — хвост стёрт. Допиши слово или нажми «Подсказка».`
-        : "Ошибка в начале слова — попробуй ещё раз или нажми «Подсказка».";
+        ? `Ошибка после «${target.slice(0, matchLen)}» — хвост стёрт. Допишите слово или нажмите «Подсказка».`
+        : "Ошибка в начале слова — повторите ввод или нажмите «Подсказка».";
     }
     if (hintBtn) hintBtn.style.display = "inline-flex";
     inp.focus();
@@ -5091,7 +4888,7 @@ function gradeVerb(id, mode) {
 
       stageEl.innerHTML = barHtml + `
         <div class="flash-box ${isF2B ? getGenderClass((w.f || w.front || ""), activeLangId) : ""}" onclick="speakText('${escapeAttr((w.f || w.front || ""))}', '${lang.code || "en-US"}')">
-          <div style="font-size:10.5px; color:var(--text-muted); margin-bottom:6px;">${isF2B ? "Выбери перевод" : "Обратный перевод"} · Осталось шагов: ${window._rwSession.quizQueue.length}</div>
+          <div style="font-size:10.5px; color:var(--text-muted); margin-bottom:6px;">${isF2B ? "Выберите перевод" : "Обратный перевод"} · Осталось шагов: ${window._rwSession.quizQueue.length}</div>
           <div class="flash-front">${escapeHtml(promptTxt)}</div>
         </div>
         <div>
@@ -5126,10 +4923,10 @@ function gradeVerb(id, mode) {
       if (!w) { window._rwSession.stage = "done"; renderWordsWorkspace(); return; }
       stageEl.innerHTML = barHtml + `
         <div class="flash-box">
-          <div style="font-size:10.5px; color:var(--text-muted); margin-bottom:6px;">Финальный этап: введи слово по памяти (осталось ${window._rwSession.typeQueue.length})</div>
+          <div style="font-size:10.5px; color:var(--text-muted); margin-bottom:6px;">Финальный этап: введите слово по памяти (осталось ${window._rwSession.typeQueue.length})</div>
           <div class="flash-front">${escapeHtml((w.b || w.back || ""))}</div>
         </div>
-        <input type="text" id="rw-type-input" class="input" placeholder="Введи слово..." autocomplete="off" autocorrect="off" autocapitalize="off" onkeydown="if(event.key==='Enter'){event.preventDefault(); rwCheckTyping();}">
+        <input type="text" id="rw-type-input" class="input" placeholder="Введите слово..." autocomplete="off" autocorrect="off" autocapitalize="off" onkeydown="if(event.key==='Enter'){event.preventDefault(); rwCheckTyping();}">
         <div id="rw-type-fb" style="display:none; font-size:11.5px; color:var(--danger); margin-bottom:8px;"></div>
         <div style="display:flex; gap:8px;">
           <button class="btn" style="flex:1;" onclick="rwCheckTyping()">Проверить</button>
@@ -5416,7 +5213,7 @@ function renderGramArena() {
     const tokens = broken.split(/\s+/);
     arena.innerHTML = `
       ${headerBar}
-      <div style="font-size:12px; color:var(--text-muted); margin-bottom:8px;">Нажми на слово с грамматической ошибкой:</div>
+      <div style="font-size:12px; color:var(--text-muted); margin-bottom:8px;">Выберите слово с грамматической ошибкой:</div>
       <div class="sub-card" style="line-height:2;">
         ${tokens.map((tok, idx) => `<span class="err-word ${gramErrorPickedIdx === idx ? 'picked' : ''}" onclick="submitGramError(${idx}, '${escapeAttr(tok)}', '${escapeAttr(item.wrongWord || "")}')">${escapeHtml(tok)}</span>`).join(" ")}
       </div>
@@ -5719,17 +5516,7 @@ function toggleRuCardMode() {
   }
 }
 
-function renderRuCard() {
-  if (!state.ruVocab.length) return;
-  const item = state.ruVocab[ruCurIdx % state.ruVocab.length];
-  document.getElementById("ru-front").textContent = item.w;
-  document.getElementById("ru-back").textContent = item.d;
-  document.getElementById("ru-back").style.opacity = "0";
-}
-
 function revealRuCard() { document.getElementById("ru-back").style.opacity = "1"; }
-function answerRuCard() { ruCurIdx = (ruCurIdx + 1) % Math.max(1, state.ruVocab.length); renderRuCard(); }
-
 async function lookupRussianWord() {
   const word = (document.getElementById("ru-word-input")?.value || "").trim();
   if (!word) return showToast("Введите слово для поиска");
@@ -5805,22 +5592,6 @@ function switchBookShelf(sh) {
   renderMoviesList();
 }
 
-function renderBooks() {
-  const list = state.books.filter(b => b.shelf === activeBookShelf);
-  document.getElementById("books-list").innerHTML = list.map(b => `
-    <div class="sub-card" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-      <div style="min-width:0; flex:1;">
-        <div style="font-weight:700; font-size:13px;">${escapeHtml(b.title)}</div>
-        ${b.note ? `<div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${escapeHtml(b.note)}</div>` : ""}
-      </div>
-      <div style="display:flex; gap:4px;">
-        <button class="btn btn-ghost btn-pill" onclick="addBookToToday(${b.id})">В план</button>
-        <button class="mini-icon" onclick="openBookModal(${b.id})">✎</button>
-      </div>
-    </div>
-  `).join("");
-}
-
 function addBookToToday(id) {
   const b = state.books.find(x => x.id === id);
   if (!b) return;
@@ -5856,21 +5627,6 @@ function openBookModal(editId = null) {
     const hasFile = existing && existing.readerBookId && (state.readerBooks || []).some(rb => String(rb.id) === String(existing.readerBookId));
     fileLbl.textContent = hasFile ? "Файл прикреплён (нажмите, чтобы заменить)" : "+ Выбрать файл (FB2, EPUB, DOCX, RTF, TXT, PDF)";
   }
-}
-
-function saveBook() {
-  const editId = document.getElementById("bk-edit-id").value;
-  const shelf = document.getElementById("bk-shelf").value;
-  const title = document.getElementById("bk-title").value.trim();
-  const note = document.getElementById("bk-note").value.trim();
-  if (!title) return;
-  if (editId) {
-    const b = state.books.find(x => String(x.id) === String(editId));
-    if (b) Object.assign(b, { shelf, title, note });
-  } else {
-    state.books.unshift({ id: Date.now(), shelf, title, note });
-  }
-  saveState(); closeModal("modal-book"); renderBooks();
 }
 
 function deleteBookFromModal() {
@@ -6057,7 +5813,7 @@ function deleteBookFromModal() {
   window.saveMovieModal = function() {
     const editId = document.getElementById("mv-edit-id").value;
     const title = document.getElementById("mv-title").value.trim();
-    if (!title) return uiAlert("Введи название фильма.");
+    if (!title) return uiAlert("Введите название фильма.");
     const year = document.getElementById("mv-year").value.trim();
     const status = document.getElementById("mv-status").value;
     const age = document.getElementById("mv-age").value;
@@ -6145,7 +5901,7 @@ function deleteBookFromModal() {
       return true;
     });
     if (!filtered.length) {
-      box.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px;">Фильмов по фильтру нет. Нажми «+ Фильм» или загляни в «Рекомендации».</div>`;
+      box.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px;">По выбранному фильтру фильмов нет. Нажмите «+ Фильм» или загляни в «Рекомендации».</div>`;
       return;
     }
     // Strict sorting: watching -> want -> watched!
@@ -6341,7 +6097,7 @@ function deleteBookFromModal() {
     const note = document.getElementById("bk-note").value.trim();
     const fileInput = document.getElementById("bk-file-input");
     const file = fileInput && fileInput.files && fileInput.files[0];
-    if (!title) return uiAlert("Введи название книги.");
+    if (!title) return uiAlert("Введите название книги.");
 
     let bookObj = null;
     if (editId) {
@@ -6404,7 +6160,7 @@ function deleteBookFromModal() {
     const box = document.getElementById("books-list");
     if (!box) return;
     if (!list.length) {
-      box.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px;">На этой полке пока пусто. Нажми «+ Книга», можно сразу прикрепить файл.</div>`;
+      box.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px;">На этой полке книг нет. Нажмите «+ Книга», можно сразу прикрепить файл.</div>`;
       return;
     }
     box.innerHTML = list.map(b => {
@@ -6494,7 +6250,7 @@ function renderReaderLibrary() {
 
   const grid = document.getElementById("rdr-books-grid");
   if (!books.length) {
-    grid.innerHTML = `<div class="sub-card" style="text-align:center; padding:22px; color:var(--text-muted); font-size:12.5px;">На этой полке пока нет книг. Загрузи файл (.fb2, .epub, .docx, .rtf, .txt, .pdf) или вставь текст из буфера.</div>`;
+    grid.innerHTML = `<div class="sub-card" style="text-align:center; padding:22px; color:var(--text-muted); font-size:12.5px;">На этой полке пока нет книг. Загрузите файл (.fb2, .epub, .docx, .rtf, .txt, .pdf) или вставьте текст из буфера.</div>`;
     return;
   }
 
@@ -7090,7 +6846,7 @@ async function setCustomReaderTimerMinutes() {
   const val = await uiPrompt("На сколько минут поставить таймер чтения?", readerTimerPresetMin);
   if (val === null) return;
   const mins = parseInt(val);
-  if (isNaN(mins) || mins < 1 || mins > 240) return uiAlert("Введи число от 1 до 240 минут.");
+  if (isNaN(mins) || mins < 1 || mins > 240) return uiAlert("Введите число от 1 до 240 минут.");
   readerTimerPresetMin = mins;
   readerTimerRemSec = mins * 60;
   if (state) { state.readerTimerPresetMin = mins; saveState(); }
@@ -7105,7 +6861,7 @@ function updateTimeTimerUI() {
   const ratio = Math.max(0, Math.min(1, readerTimerRemSec / totalSec));
   document.getElementById("tt-ring-fg").style.strokeDashoffset = 125.66 * (1 - ratio);
   document.getElementById("btn-reader-timer").textContent = readerTimerInterval ? "⏸ Пауза" : "▶ Старт";
-  document.getElementById("tt-status-lbl").textContent = readerTimerInterval ? "Идёт чтение (нажми на цифры для смены)" : `Таймер: ${readerTimerPresetMin} мин (нажми на цифры)`;
+  document.getElementById("tt-status-lbl").textContent = readerTimerInterval ? "Идёт чтение (нажмитете на время для изменения)" : `Таймер: ${readerTimerPresetMin} мин (нажмите на цифры)`;
 }
 
 function toggleReaderManualTimer() {
@@ -7163,7 +6919,7 @@ function commitBookQuote() {
   if (!b) return;
   const qText = document.getElementById("bq-quote-text").value.trim();
   const noteText = document.getElementById("bq-note-text").value.trim();
-  if (!qText && !noteText) return uiAlert("Добавь цитату или текст заметки.");
+  if (!qText && !noteText) return uiAlert("Добавьтете цитату или текст заметки.");
   if (!b.quotes) b.quotes = [];
   b.quotes.unshift({
     text: qText,
@@ -7181,7 +6937,7 @@ function renderBookQuotes(book) {
   const box = document.getElementById("rdr-book-quotes-list");
   const list = book.quotes || [];
   if (!list.length) {
-    box.innerHTML = `<div class="sub-card" style="font-size:12px; color:var(--text-muted); text-align:center;">Выдели слово или абзац во время чтения и нажми «❝ В заметки», чтобы собрать конспект книги.</div>`;
+    box.innerHTML = `<div class="sub-card" style="font-size:12px; color:var(--text-muted); text-align:center;">Выделите слово или абзац во время чтения и нажмите «❝ В заметки», чтобы собрать конспект книги.</div>`;
     return;
   }
   box.innerHTML = list.map((q, idx) => `
@@ -7244,7 +7000,7 @@ function setInlineSuggestionUI(text, sourceLabel) {
   _ildLastSuggestion = text || "";
   if (!wrap || !card) return;
   if (text) {
-    if (lbl) lbl.textContent = sourceLabel ? `${sourceLabel} — нажмите, чтобы подставить` : "Найденный вариант — нажмите, чтобы подставить";
+    if (lbl) lbl.textContent = sourceLabel ? `${sourceLabel} — нажмитете, чтобы подставить` : "Найденный вариант — нажмитете, чтобы подставить";
     card.textContent = text;
     wrap.style.display = "block";
   } else {
@@ -7433,7 +7189,7 @@ function openPasteBookModal() {
 function savePastedBook() {
   const title = document.getElementById("pb-title").value.trim() || "Заметка / статья";
   const text = document.getElementById("pb-text").value.trim();
-  if (!text) return uiAlert("Вставь текст.");
+  if (!text) return uiAlert("Вставьте текст.");
   const chapters = splitPlainTextToChapters(text);
   const newBook = {
     id: Date.now(), title, folderId: activeReaderFolder === "read" ? "unread" : activeReaderFolder,
@@ -7742,7 +7498,7 @@ function renderBody() {
   const svg = document.getElementById("steps-chart");
   if (svg) {
     if (!histEntries.length) {
-      svg.innerHTML = `<text x="160" y="36" text-anchor="middle" fill="var(--text-muted)" font-size="11">Добавь шаги за дни, чтобы увидеть график</text>`;
+      svg.innerHTML = `<text x="160" y="36" text-anchor="middle" fill="var(--text-muted)" font-size="11">Нет данных для построения графика</text>`;
     } else {
       const maxS = Math.max(10000, ...histEntries.map(x => x[1]));
       const bw = Math.min(28, Math.floor(260 / histEntries.length));
@@ -7873,7 +7629,7 @@ function deleteStepsDay(ds) {
 }
 
 async function editTodaySteps() {
-  const val = await uiPrompt("Введи точное количество шагов за сегодня:", state.body.steps || 0);
+  const val = await uiPrompt("Введите количество шагов за сегодня:", state.body.steps || 0);
   if (val === null) return;
   const num = Math.max(0, parseInt(val) || 0);
   state.body.steps = num;
@@ -8156,7 +7912,7 @@ function renderCycleHistoryList() {
   const cntBadge = document.getElementById("cycle-hist-count");
   if (cntBadge) cntBadge.textContent = blocks.length;
   if (!blocks.length) {
-    box.innerHTML = `<div style="font-size:11.5px; color:var(--text-muted);">Отметь дни месячных в календаре — здесь появится история циклов по месяцам.</div>`;
+    box.innerHTML = `<div style="font-size:11.5px; color:var(--text-muted);">Отметьте дни менструации в календаре — здесь появится история циклов по месяцам.</div>`;
     return;
   }
   const monthNames = ["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
@@ -8230,46 +7986,6 @@ function showGynecologistSummary() {
 }
 
 // Doctors & Medications (Full Edit/Delete of Doctor, Groups like Ортодонт/Хирург, and Subitems)
-function onMedSchemeChange() {
-  const sc = document.getElementById("med-scheme").value;
-  document.getElementById("med-alt-dose-wrap").style.display = sc === "alt_dose" ? "grid" : "none";
-  document.getElementById("med-weekdays-wrap").style.display = sc === "weekdays" ? "block" : "none";
-}
-
-function openMedModal() {
-  document.getElementById("med-name").value = "";
-  document.getElementById("med-start").value = todayStr();
-  document.getElementById("med-days").value = 30;
-  document.getElementById("med-scheme").value = "daily";
-  document.getElementById("med-dose-a").value = "";
-  document.getElementById("med-dose-b").value = "";
-  onMedSchemeChange();
-  openModal("modal-med");
-}
-
-function saveMedication() {
-  const name = document.getElementById("med-name").value.trim();
-  if (!name) return uiAlert("Введи название препарата.");
-  const meal = document.getElementById("med-meal").value;
-  const startDate = document.getElementById("med-start").value || todayStr();
-  const durationDays = Math.max(1, parseInt(document.getElementById("med-days").value, 10) || 30);
-  const scheme = document.getElementById("med-scheme").value || "daily";
-  const doseA = document.getElementById("med-dose-a").value.trim();
-  const doseB = document.getElementById("med-dose-b").value.trim();
-  const weekdays = [...document.querySelectorAll(".med-wd:checked")].map(el => parseInt(el.value, 10));
-
-  const slots = [];
-  if (document.getElementById("med-t-morn").checked) slots.push({ label: "Утро", time: "09:00" });
-  if (document.getElementById("med-t-day").checked) slots.push({ label: "День", time: "14:00" });
-  if (document.getElementById("med-t-eve").checked) slots.push({ label: "Вечер", time: "21:00" });
-  if (!slots.length) return uiAlert("Выбери хотя бы одно время приёма.");
-
-  state.medications.push({ id: Date.now(), name, meal, startDate, durationDays, scheme, doseA, doseB, weekdays, slots });
-  checkNewDayRollover();
-  saveState(); closeModal("modal-med"); renderDoctorsAndMeds(); renderToday();
-  showToast(`Курс «${name}» (${durationDays} дн.) добавлен в расписание`);
-}
-
 function deleteMedication(id) {
   state.medications = state.medications.filter(x => x.id !== id);
   saveState(); renderDoctorsAndMeds();
@@ -8580,7 +8296,7 @@ async function deleteDoctor(id) {
 
   window.saveMedication = function() {
     const name = document.getElementById("med-name").value.trim();
-    if (!name) return uiAlert("Введи название препарата.");
+    if (!name) return uiAlert("Введите название препарата.");
     const meal = document.getElementById("med-meal").value;
     const scheme = document.getElementById("med-scheme").value || "monthly_dates";
     const startDate = document.getElementById("med-start").value || todayStr();
@@ -8590,14 +8306,14 @@ async function deleteDoctor(id) {
     const weekdays = [...document.querySelectorAll(".med-wd:checked")].map(el => parseInt(el.value, 10));
     const customDates = [...medPickedDates].sort();
     if (scheme === "monthly_dates" && !customDates.length) {
-      return uiAlert("Отметь хотя бы одну дату приёма на календаре.");
+      return uiAlert("Отметьте хотя бы одну дату приёма в календаре.");
     }
 
     const slots = [];
     if (document.getElementById("med-t-morn").checked) slots.push({ label: "Утро", time: document.getElementById("med-time-morn").value || "09:00" });
     if (document.getElementById("med-t-day").checked) slots.push({ label: "День", time: document.getElementById("med-time-day").value || "14:00" });
     if (document.getElementById("med-t-eve").checked) slots.push({ label: "Вечер", time: document.getElementById("med-time-eve").value || "21:00" });
-    if (!slots.length) return uiAlert("Выбери хотя бы одно время приёма.");
+    if (!slots.length) return uiAlert("Выберите хотя бы одно время приёма.");
 
     const awardPts = !!document.getElementById("med-pts-enabled")?.checked;
     const ptsPerDose = awardPts ? Math.max(0, parseFloat(document.getElementById("med-pts-val")?.value) || 1) : 0;
@@ -8952,98 +8668,6 @@ function buildMonthForecastTimeline(year, monthIdx) {
   return buildMonthForecastTimelineSingle(year, monthIdx, startBal);
 }
 
-function buildMonthForecastTimelineSingle(year, monthIdx, startBal) {
-  const sc = state.salaryConfig || { shiftBaseRate: 1500, dayRate: 1650, weekPayDow: 5, bonusPayDay: 5 };
-  const shiftBase = parseFloat(sc.shiftBaseRate) || 0;
-  const shiftBonus = parseFloat(sc.dayRate) || 0;
-  const weekPayDow = sc.weekPayDow !== undefined ? parseInt(sc.weekPayDow, 10) : 5;
-  const bonusPayDay = Math.min(28, Math.max(1, parseInt(sc.bonusPayDay, 10) || 5));
-
-  const shifts = Array.isArray(state.workShifts) ? state.workShifts : [];
-  const shiftSet = new Set(shifts);
-  const prefix = `${year}-${String(monthIdx + 1).padStart(2, "0")}-`;
-  const daysInM = new Date(year, monthIdx + 1, 0).getDate();
-
-  const prevM = monthIdx === 0 ? 11 : monthIdx - 1;
-  const prevY = monthIdx === 0 ? year - 1 : year;
-  const prevPrefix = `${prevY}-${String(prevM + 1).padStart(2, "0")}-`;
-  const prevMonthShifts = shifts.filter(ds => ds.startsWith(prevPrefix));
-  const incomingPrevBonus = prevMonthShifts.length * shiftBonus;
-
-  const curMonthShifts = shifts.filter(ds => ds.startsWith(prefix));
-  const nextMonthBonus = curMonthShifts.length * shiftBonus;
-  const nextM = monthIdx === 11 ? 0 : monthIdx + 1;
-  const nextY = monthIdx === 11 ? year + 1 : year;
-  const nextBonusDate = `${nextY}-${String(nextM + 1).padStart(2, "0")}-${String(bonusPayDay).padStart(2, "0")}`;
-
-  const dayEvents = {};
-  for (let d = 1; d <= daysInM; d++) {
-    const ds = `${year}-${String(monthIdx + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-    dayEvents[ds] = { isShift: shiftSet.has(ds), autoItems: [], manualItems: [], inc: 0, exp: 0, endBal: 0 };
-
-    if (d === bonusPayDay && incomingPrevBonus > 0) {
-      dayEvents[ds].autoItems.push({
-        kind: "prev_bonus",
-        title: `Премия за прошл. мес. (${prevMonthShifts.length} смен × ${shiftBonus} ₽)`,
-        amount: incomingPrevBonus,
-        type: "income"
-      });
-      dayEvents[ds].inc += incomingPrevBonus;
-    }
-
-    const dtObj = new Date(year, monthIdx, d);
-    if (dtObj.getDay() === weekPayDow) {
-      let weekShiftsCnt = 0;
-      for (let back = 0; back < 7; back++) {
-        const chkDs = addDaysToStr(ds, -back);
-        if (shiftSet.has(chkDs)) weekShiftsCnt++;
-      }
-      const weekPayAmt = weekShiftsCnt * shiftBase;
-      if (weekPayAmt > 0) {
-        dayEvents[ds].autoItems.push({
-          kind: "week_pay",
-          title: `Ставка за неделю (${weekShiftsCnt} смен × ${shiftBase} ₽)`,
-          amount: weekPayAmt,
-          type: "income"
-        });
-        dayEvents[ds].inc += weekPayAmt;
-      }
-    }
-  }
-
-  (state.finForecast || []).forEach(item => {
-    if (item.committed) return;
-    const ds = item.date || todayStr();
-    if (!dayEvents[ds]) return;
-    dayEvents[ds].manualItems.push(item);
-    if (item.type === "income") dayEvents[ds].inc += (parseFloat(item.amount) || 0);
-    else dayEvents[ds].exp += (parseFloat(item.amount) || 0);
-  });
-
-  let running = startBal;
-  let totalPlannedInc = 0, totalPlannedExp = 0;
-  for (let d = 1; d <= daysInM; d++) {
-    const ds = `${year}-${String(monthIdx + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-    running += dayEvents[ds].inc - dayEvents[ds].exp;
-    dayEvents[ds].endBal = running;
-    totalPlannedInc += dayEvents[ds].inc;
-    totalPlannedExp += dayEvents[ds].exp;
-  }
-
-  return {
-    dayEvents,
-    startBal,
-    endMonthBal: running,
-    totalPlannedInc,
-    totalPlannedExp,
-    curShiftCount: curMonthShifts.length,
-    nextMonthBonus,
-    nextBonusDate,
-    prevShiftCount: prevMonthShifts.length,
-    incomingPrevBonus
-  };
-}
-
 function renderFinance() {
   const months = ["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
   const y = finViewDate.getFullYear(), m = finViewDate.getMonth();
@@ -9139,7 +8763,7 @@ function renderFinance() {
   const fItemsBox = document.getElementById("fin-forecast-items");
   const allForecastSorted = [...(state.finForecast || [])].sort((a, b) => (a.date || "").localeCompare(b.date || ""));
   if (!allForecastSorted.length) {
-    fItemsBox.innerHTML = `<div style="font-size:11.5px; color:var(--text-muted); text-align:center; padding:6px 0;">Нажми на любую дату в календаре выше, чтобы отметить смену, покупку из вишлиста или плановый доход.</div>`;
+    fItemsBox.innerHTML = `<div style="font-size:11.5px; color:var(--text-muted); text-align:center; padding:6px 0;">Выберите дату в календаре, чтобы отметить смену или добавить плановую операцию.</div>`;
   } else {
     fItemsBox.innerHTML = allForecastSorted.map(item => {
       const sign = item.type === "income" ? "+" : "−";
@@ -9152,7 +8776,7 @@ function renderFinance() {
               <div style="font-weight:700; font-size:12.5px; ${item.committed ? 'text-decoration:line-through;' : ''}">${escapeHtml(item.title)}</div>
               <div style="font-size:10.5px; color:var(--text-muted); margin-top:2px;">
                 <span class="tag-pill">${typeTag}</span>
-                <span class="tag-pill">${escapeHtml(item.date || todayStr())}</span>
+                <span class="tag-pill">${escapeHtml(fmtDdMm(item.date || todayStr()))}</span>
                 ${item.cat ? `<span>· ${escapeHtml(item.cat)}</span>` : ""}
               </div>
             </div>
@@ -9183,7 +8807,7 @@ function renderFinance() {
 
   const fpBox = document.getElementById("finplans-list");
   if (!state.finPlans.length) {
-    fpBox.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:8px;">Копилок пока нет — нажми «+ Копилка» или отправь желание из вишлиста.</div>`;
+    fpBox.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:8px;">Копилок нет. Нажмите «+ Копилка» или отправь желание из вишлиста.</div>`;
   } else {
     fpBox.innerHTML = state.finPlans.map(p => {
       const pct = Math.min(100, Math.round((p.saved / Math.max(1, p.target)) * 100));
@@ -9244,11 +8868,14 @@ function renderFinCalDayDetail(ds, tl) {
   const ev = tl.dayEvents[ds] || { isShift: false, autoItems: [], manualItems: [], endBal: tl.startBal };
   const rows = [];
   ev.autoItems.forEach(a => {
-    rows.push(`<div style="display:flex; justify-content:space-between; align-items:center; padding:3px 0; border-bottom:1px solid var(--border-color);">
-      <span>${escapeHtml(a.title)}</span>
-      <div style="display:flex; gap:5px; align-items:center;">
+    const pKey = a.payoutKey || `${ds}|${a.kind || "auto"}|${Math.round(a.amount)}`;
+    rows.push(`<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:3px 0; border-bottom:1px solid var(--border-color); ${a.committed ? "opacity:0.55;" : ""}">
+      <span style="${a.committed ? "text-decoration:line-through;" : ""}">${escapeHtml(a.title)}</span>
+      <div style="display:flex; gap:5px; align-items:center; flex-shrink:0;">
         <strong style="color:var(--success);">+${a.amount.toLocaleString("ru-RU")} ₽</strong>
-        <button class="btn btn-ghost btn-pill" style="padding:2px 7px; font-size:10px;" onclick="commitAutoShiftPayout(${a.amount}, '${escapeAttr(a.title)}', '${ds}')">В факт ✓</button>
+        ${a.committed
+          ? `<span class="tag-pill tag-green">Проведено</span>`
+          : `<button class="btn btn-ghost btn-pill" style="padding:2px 7px; font-size:10px;" onclick="commitAutoShiftPayout(${a.amount}, '${escapeAttr(a.title)}', '${ds}', '${escapeAttr(pKey)}')">В факт ✓</button>`}
       </div>
     </div>`);
   });
@@ -9268,13 +8895,13 @@ function renderFinCalDayDetail(ds, tl) {
 
   box.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px; gap:6px; flex-wrap:wrap;">
-      <strong>${ds} ${ev.isShift ? "·  Рабочая смена" : ""}</strong>
+      <strong>${fmtDdMm(ds)} ${ev.isShift ? "· Рабочая смена" : ""}</strong>
       <span>Остаток к вечеру: <strong style="color:${ev.endBal < 0 ? 'var(--danger)' : 'var(--accent-soft)'};">${ev.endBal.toLocaleString("ru-RU")} ₽</strong></span>
     </div>
     ${rows.length ? rows.join("") : `<div style="color:var(--text-muted); font-size:11.5px;">На эту дату нет плановых выплат или покупок.</div>`}
     <div style="display:flex; justify-content:space-between; gap:6px; margin-top:7px;">
       <button class="btn btn-ghost btn-pill" onclick="toggleWorkShift('${ds}')">${ev.isShift ? "Убрать смену" : " Отметить смену"}</button>
-      <button class="btn btn-pill" onclick="openForecastItemModal(null, '${ds}')">+ План на ${ds.slice(5)}</button>
+      <button class="btn btn-pill" onclick="openForecastItemModal(null, '${ds}')">+ План на ${fmtDdMm(ds)}</button>
     </div>
   `;
 }
@@ -9590,7 +9217,7 @@ function saveWishItem() {
   const title = document.getElementById("ws-title").value.trim();
   const price = parseFloat(document.getElementById("ws-price").value) || 0;
   const url = document.getElementById("ws-url").value.trim();
-  if (!title) return uiAlert("Введи название желания.");
+  if (!title) return uiAlert("Введите название.");
   let savedId = editId ? Number(editId) : Date.now();
   if (editId) {
     const w = state.wishlists.find(x => String(x.id) === String(editId));
@@ -9673,21 +9300,11 @@ function setTxType(tp) {
   renderTxCats();
 }
 
-function renderTxCats() {
-  const cats = state.finCategories[curTxType] || [];
-  document.getElementById("tx-cat-grid").innerHTML = cats.map(c => `
-    <div class="cat-tile ${selectedTxCat === c.name ? "selected" : ""}" onclick="selectedTxCat='${escapeAttr(c.name)}'; renderTxCats();">
-      ${c.icon ? `<div style="font-size:15px; line-height:1.1; margin-bottom:3px;">${escapeHtml(c.icon)}</div>` : `<div class="cat-dot dot-${c.color}"></div>`}
-      <div>${escapeHtml(c.name)}</div>
-    </div>
-  `).join("");
-}
-
 function saveTx() {
   const editId = document.getElementById("tx-edit-id").value;
   const amt = evalMathAmount(document.getElementById("tx-amt").value);
   const dt = document.getElementById("tx-date").value || todayStr();
-  if (isNaN(amt) || amt <= 0) return uiAlert("Введи корректную сумму.");
+  if (isNaN(amt) || amt <= 0) return uiAlert("Введите корректную сумму.");
   const desc = document.getElementById("tx-desc").value.trim();
 
   if (editId) {
@@ -9721,6 +9338,11 @@ function saveTx() {
 }
 
 function deleteTx(id) {
+  const target = (state.transactions || []).find(x => x.id === id);
+  if (target && target.payoutKey && Array.isArray(state.committedAutoPayouts)) {
+    state.committedAutoPayouts = state.committedAutoPayouts.filter(k => k !== target.payoutKey);
+    if (window.SyncPolicy) SyncPolicy.noteDeleted(state, "committedAutoPayouts", target.payoutKey);
+  }
   SyncPolicy.noteDeleted(state, "transactions", id);
   state.transactions = state.transactions.filter(x => x.id !== id);
   saveState(); renderAll();
@@ -9729,47 +9351,11 @@ function deleteTx(id) {
 // Finance Categories Manager (Add, Rename with Icon, Delete for Expense, Income & Transfer)
 function openFinCatsManager() { renderFinCatsManager("expense"); openModal("modal-fincats-mgr"); }
 
-function renderFinCatsManager(type) {
-  fcmActiveType = type;
-  ["expense", "income", "transfer"].forEach(k => document.getElementById("fcm-tab-" + k).classList.toggle("active", k === type));
-  if (!Array.isArray(state.finCategories[type])) state.finCategories[type] = [];
-  const list = state.finCategories[type];
-  document.getElementById("fcm-list").innerHTML = list.map((c, idx) => `
-    <div class="task-row" style="padding:7px 2px; gap:6px;">
-      <input type="text" class="input" style="margin:0; width:44px; padding:5px 4px; text-align:center; font-size:14px;" value="${escapeAttr(c.icon || "")}" onchange="updateFinCatInline('${type}', ${idx}, 'icon', this.value)" title="Иконка">
-      <input type="text" class="input" style="margin:0; flex:1; padding:5px 8px; font-size:12.5px;" value="${escapeAttr(c.name)}" onchange="updateFinCatInline('${type}', ${idx}, 'name', this.value)" title="Название категории">
-      ${type === "expense" ? `
-        <label style="display:flex; align-items:center; gap:3px; font-size:10px; color:var(--text-muted); cursor:pointer; white-space:nowrap;">
-          <input type="checkbox" ${c.countsBudget !== false ? "checked" : ""} onchange="toggleFinCatBudgetFlag(${idx}, this.checked)">
-          <span>Лимит</span>
-        </label>
-      ` : ""}
-      <button class="mini-icon" onclick="deleteFinCat('${type}', ${idx})" title="Удалить">✕</button>
-    </div>
-  `).join("");
-}
-
 function toggleFinCatBudgetFlag(idx, val) {
   if (state.finCategories.expense[idx]) {
     state.finCategories.expense[idx].countsBudget = val;
     saveState(); renderToday();
   }
-}
-
-function addFinCatFromMgr() {
-  const icon = (document.getElementById("fcm-new-icon")?.value || "").trim() || "";
-  const name = document.getElementById("fcm-new-name").value.trim();
-  if (!name) return;
-  if (!Array.isArray(state.finCategories[fcmActiveType])) state.finCategories[fcmActiveType] = [];
-  if (state.finCategories[fcmActiveType].some(c => c.name.toLowerCase() === name.toLowerCase())) {
-    return uiAlert("Такая категория уже есть.");
-  }
-  const colors = ["peach", "sky", "mint", "lavender", "blush", "sage"];
-  const color = colors[Math.floor(Math.random() * colors.length)];
-  state.finCategories[fcmActiveType].push({ name, icon, color, countsBudget: true });
-  document.getElementById("fcm-new-name").value = "";
-  saveState(); renderFinCatsManager(fcmActiveType); renderTxCats();
-  showToast(`Категория «${icon} ${name}» добавлена`);
 }
 
 function updateFinCatInline(type, idx, field, val) {
@@ -10061,6 +9647,14 @@ function deleteFinPlan() {
       const dtObj = new Date(year, monthIdx, d);
       const dow = dtObj.getDay();
 
+      const committedSet = new Set(Array.isArray(state.committedAutoPayouts) ? state.committedAutoPayouts : []);
+      const pushAutoItem = (kind, title, amount, ruleId) => {
+        const payoutKey = `${ds}|${kind}|${ruleId || 0}|${Math.round(amount)}`;
+        const legacyKey = `${ds}|${kind}|${Math.round(amount)}`;
+        const isCommitted = committedSet.has(payoutKey) || committedSet.has(legacyKey);
+        dayEvents[ds].autoItems.push({ kind, title, amount, type: "income", payoutKey, committed: isCommitted });
+        if (!isCommitted) dayEvents[ds].inc += amount;
+      };
       const shiftInRule = (sDs, rule) => (!rule.startDate || sDs >= rule.startDate) && (!rule.endDate || sDs <= rule.endDate);
       const fixedActiveOn = (pDs, rule) => (!rule.startDate || pDs >= rule.startDate) && (!rule.endDate || pDs <= rule.endDate);
 
@@ -10080,49 +9674,25 @@ function deleteFinPlan() {
           const amt = rule.calc === "fixed" ? rule.amount : (wShifts * rule.amount);
           if (amt > 0) {
             const sunDs = addDaysToStr(monDs, 6);
-            dayEvents[ds].autoItems.push({
-              kind: "week_pay",
-              title: `${rule.name} (${monDs.slice(5)}–${sunDs.slice(5)}: ${wShifts} см.)`,
-              amount: amt,
-              type: "income"
-            });
-            dayEvents[ds].inc += amt;
+            pushAutoItem("week_pay", `${rule.name} (${monDs.slice(5)}–${sunDs.slice(5)}: ${wShifts} см.)`, amt, rule.id);
           }
         } else if (rule.period === "monthly_prev" && d === Math.min(daysInM, rule.payDom || 5)) {
           const cnt = prevMonthShifts.filter(s => shiftInRule(s, rule)).length;
           const amt = rule.calc === "fixed" ? rule.amount : (cnt * rule.amount);
           if (amt > 0) {
-            dayEvents[ds].autoItems.push({
-              kind: "prev_bonus",
-              title: `${rule.name} (прошл. мес.: ${cnt} см.)`,
-              amount: amt,
-              type: "income"
-            });
-            dayEvents[ds].inc += amt;
+            pushAutoItem("prev_bonus", `${rule.name} (прошл. мес.: ${cnt} см.)`, amt, rule.id);
           }
         } else if (rule.period === "half_1" && d === Math.min(daysInM, rule.payDom || 20)) {
           const cnt = curMonthShifts.filter(s => parseInt(s.slice(8), 10) <= 15 && shiftInRule(s, rule)).length;
           const amt = rule.calc === "fixed" ? rule.amount : (cnt * rule.amount);
           if (amt > 0) {
-            dayEvents[ds].autoItems.push({
-              kind: "half_1",
-              title: `${rule.name} (1–15 числа${rule.calc === "per_shift" ? ": " + cnt + " см." : ""})`,
-              amount: amt,
-              type: "income"
-            });
-            dayEvents[ds].inc += amt;
+            pushAutoItem("half_1", `${rule.name} (1–15 числа${rule.calc === "per_shift" ? ": " + cnt + " см." : ""})`, amt, rule.id);
           }
         } else if (rule.period === "half_2_prev" && d === Math.min(daysInM, rule.payDom || 5)) {
           const cnt = prevMonthShifts.filter(s => parseInt(s.slice(8), 10) >= 16 && shiftInRule(s, rule)).length;
           const amt = rule.calc === "fixed" ? rule.amount : (cnt * rule.amount);
           if (amt > 0) {
-            dayEvents[ds].autoItems.push({
-              kind: "half_2",
-              title: `${rule.name} (16–${prevDaysInM} прошл. мес.${rule.calc === "per_shift" ? ": " + cnt + " см." : ""})`,
-              amount: amt,
-              type: "income"
-            });
-            dayEvents[ds].inc += amt;
+            pushAutoItem("half_2", `${rule.name} (16–${prevDaysInM} прошл. мес.${rule.calc === "per_shift" ? ": " + cnt + " см." : ""})`, amt, rule.id);
           }
         }
       });
@@ -10242,7 +9812,7 @@ function deleteFinPlan() {
     const hex = document.getElementById("fcm-new-color")?.value || "#8aaec4";
     const icon = (document.getElementById("fcm-new-icon")?.value || "").trim();
     const name = (document.getElementById("fcm-new-name")?.value || "").trim();
-    if (!name) return uiAlert("Введи название категории.");
+    if (!name) return uiAlert("Введите название категории.");
     if (!Array.isArray(state.finCategories[fcmActiveType])) state.finCategories[fcmActiveType] = [];
     state.finCategories[fcmActiveType].push({ name, hex, color: "sky", icon, countsBudget: fcmActiveType === "expense" });
     document.getElementById("fcm-new-name").value = "";
@@ -10352,7 +9922,7 @@ function renderQuests() {
                   <button class="mini-icon" style="width:21px; height:21px; font-size:10px;" onclick="deleteQuestStep(${q.id}, ${idx})">✕</button>
                 </div>
               </div>`;
-            }).join("") : `<div style="font-size:11px; color:var(--text-muted);">Пока нет шагов. Нажми «+ Задача» выше.</div>`}
+            }).join("") : `<div style="font-size:11px; color:var(--text-muted);">Этапов нет. Нажмите «+ Задача».</div>`}
             ${linkedNames.length ? `<div style="font-size:11px; color:var(--text-muted); margin-top:7px;">Привязано из фарма: ${escapeHtml(linkedNames.join(", "))}</div>` : ""}
           </div>
         ` : ""}
@@ -10534,16 +10104,6 @@ async function deleteOrientirBlock(secId) {
   saveState(); renderCompass();
 }
 
-function addCompassItem() {
-  const secId = document.getElementById("ci-sec").value;
-  const txt = document.getElementById("ci-text").value.trim();
-  if (!txt) return;
-  const sec = state.orientirs.find(s => s.id === secId);
-  if (sec) sec.items.push(txt);
-  document.getElementById("ci-text").value = "";
-  saveState(); closeModal("modal-compass-item"); renderCompass();
-}
-
 async function editCompassItem(secId, idx) {
   const sec = state.orientirs.find(s => s.id === secId);
   if (!sec) return;
@@ -10566,7 +10126,7 @@ function deleteCompassItem(secId, idx) {
     ta.id = "ci-text";
     ta.className = "textarea";
     ta.style.minHeight = "120px";
-    ta.placeholder = "Введи один пункт или вставь сразу весь список (каждый пункт с новой строки)...";
+    ta.placeholder = "Введите один пункт или вставьте список (по одному пункту на строку)...";
     inp.replaceWith(ta);
   }
 
@@ -11298,7 +10858,7 @@ function renderFoodDiaryScreen() {
         <button class="mini-icon" onclick="deleteFoodEntry(${e.id})" title="Удалить">✕</button>
       </div>
     </div>
-  `).join("") : `<div class="sub-card" style="text-align:center; padding:18px; color:var(--text-muted); font-size:12.5px;">За этот день записей пока нет. Нажми «+ Добавить еду», чтобы выбрать продукт из базы или вписать БЖУ.</div>`;
+  `).join("") : `<div class="sub-card" style="text-align:center; padding:18px; color:var(--text-muted); font-size:12.5px;">За этот день записей пока нет. Нажмите «+ Добавить еду», чтобы выбрать продукт из базы или вписать БЖУ.</div>`;
 }
 
 function getAllFoodCatalog() {
@@ -11370,7 +10930,7 @@ function renderFoodSearchScreen() {
     }).slice(0, 60);
     window._lastFoodMatches = matches;
     if (!matches.length) {
-      listBox.innerHTML = `<div class="sub-card" style="text-align:center; padding:16px; font-size:12px; color:var(--text-muted);">Ничего не найдено. Нажмите «+ Своё» справа сверху, чтобы добавить продукт.</div>`;
+      listBox.innerHTML = `<div class="sub-card" style="text-align:center; padding:16px; font-size:12px; color:var(--text-muted);">Ничего не найдено. Нажмитете «+ Своё» справа сверху, чтобы добавить продукт.</div>`;
       return;
     }
     listBox.innerHTML = matches.map((f, idx) => renderFoodItemRow(f, idx)).join("");
@@ -11424,7 +10984,7 @@ function renderFoodSearchScreen() {
   if (!pool.length) {
     const emptyMsg = activeFoodCatFilter === "RECENT"
       ? "Недавних продуктов пока нет. Найдите продукт через поиск или откройте вкладку «Категории»."
-      : "Своих продуктов пока нет. Нажмите «+ Своё» справа сверху, чтобы добавить.";
+      : "Своих продуктов пока нет. Нажмитете «+ Своё» справа сверху, чтобы добавить.";
     listBox.innerHTML = `<div class="sub-card" style="text-align:center; padding:16px; font-size:12px; color:var(--text-muted);">${emptyMsg}</div>`;
     return;
   }
@@ -11438,7 +10998,7 @@ function setFoodEntryMode(mode) {
   document.getElementById("fm-mode-portion").classList.toggle("active", mode === "portion");
   document.getElementById("fm-macros-header").textContent = mode === "100g"
     ? "Пищевая ценность на 100 г (Ккал считаются сами из БЖУ):"
-    : "Пищевая ценность за всю порцию (введи Б, Ж, У — ккал посчитаются сами):";
+    : "Пищевая ценность за порцию (калории рассчитываются из БЖУ):";
   document.getElementById("fm-grams-section").style.display = mode === "100g" ? "block" : "none";
   updateFoodCalcPreview();
 }
@@ -11572,7 +11132,7 @@ function commitFoodEntry() {
   let name = document.getElementById("fm-name").value.trim();
   if (!name) {
     if (p > 0 || f > 0 || c > 0 || effKcal > 0) name = `КБЖУ (${p}/${f}/${c})`;
-    else return uiAlert("Введи название или граммы БЖУ.");
+    else return uiAlert("Введите название или значения БЖУ.");
   }
 
   const grams = foodEntryMode === "100g" ? (parseFloat(document.getElementById("fm-grams").value) || 100) : 100;
@@ -11627,117 +11187,22 @@ function toggleWorkShift(ds) {
   saveState(); renderProgressCalendar(); renderFinance();
 }
 
-function commitAutoShiftPayout(amount, label, dateStr = todayStr()) {
+function commitAutoShiftPayout(amount, label, dateStr = todayStr(), payoutKey = "") {
   if (!amount || amount <= 0) return;
+  if (!Array.isArray(state.committedAutoPayouts)) state.committedAutoPayouts = [];
+  if (payoutKey && state.committedAutoPayouts.includes(payoutKey)) return;
+  if (payoutKey) state.committedAutoPayouts.push(payoutKey);
   state.transactions.unshift({
     id: Date.now(),
     type: "income",
     amount,
     cat: "Зарплата",
     desc: label,
-    date: dateStr
+    date: dateStr,
+    payoutKey: payoutKey || ""
   });
   saveState(); renderAll();
-  showToast(`Зачислено в доход: +${amount.toLocaleString("ru-RU")} ₽`);
-}
-
-function openSalaryConfigModal() {
-  const sc = state.salaryConfig || {};
-  document.getElementById("sal-shift-base").value = sc.shiftBaseRate !== undefined ? sc.shiftBaseRate : (sc.weekRate || 1500);
-  document.getElementById("sal-day-rate").value = sc.dayRate !== undefined ? sc.dayRate : 1650;
-  document.getElementById("sal-week-dow").value = sc.weekPayDow !== undefined ? sc.weekPayDow : 5;
-  document.getElementById("sal-bonus-day").value = sc.bonusPayDay || 5;
-  openModal("modal-salary-config");
-}
-
-function openSavingsFocus() {
-  const acc = document.getElementById("fin-mod-plans");
-  if (acc && acc.classList.contains("acc-collapsed")) acc.classList.remove("acc-collapsed");
-  if (acc) acc.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-function openMovieModal(editId = null) {
-  document.getElementById("mv-edit-id").value = editId || "";
-  if (editId) {
-    const m = (state.movies || []).find(x => x.id === editId);
-    if (!m) return;
-    document.getElementById("mv-modal-title").textContent = "Редактировать фильм";
-    document.getElementById("mv-title").value = m.title;
-    document.getElementById("mv-status").value = m.watched ? "watched" : (m.status || "want");
-    document.getElementById("mv-rating").value = m.rating || "";
-    document.getElementById("mv-note").value = m.note || "";
-  } else {
-    document.getElementById("mv-modal-title").textContent = "Новый фильм или сериал";
-    document.getElementById("mv-title").value = "";
-    document.getElementById("mv-status").value = "want";
-    document.getElementById("mv-rating").value = "";
-    document.getElementById("mv-note").value = "";
-  }
-  openModal("modal-movie");
-}
-
-function saveMovieModal() {
-  const editId = document.getElementById("mv-edit-id").value;
-  const title = document.getElementById("mv-title").value.trim();
-  if (!title) return uiAlert("Введи название фильма.");
-  const status = document.getElementById("mv-status").value;
-  const rating = document.getElementById("mv-rating").value.trim();
-  const note = document.getElementById("mv-note").value.trim();
-  const watched = status === "watched";
-  if (!Array.isArray(state.movies)) state.movies = [];
-  if (editId) {
-    const m = state.movies.find(x => String(x.id) === String(editId));
-    if (m) Object.assign(m, { title, status, watched, rating, note });
-  } else {
-    state.movies.unshift({ id: Date.now(), title, status, watched, rating, note });
-  }
-  saveState(); closeModal("modal-movie"); renderMoviesList();
-  showToast("Фильм сохранён");
-}
-
-function toggleMovieWatched(id) {
-  const m = (state.movies || []).find(x => x.id === id);
-  if (m) {
-    m.watched = !m.watched;
-    m.status = m.watched ? "watched" : "want";
-    saveState(); renderMoviesList();
-  }
-}
-
-function deleteMovie(id) {
-  SyncPolicy.noteDeleted(state, "movies", id);
-  state.movies = (state.movies || []).filter(x => x.id !== id);
-  saveState(); renderMoviesList();
-}
-
-function renderMoviesList() {
-  const box = document.getElementById("movies-list");
-  if (!box) return;
-  const list = state.movies || [];
-  if (!list.length) {
-    box.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px;">Список фильмов пока пуст. Нажми «+ Фильм», чтобы добавить.</div>`;
-    return;
-  }
-  const statusLabels = { want: "В планах", watching: "Смотрю", watched: "Просмотрено" };
-  box.innerHTML = list.map(m => `
-    <div class="task-row">
-      <div class="task-left" style="cursor:pointer;" onclick="toggleMovieWatched(${m.id})">
-        <div class="chk ${m.watched ? 'done' : ''}">${m.watched ? '✓' : ''}</div>
-        <div style="min-width:0;">
-          <div class="task-name ${m.watched ? 'done' : ''}">${escapeHtml(m.title)}</div>
-          <div class="task-meta">
-            <span class="tag-pill">${statusLabels[m.status || (m.watched ? "watched" : "want")]}</span>
-            ${m.rating ? `<span class="tag-pill">★ ${escapeHtml(m.rating)}/10</span>` : ""}
-            ${m.note ? `<span>${escapeHtml(m.note)}</span>` : ""}
-          </div>
-        </div>
-      </div>
-      <div style="display:flex; gap:4px;">
-        <button class="mini-icon" onclick="openMovieModal(${m.id})">✎</button>
-        <button class="mini-icon" onclick="deleteMovie(${m.id})">✕</button>
-      </div>
-    </div>
-  `).join("");
+  showToast(`Проведено в факт: +${amount.toLocaleString("ru-RU")} ₽`);
 }
 
 function deleteReminder(id) {
@@ -12194,7 +11659,7 @@ function renderCustomTrackerView() {
 
   const listBox = document.getElementById("ct-items-list");
   if (!ct.items || !ct.items.length) {
-    listBox.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:14px;">В разделе «${escapeHtml(ct.title)}» пока пусто. Нажми «+ Добавить».</div>`;
+    listBox.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:14px;">В разделе «${escapeHtml(ct.title)}» пока пусто. Нажмите «+ Добавить».</div>`;
     return;
   }
   listBox.innerHTML = ct.items.map(v => `

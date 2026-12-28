@@ -107,7 +107,7 @@
       `;
 
       if (!books.length) {
-        htmlOut += `<div class="sub-card" style="text-align:center; padding:18px; color:var(--text-muted); font-size:12.5px; margin-bottom:10px;">Пока нет книг под выбранный фильтр. Нажми «+ Загрузить файл» выше — в книгах с этой полки работает перевод по нажатию на слово и озвучка.</div>`;
+        htmlOut += `<div class="sub-card" style="text-align:center; padding:18px; color:var(--text-muted); font-size:12.5px; margin-bottom:10px;">Пока нет книг под выбранный фильтр. Нажмите «+ Загрузить файл» выше — в книгах с этой полки работает перевод по нажатию на слово и озвучка.</div>`;
       } else {
         htmlOut += books.map(b => {
           const pct = typeof calcBookOverallPct === "function" ? calcBookOverallPct(b) : 0;

@@ -238,6 +238,15 @@
     base.points = mergePoints(local || {}, remote || {}, localTs || 0, remoteTs || 0);
     base.readerBooks = local && Array.isArray(local.readerBooks) ? local.readerBooks : (base.readerBooks || []);
     base.medicalFiles = local && Array.isArray(local.medicalFiles) ? local.medicalFiles : (base.medicalFiles || []);
+    const capTombs = (tombs && tombs.committedAutoPayouts) || {};
+    const capSet = new Set([
+      ...(Array.isArray(local && local.committedAutoPayouts) ? local.committedAutoPayouts : []),
+      ...(Array.isArray(remote && remote.committedAutoPayouts) ? remote.committedAutoPayouts : [])
+    ]);
+    Object.keys(capTombs).forEach((k) => capSet.delete(k));
+    base.committedAutoPayouts = [...capSet];
+    base.uiPrefs = Object.assign({}, remoteNewer ? (local && local.uiPrefs) : (remote && remote.uiPrefs), remoteNewer ? (remote && remote.uiPrefs) : (local && local.uiPrefs));
+    base.energyPrompt = Object.assign({}, remoteNewer ? (local && local.energyPrompt) : (remote && remote.energyPrompt), remoteNewer ? (remote && remote.energyPrompt) : (local && local.energyPrompt));
     base._updatedAt = Math.max(localTs || 0, remoteTs || 0);
     return base;
   }

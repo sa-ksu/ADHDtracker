@@ -25,7 +25,7 @@ function renderFarm() {
       <span>${escapeHtml(h.name)}</span>
       <strong style="color:var(--accent-soft);">${h.type === "earn" ? "+" : "−"}${h.pts} б.</strong>
     </div>
-  `).join("") : `<div style="font-size:11px; color:var(--text-muted);">Нажми ★ на любом пункте для быстрого доступа</div>`;
+  `).join("") : `<div style="font-size:11px; color:var(--text-muted);">Отметьте нужные пункты значком ★ для быстрого доступа.</div>`;
 
   document.getElementById("bundles-grid").innerHTML = state.bundles.map(b => {
     const items = b.habitIds.map(id => state.habits.find(h => h.id === id)).filter(Boolean);
@@ -36,7 +36,7 @@ function renderFarm() {
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <div style="flex:1; min-width:0; cursor:pointer;" onclick="toggleBundleExpand(${b.id})">
             <div style="font-weight:700; font-size:13.5px;">${isExp ? "▾ " : "▸ "}${escapeHtml(b.name)}</div>
-            <div style="font-size:11px; color:var(--text-muted);">${items.length} дел · Нажми, чтобы ${isExp ? "свернуть" : "посмотреть состав"}</div>
+            <div style="font-size:11px; color:var(--text-muted);">${items.length} дел · ${isExp ? "Свернуть" : "Показать состав"}</div>
           </div>
           <div style="display:flex; gap:5px; align-items:center;">
             <button class="btn btn-pill" onclick="triggerBundle(${b.id})">+${total} б.</button>
@@ -267,7 +267,7 @@ function saveBundle() {
   const name = document.getElementById("bnd-name").value.trim();
   const bonus = parseFloat(document.getElementById("bnd-bonus").value) || 0;
   const habitIds = [...document.querySelectorAll(".bnd-chk:checked")].map(el => parseInt(el.value));
-  if (!name || !habitIds.length) return uiAlert("Введи название и отметь пункты.");
+  if (!name || !habitIds.length) return uiAlert("Введите название и отметьте пункты.");
   if (editId) {
     const b = state.bundles.find(x => String(x.id) === String(editId));
     if (b) { b.name = name; b.bonus = bonus; b.habitIds = habitIds; }

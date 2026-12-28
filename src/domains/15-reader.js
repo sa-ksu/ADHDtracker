@@ -66,7 +66,7 @@ function renderReaderLibrary() {
 
   const grid = document.getElementById("rdr-books-grid");
   if (!books.length) {
-    grid.innerHTML = `<div class="sub-card" style="text-align:center; padding:22px; color:var(--text-muted); font-size:12.5px;">На этой полке пока нет книг. Загрузи файл (.fb2, .epub, .docx, .rtf, .txt, .pdf) или вставь текст из буфера.</div>`;
+    grid.innerHTML = `<div class="sub-card" style="text-align:center; padding:22px; color:var(--text-muted); font-size:12.5px;">На этой полке пока нет книг. Загрузите файл (.fb2, .epub, .docx, .rtf, .txt, .pdf) или вставьте текст из буфера.</div>`;
     return;
   }
 
@@ -662,7 +662,7 @@ async function setCustomReaderTimerMinutes() {
   const val = await uiPrompt("На сколько минут поставить таймер чтения?", readerTimerPresetMin);
   if (val === null) return;
   const mins = parseInt(val);
-  if (isNaN(mins) || mins < 1 || mins > 240) return uiAlert("Введи число от 1 до 240 минут.");
+  if (isNaN(mins) || mins < 1 || mins > 240) return uiAlert("Введите число от 1 до 240 минут.");
   readerTimerPresetMin = mins;
   readerTimerRemSec = mins * 60;
   if (state) { state.readerTimerPresetMin = mins; saveState(); }
@@ -677,7 +677,7 @@ function updateTimeTimerUI() {
   const ratio = Math.max(0, Math.min(1, readerTimerRemSec / totalSec));
   document.getElementById("tt-ring-fg").style.strokeDashoffset = 125.66 * (1 - ratio);
   document.getElementById("btn-reader-timer").textContent = readerTimerInterval ? "⏸ Пауза" : "▶ Старт";
-  document.getElementById("tt-status-lbl").textContent = readerTimerInterval ? "Идёт чтение (нажми на цифры для смены)" : `Таймер: ${readerTimerPresetMin} мин (нажми на цифры)`;
+  document.getElementById("tt-status-lbl").textContent = readerTimerInterval ? "Идёт чтение (нажмитете на время для изменения)" : `Таймер: ${readerTimerPresetMin} мин (нажмите на цифры)`;
 }
 
 function toggleReaderManualTimer() {
@@ -735,7 +735,7 @@ function commitBookQuote() {
   if (!b) return;
   const qText = document.getElementById("bq-quote-text").value.trim();
   const noteText = document.getElementById("bq-note-text").value.trim();
-  if (!qText && !noteText) return uiAlert("Добавь цитату или текст заметки.");
+  if (!qText && !noteText) return uiAlert("Добавьтете цитату или текст заметки.");
   if (!b.quotes) b.quotes = [];
   b.quotes.unshift({
     text: qText,
@@ -753,7 +753,7 @@ function renderBookQuotes(book) {
   const box = document.getElementById("rdr-book-quotes-list");
   const list = book.quotes || [];
   if (!list.length) {
-    box.innerHTML = `<div class="sub-card" style="font-size:12px; color:var(--text-muted); text-align:center;">Выдели слово или абзац во время чтения и нажми «❝ В заметки», чтобы собрать конспект книги.</div>`;
+    box.innerHTML = `<div class="sub-card" style="font-size:12px; color:var(--text-muted); text-align:center;">Выделите слово или абзац во время чтения и нажмите «❝ В заметки», чтобы собрать конспект книги.</div>`;
     return;
   }
   box.innerHTML = list.map((q, idx) => `
@@ -816,7 +816,7 @@ function setInlineSuggestionUI(text, sourceLabel) {
   _ildLastSuggestion = text || "";
   if (!wrap || !card) return;
   if (text) {
-    if (lbl) lbl.textContent = sourceLabel ? `${sourceLabel} — нажмите, чтобы подставить` : "Найденный вариант — нажмите, чтобы подставить";
+    if (lbl) lbl.textContent = sourceLabel ? `${sourceLabel} — нажмитете, чтобы подставить` : "Найденный вариант — нажмитете, чтобы подставить";
     card.textContent = text;
     wrap.style.display = "block";
   } else {
@@ -1005,7 +1005,7 @@ function openPasteBookModal() {
 function savePastedBook() {
   const title = document.getElementById("pb-title").value.trim() || "Заметка / статья";
   const text = document.getElementById("pb-text").value.trim();
-  if (!text) return uiAlert("Вставь текст.");
+  if (!text) return uiAlert("Вставьте текст.");
   const chapters = splitPlainTextToChapters(text);
   const newBook = {
     id: Date.now(), title, folderId: activeReaderFolder === "read" ? "unread" : activeReaderFolder,

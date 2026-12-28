@@ -137,7 +137,7 @@ function renderFoodDiaryScreen() {
         <button class="mini-icon" onclick="deleteFoodEntry(${e.id})" title="Удалить">✕</button>
       </div>
     </div>
-  `).join("") : `<div class="sub-card" style="text-align:center; padding:18px; color:var(--text-muted); font-size:12.5px;">За этот день записей пока нет. Нажми «+ Добавить еду», чтобы выбрать продукт из базы или вписать БЖУ.</div>`;
+  `).join("") : `<div class="sub-card" style="text-align:center; padding:18px; color:var(--text-muted); font-size:12.5px;">За этот день записей пока нет. Нажмите «+ Добавить еду», чтобы выбрать продукт из базы или вписать БЖУ.</div>`;
 }
 
 function getAllFoodCatalog() {
@@ -209,7 +209,7 @@ function renderFoodSearchScreen() {
     }).slice(0, 60);
     window._lastFoodMatches = matches;
     if (!matches.length) {
-      listBox.innerHTML = `<div class="sub-card" style="text-align:center; padding:16px; font-size:12px; color:var(--text-muted);">Ничего не найдено. Нажмите «+ Своё» справа сверху, чтобы добавить продукт.</div>`;
+      listBox.innerHTML = `<div class="sub-card" style="text-align:center; padding:16px; font-size:12px; color:var(--text-muted);">Ничего не найдено. Нажмитете «+ Своё» справа сверху, чтобы добавить продукт.</div>`;
       return;
     }
     listBox.innerHTML = matches.map((f, idx) => renderFoodItemRow(f, idx)).join("");
@@ -263,7 +263,7 @@ function renderFoodSearchScreen() {
   if (!pool.length) {
     const emptyMsg = activeFoodCatFilter === "RECENT"
       ? "Недавних продуктов пока нет. Найдите продукт через поиск или откройте вкладку «Категории»."
-      : "Своих продуктов пока нет. Нажмите «+ Своё» справа сверху, чтобы добавить.";
+      : "Своих продуктов пока нет. Нажмитете «+ Своё» справа сверху, чтобы добавить.";
     listBox.innerHTML = `<div class="sub-card" style="text-align:center; padding:16px; font-size:12px; color:var(--text-muted);">${emptyMsg}</div>`;
     return;
   }
@@ -277,7 +277,7 @@ function setFoodEntryMode(mode) {
   document.getElementById("fm-mode-portion").classList.toggle("active", mode === "portion");
   document.getElementById("fm-macros-header").textContent = mode === "100g"
     ? "Пищевая ценность на 100 г (Ккал считаются сами из БЖУ):"
-    : "Пищевая ценность за всю порцию (введи Б, Ж, У — ккал посчитаются сами):";
+    : "Пищевая ценность за порцию (калории рассчитываются из БЖУ):";
   document.getElementById("fm-grams-section").style.display = mode === "100g" ? "block" : "none";
   updateFoodCalcPreview();
 }
@@ -411,7 +411,7 @@ function commitFoodEntry() {
   let name = document.getElementById("fm-name").value.trim();
   if (!name) {
     if (p > 0 || f > 0 || c > 0 || effKcal > 0) name = `КБЖУ (${p}/${f}/${c})`;
-    else return uiAlert("Введи название или граммы БЖУ.");
+    else return uiAlert("Введите название или значения БЖУ.");
   }
 
   const grams = foodEntryMode === "100g" ? (parseFloat(document.getElementById("fm-grams").value) || 100) : 100;
@@ -466,117 +466,22 @@ function toggleWorkShift(ds) {
   saveState(); renderProgressCalendar(); renderFinance();
 }
 
-function commitAutoShiftPayout(amount, label, dateStr = todayStr()) {
+function commitAutoShiftPayout(amount, label, dateStr = todayStr(), payoutKey = "") {
   if (!amount || amount <= 0) return;
+  if (!Array.isArray(state.committedAutoPayouts)) state.committedAutoPayouts = [];
+  if (payoutKey && state.committedAutoPayouts.includes(payoutKey)) return;
+  if (payoutKey) state.committedAutoPayouts.push(payoutKey);
   state.transactions.unshift({
     id: Date.now(),
     type: "income",
     amount,
     cat: "Зарплата",
     desc: label,
-    date: dateStr
+    date: dateStr,
+    payoutKey: payoutKey || ""
   });
   saveState(); renderAll();
-  showToast(`Зачислено в доход: +${amount.toLocaleString("ru-RU")} ₽`);
-}
-
-function openSalaryConfigModal() {
-  const sc = state.salaryConfig || {};
-  document.getElementById("sal-shift-base").value = sc.shiftBaseRate !== undefined ? sc.shiftBaseRate : (sc.weekRate || 1500);
-  document.getElementById("sal-day-rate").value = sc.dayRate !== undefined ? sc.dayRate : 1650;
-  document.getElementById("sal-week-dow").value = sc.weekPayDow !== undefined ? sc.weekPayDow : 5;
-  document.getElementById("sal-bonus-day").value = sc.bonusPayDay || 5;
-  openModal("modal-salary-config");
-}
-
-function openSavingsFocus() {
-  const acc = document.getElementById("fin-mod-plans");
-  if (acc && acc.classList.contains("acc-collapsed")) acc.classList.remove("acc-collapsed");
-  if (acc) acc.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-function openMovieModal(editId = null) {
-  document.getElementById("mv-edit-id").value = editId || "";
-  if (editId) {
-    const m = (state.movies || []).find(x => x.id === editId);
-    if (!m) return;
-    document.getElementById("mv-modal-title").textContent = "Редактировать фильм";
-    document.getElementById("mv-title").value = m.title;
-    document.getElementById("mv-status").value = m.watched ? "watched" : (m.status || "want");
-    document.getElementById("mv-rating").value = m.rating || "";
-    document.getElementById("mv-note").value = m.note || "";
-  } else {
-    document.getElementById("mv-modal-title").textContent = "Новый фильм или сериал";
-    document.getElementById("mv-title").value = "";
-    document.getElementById("mv-status").value = "want";
-    document.getElementById("mv-rating").value = "";
-    document.getElementById("mv-note").value = "";
-  }
-  openModal("modal-movie");
-}
-
-function saveMovieModal() {
-  const editId = document.getElementById("mv-edit-id").value;
-  const title = document.getElementById("mv-title").value.trim();
-  if (!title) return uiAlert("Введи название фильма.");
-  const status = document.getElementById("mv-status").value;
-  const rating = document.getElementById("mv-rating").value.trim();
-  const note = document.getElementById("mv-note").value.trim();
-  const watched = status === "watched";
-  if (!Array.isArray(state.movies)) state.movies = [];
-  if (editId) {
-    const m = state.movies.find(x => String(x.id) === String(editId));
-    if (m) Object.assign(m, { title, status, watched, rating, note });
-  } else {
-    state.movies.unshift({ id: Date.now(), title, status, watched, rating, note });
-  }
-  saveState(); closeModal("modal-movie"); renderMoviesList();
-  showToast("Фильм сохранён");
-}
-
-function toggleMovieWatched(id) {
-  const m = (state.movies || []).find(x => x.id === id);
-  if (m) {
-    m.watched = !m.watched;
-    m.status = m.watched ? "watched" : "want";
-    saveState(); renderMoviesList();
-  }
-}
-
-function deleteMovie(id) {
-  SyncPolicy.noteDeleted(state, "movies", id);
-  state.movies = (state.movies || []).filter(x => x.id !== id);
-  saveState(); renderMoviesList();
-}
-
-function renderMoviesList() {
-  const box = document.getElementById("movies-list");
-  if (!box) return;
-  const list = state.movies || [];
-  if (!list.length) {
-    box.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px;">Список фильмов пока пуст. Нажми «+ Фильм», чтобы добавить.</div>`;
-    return;
-  }
-  const statusLabels = { want: "В планах", watching: "Смотрю", watched: "Просмотрено" };
-  box.innerHTML = list.map(m => `
-    <div class="task-row">
-      <div class="task-left" style="cursor:pointer;" onclick="toggleMovieWatched(${m.id})">
-        <div class="chk ${m.watched ? 'done' : ''}">${m.watched ? '✓' : ''}</div>
-        <div style="min-width:0;">
-          <div class="task-name ${m.watched ? 'done' : ''}">${escapeHtml(m.title)}</div>
-          <div class="task-meta">
-            <span class="tag-pill">${statusLabels[m.status || (m.watched ? "watched" : "want")]}</span>
-            ${m.rating ? `<span class="tag-pill">★ ${escapeHtml(m.rating)}/10</span>` : ""}
-            ${m.note ? `<span>${escapeHtml(m.note)}</span>` : ""}
-          </div>
-        </div>
-      </div>
-      <div style="display:flex; gap:4px;">
-        <button class="mini-icon" onclick="openMovieModal(${m.id})">✎</button>
-        <button class="mini-icon" onclick="deleteMovie(${m.id})">✕</button>
-      </div>
-    </div>
-  `).join("");
+  showToast(`Проведено в факт: +${amount.toLocaleString("ru-RU")} ₽`);
 }
 
 function deleteReminder(id) {

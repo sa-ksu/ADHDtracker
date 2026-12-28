@@ -99,7 +99,7 @@
     if (subEl) {
       subEl.textContent = weekList.length
         ? `За 7 дней: ${weekDays} дн. · ${weekList.length} упр. · ${weekNet} ккал (чистых)`
-        : "База из 244 упражнений: силовые с весами, кардио и йога";
+        : "Нет записей за последние 7 дней";
     }
 
     if (listEl) {

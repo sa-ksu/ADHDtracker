@@ -274,7 +274,7 @@
     const mBtn = document.getElementById("btn-ped-toggle-pause");
     if (banner) banner.classList.toggle("paused", paused);
     if (title) title.textContent = paused ? "Шагомер на паузе" : "Шагомер активен";
-    if (sub) sub.textContent = paused ? "Тряска и поездки в машине игнорируются" : "Поставь на паузу в машине или при тряске";
+    if (sub) sub.textContent = paused ? "Тряска и поездки в машине игнорируются" : "Приостановите подсчёт в транспорте";
     if (mBtn) mBtn.textContent = paused ? "Включить" : "Пауза";
   }
 
@@ -379,7 +379,7 @@
   window.applyManualSteps = function(mode) {
     const ds = document.getElementById("ped-man-date")?.value || todayStr();
     const val = parseInt(document.getElementById("ped-man-val")?.value, 10);
-    if (isNaN(val) || val < 0) return uiAlert("Введи корректное число шагов.");
+    if (isNaN(val) || val < 0) return uiAlert("Введите корректное число шагов.");
     if (!state.body.stepsLog) state.body.stepsLog = {};
     const prev = ds === todayStr() ? (state.body.steps || 0) : (state.body.stepsLog[ds] || 0);
     const next = mode === "add" ? prev + val : val;
@@ -605,7 +605,7 @@
  * проверка обновлений и единая точка старта приложения (bootstrapApp).
  */
 (function() {
-  const APP_VERSION = "2.13.2";
+  const APP_VERSION = "2.13.4";
   const VERSION_JSON_URLS = [
     "https://raw.githubusercontent.com/sa-ksu/ADHDtracker/main/version.json",
     "https://raw.githubusercontent.com/sa-ksu/AHDHtracker/main/version.json"
@@ -1121,7 +1121,19 @@
           window._hasAppUpdateAvailable = true;
           syncHeaderUpdateBtn();
           if (typeof updateBackupStatusUI === "function") updateBackupStatusUI();
-          if (statusEl) statusEl.innerHTML = `Есть v${escapeHtml(info.version)} — <a href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener" style="color:var(--accent-soft); font-weight:700;">скачать APK</a>`;
+          if (statusEl) statusEl.innerHTML = `Доступна v${escapeHtml(info.version)} — <a href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener" style="color:var(--accent-soft); font-weight:700; display:inline-flex; align-items:center; gap:5px;"><span>Скачать APK</span><span class="inline-alert-dot" style="display:inline-block;"></span></a>`;
+          try {
+            if (localStorage.getItem("t2000_notified_ver") !== info.version) {
+              localStorage.setItem("t2000_notified_ver", info.version);
+              const LN = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
+              if (LN) {
+                const perm = await LN.checkPermissions();
+                if (perm && perm.display === "granted") {
+                  await LN.schedule({ notifications: [{ id: 9899, title: "Доступно обновление Трекер2000", body: `Вышла версия v${info.version}. Откройте Профиль для загрузки APK.`, smallIcon: "ic_stat_cat", schedule: { at: new Date(Date.now() + 2500) } }] });
+                }
+              }
+            }
+          } catch (e) {}
           if (manual) showToast(`Доступна версия v${info.version}`);
         } else {
           if (statusEl) statusEl.textContent = `Версия v${APP_VERSION} (актуальная)`;
@@ -1247,7 +1259,7 @@
       return "Слишком много писем за час (лимит Supabase). Подожди 15–30 минут и попробуй снова.";
     }
     if (m.includes("invalid login credentials")) return "Неверная почта или пароль.";
-    if (m.includes("email not confirmed")) return "Почта ещё не подтверждена — проверь входящие.";
+    if (m.includes("email not confirmed")) return "Электронная почта не подтверждена. Проверьте входящие сообщения.";
     if (m.includes("redirect") && m.includes("not allowed")) {
       return "В Supabase не добавлен Redirect URL: tracker2000://reset-password";
     }
@@ -1363,7 +1375,7 @@
         if (typeof showToast === "function") showToast("Пароль обновлён, данные синхронизированы");
       }
     } catch (e) {
-      showErr("Ошибка сети. Проверь интернет и попробуй ещё раз.");
+      showErr("Ошибка сети. Проверьте подключение и повторите попытку.");
     } finally {
       if (btn) {
         btn.disabled = false;
@@ -1376,8 +1388,8 @@
     const sb = getAuthSb();
     if (!sb) return uiAlert("Нет подключения к сети.");
     const emailInput = (document.getElementById("auth-email")?.value || "").trim().toLowerCase();
-    const email = emailInput || (await uiPrompt("Введи почту, на которую зарегистрирован аккаунт:", "", "Восстановление пароля"));
-    if (!email || !email.includes("@")) return uiAlert("Введи корректный Email.");
+    const email = emailInput || (await uiPrompt("Введите адрес электронной почты аккаунта:", "", "Восстановление пароля"));
+    if (!email || !email.includes("@")) return uiAlert("Введите корректный адрес электронной почты.");
 
     const redirectTo = isNativeApp()
       ? DEEP_LINK_RESET
@@ -1389,10 +1401,10 @@
       uiAlert(
         "Письмо отправлено на " +
           email +
-          ". Открой его на телефоне и нажми на ссылку — приложение откроется и предложит ввести новый пароль. Если письма нет, проверь папку «Спам»."
+          ". Откройте письмо на устройстве и перейдите по ссылке для смены пароля. При отсутствии письма проверьте папку «Спам»."
       );
     } catch (e) {
-      uiAlert("Не удалось отправить письмо. Проверь интернет.");
+      uiAlert("Не удалось отправить письмо. Проверьте подключение к сети.");
     }
   };
 
@@ -1642,7 +1654,7 @@
       bar.innerHTML = `
         <div class="sub-card" style="padding:14px; text-align:center;">
           <div style="font-weight:800; font-size:14px; margin-bottom:4px;">Сейф зашифрован (AES-256)</div>
-          <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:12px;">Введи мастер-пароль, чтобы расшифровать анкету и пароли.</div>
+          <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:12px;">Введите мастер-пароль для расшифровки данных сейфа.</div>
           <input type="password" id="vault-unlock-input" class="input" placeholder="Мастер-пароль или PIN" onkeydown="if(event.key==='Enter') unlockVaultWithPassword()">
           <button class="btn" style="width:100%; margin-bottom:8px;" onclick="unlockVaultWithPassword()">Разблокировать</button>
           <button class="btn btn-ghost btn-sm" style="width:100%; font-size:11px; color:var(--text-muted);" onclick="resetLockedVault()">Забыла пароль — очистить сейф</button>
@@ -1699,7 +1711,7 @@
   window.unlockVaultWithPassword = async function() {
     const inp = document.getElementById("vault-unlock-input");
     const pass = inp ? inp.value : "";
-    if (!pass) return uiAlert("Введи мастер-пароль.");
+    if (!pass) return uiAlert("Введите мастер-пароль.");
     try {
       const res = await decryptVaultPayload(pass, state.vaultEncrypted);
       state.vaultItems = Array.isArray(res.data.vaultItems) ? res.data.vaultItems : [];
@@ -2249,7 +2261,7 @@
       `;
 
       if (!books.length) {
-        htmlOut += `<div class="sub-card" style="text-align:center; padding:18px; color:var(--text-muted); font-size:12.5px; margin-bottom:10px;">Пока нет книг под выбранный фильтр. Нажми «+ Загрузить файл» выше — в книгах с этой полки работает перевод по нажатию на слово и озвучка.</div>`;
+        htmlOut += `<div class="sub-card" style="text-align:center; padding:18px; color:var(--text-muted); font-size:12.5px; margin-bottom:10px;">Пока нет книг под выбранный фильтр. Нажмите «+ Загрузить файл» выше — в книгах с этой полки работает перевод по нажатию на слово и озвучка.</div>`;
       } else {
         htmlOut += books.map(b => {
           const pct = typeof calcBookOverallPct === "function" ? calcBookOverallPct(b) : 0;
@@ -4094,7 +4106,7 @@
     if (subEl) {
       subEl.textContent = weekList.length
         ? `За 7 дней: ${weekDays} дн. · ${weekList.length} упр. · ${weekNet} ккал (чистых)`
-        : "База из 244 упражнений: силовые с весами, кардио и йога";
+        : "Нет записей за последние 7 дней";
     }
 
     if (listEl) {
@@ -5758,6 +5770,184 @@
 })();
 
 /**
+ * Интерактивное окно дня (открывается по нажатию на день в «Плане на неделю»):
+ * позволяет отмечать, переносить, редактировать, удалять и добавлять задачи,
+ * управлять регулярными делами, сменой и своими метками с полной синхронизацией с календарём.
+ */
+(function () {
+  const DAYS_FULL_RU = ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"];
+  let activeDayPlanDate = null;
+
+  window.openDayPlanModal = function (ds) {
+    activeDayPlanDate = ds || (typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr());
+    renderDayPlanModal();
+    openModal("modal-day-plan");
+  };
+
+  window.shiftDayPlanModalDate = function (delta) {
+    if (!activeDayPlanDate) activeDayPlanDate = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
+    activeDayPlanDate = addDaysToStr(activeDayPlanDate, delta);
+    renderDayPlanModal();
+  };
+
+  window.completeRecurringForDate = function (recId, ds) {
+    const r = (state.recurring || []).find((x) => String(x.id) === String(recId));
+    if (!r) return;
+    let t = (state.tasks || []).find((x) => x.date === ds && x.recId === r.id);
+    if (!t) {
+      t = {
+        id: Date.now() + Math.random(),
+        recId: r.id,
+        name: r.name,
+        pts: r.pts || 3,
+        done: false,
+        date: ds,
+        time: r.time || "",
+        highEnergy: false,
+        postpones: 0
+      };
+      state.tasks.push(t);
+    }
+    toggleTask(t.id);
+    renderDayPlanModal();
+  };
+
+  window.skipRecurringForDate = function (recId, ds) {
+    const r = (state.recurring || []).find((x) => String(x.id) === String(recId));
+    if (!r) return;
+    let t = (state.tasks || []).find((x) => x.date === ds && x.recId === r.id);
+    if (!t) {
+      t = {
+        id: Date.now() + Math.random(),
+        recId: r.id,
+        name: r.name,
+        pts: r.pts || 3,
+        done: false,
+        failed: true,
+        hidden: true,
+        date: ds,
+        time: r.time || "",
+        highEnergy: false,
+        postpones: 0
+      };
+      state.tasks.push(t);
+    } else {
+      t.done = false;
+      t.failed = true;
+      t.hidden = true;
+    }
+    saveState();
+    if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+    renderAll();
+    renderDayPlanModal();
+    showToast(`Пропущено на ${fmtDdMm(ds)}: ${r.name}`);
+  };
+
+  window.renderDayPlanModal = function () {
+    const modal = document.getElementById("modal-day-plan");
+    if (!modal || !activeDayPlanDate || !state) return;
+    const ds = activeDayPlanDate;
+    const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
+    const dtObj = new Date(ds + "T12:00:00");
+    const dow = dtObj.getDay();
+
+    const titleEl = document.getElementById("dp-modal-title");
+    if (titleEl) {
+      const prefix = ds === td ? "Сегодня · " : ds === addDaysToStr(td, 1) ? "Завтра · " : "";
+      titleEl.textContent = `${prefix}${fmtDdMm(ds)} (${DAYS_FULL_RU[dow]})`;
+    }
+
+    const bodyEl = document.getElementById("dp-modal-body");
+    if (!bodyEl) return;
+
+    const layers = state.calLayers || {};
+    const finOn = !(state.sectionConfig && state.sectionConfig.nav && state.sectionConfig.nav.finance === false);
+    const shiftsVisible = finOn && layers.shifts !== false;
+    const isShiftDay = (state.workShifts || []).includes(ds);
+    const cInfo = typeof getCycleDayAndPhase === "function" ? getCycleDayAndPhase(ds) : null;
+    const cycleVisible = !(state.sectionConfig && state.sectionConfig.body && state.sectionConfig.body.cycle === false) && layers.cycle !== false;
+
+    const badges = [];
+    if (isShiftDay && shiftsVisible) {
+      badges.push(`<span class="tag-pill" style="border-color:var(--shift-border); color:var(--shift-text); background:var(--shift-bg);">Смена</span>`);
+    }
+    if (cInfo && cycleVisible) {
+      badges.push(`<span class="tag-pill">${cInfo.day}д · ${escapeHtml(cInfo.phase)}</span>`);
+    }
+
+    const dayTasks = (state.tasks || []).filter((t) => t.date === ds);
+    const virtualRecs = (state.recurring || []).filter((r) => (r.days || []).includes(dow) && !dayTasks.some((t) => t.recId === r.id || t.name === r.name));
+
+    let tasksHtml = "";
+    if (dayTasks.length) {
+      tasksHtml += dayTasks.map((t) => {
+        const isFailed = !!t.failed && !t.done;
+        const repBadge = ((t.repeat && t.repeat !== "none") || t.repKey || t.recId) ? ` <span class="tag-pill" style="font-size:9.5px;">повтор</span>` : "";
+        return `
+          <div class="cal-day-task-row" style="padding:7px 0;">
+            <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:0; cursor:pointer;" onclick="toggleTask(${t.id}); renderDayPlanModal();">
+              <div class="chk ${t.done ? "done" : (isFailed ? "failed" : "")}" style="width:19px; height:19px; font-size:11px; flex-shrink:0;">${t.done ? "✓" : (isFailed ? "✕" : "")}</div>
+              <span style="flex:1; min-width:0; font-size:13px; ${(t.done || isFailed) ? "text-decoration:line-through; color:var(--text-muted);" : ""}">
+                ${t.time ? `<strong style="font-size:11px;">${t.time}</strong> ` : ""}${escapeHtml(t.name)}${repBadge}
+              </span>
+            </div>
+            <div style="display:flex; gap:4px; flex-shrink:0;">
+              <button type="button" class="mini-icon" style="width:27px; height:27px; font-size:11px;" title="Перенести" onclick="openTaskRescheduleModal('${t.id}', '${ds}')">→</button>
+              <button type="button" class="mini-icon" style="width:27px; height:27px; font-size:11px;" title="Редактировать" onclick="openTaskModal(${t.id})">✎</button>
+              <button type="button" class="mini-icon" style="width:27px; height:27px; font-size:11px;" title="Удалить" onclick="deleteTaskFromCalendar('${t.id}', '${ds}')">✕</button>
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    if (virtualRecs.length) {
+      tasksHtml += `<div style="font-size:11px; font-weight:700; color:var(--text-muted); margin-top:8px; margin-bottom:4px;">Регулярные по расписанию:</div>`;
+      tasksHtml += virtualRecs.map((r) => `
+        <div class="cal-day-task-row" style="padding:6px 0;">
+          <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:0; cursor:pointer;" onclick="completeRecurringForDate(${r.id}, '${ds}')">
+            <div class="chk" style="width:19px; height:19px; font-size:11px; flex-shrink:0;"></div>
+            <span style="flex:1; min-width:0; font-size:13px;">
+              ${r.time ? `<strong style="font-size:11px;">${r.time}</strong> ` : ""}↻ ${escapeHtml(r.name)}
+            </span>
+          </div>
+          <div style="display:flex; gap:4px; flex-shrink:0;">
+            <button type="button" class="mini-icon" style="width:27px; height:27px; font-size:11px;" title="Редактировать расписание" onclick="openRecurringModal(${r.id})">✎</button>
+            <button type="button" class="mini-icon" style="width:27px; height:27px; font-size:11px;" title="Убрать на этот день" onclick="skipRecurringForDate(${r.id}, '${ds}')">✕</button>
+          </div>
+        </div>`).join("");
+    }
+
+    if (!dayTasks.length && !virtualRecs.length) {
+      tasksHtml = `<div class="sub-card" style="text-align:center; padding:16px; font-size:12px; color:var(--text-muted);">На этот день задач нет.</div>`;
+    }
+
+    const extrasHtml = typeof window.renderCalendarExtrasForDay === "function"
+      ? window.renderCalendarExtrasForDay(ds)
+      : "";
+
+    bodyEl.innerHTML = `
+      ${badges.length ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">${badges.join("")}</div>` : ""}
+      <div style="margin-bottom:10px;">${tasksHtml}</div>
+      ${extrasHtml}
+      <div style="display:flex; gap:8px; margin-top:14px; flex-wrap:wrap;">
+        ${shiftsVisible ? `<button type="button" class="btn btn-ghost" style="flex:1;" onclick="toggleWorkShift('${ds}'); renderDayPlanModal();">${isShiftDay ? "Убрать смену" : "Отметить смену"}</button>` : ""}
+        <button type="button" class="btn" style="flex:1;" onclick="openTaskModal(null, '', 5, null, '${ds}')">+ Задача</button>
+      </div>
+    `;
+  };
+
+  // Auto-refresh day plan modal whenever TodayScreen / Calendar re-renders
+  if (typeof TodayScreen !== "undefined" && typeof TodayScreen.after === "function") {
+    TodayScreen.after(function () {
+      const m = document.getElementById("modal-day-plan");
+      if (m && m.classList.contains("show")) {
+        window.renderDayPlanModal();
+      }
+    });
+  }
+})();
+
+/**
  * Помощники (Акакий, Альфред, Джарвис): отмена задач из чата, ИИ-чат через Supabase Edge Function и локальные пуши.
  */
 (function() {
@@ -5964,12 +6154,30 @@
   };
 
   // Smart Native Local Notifications: cancel stale, fire ONLY for unfinished timed tasks & optional unfinished-tasks check-in, with cat icon
+  function resolveNotifAt(logicalDs, timeStr) {
+    if (!logicalDs || !timeStr) return null;
+    const hNum = parseInt(String(timeStr).split(":")[0], 10);
+    const wakeH = typeof getWakeHour === "function" ? getWakeHour() : 6;
+    const wallDs = (!isNaN(hNum) && hNum < wakeH) ? addDaysToStr(logicalDs, 1) : logicalDs;
+    const dt = new Date(`${wallDs}T${timeStr}:00`);
+    return isNaN(dt.getTime()) ? null : dt;
+  }
+
+  function formatAdvanceBody(remindBefore, timeStr, name) {
+    const m = parseInt(remindBefore, 10) || 0;
+    if (m >= 1440) return `Завтра в ${timeStr}: ${name}`;
+    if (m === 60) return `Через 1 час (в ${timeStr}): ${name}`;
+    if (m === 120) return `Через 2 часа (в ${timeStr}): ${name}`;
+    if (m === 180) return `Через 3 часа (в ${timeStr}): ${name}`;
+    if (m > 60) return `Через ${Math.round(m / 60)} ч (в ${timeStr}): ${name}`;
+    return `Через ${m} мин (в ${timeStr}): ${name}`;
+  }
+
   async function scheduleNativeHelperNotifications() {
     try {
       const LN = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
       if (!LN || !state) return;
 
-      // Always clear previously scheduled notifications first so completed tasks never fire
       try {
         const pending = await LN.getPending();
         if (pending && Array.isArray(pending.notifications) && pending.notifications.length) {
@@ -5982,49 +6190,147 @@
       if (!perm || perm.display !== "granted") return;
 
       const h = typeof getActiveHelper === "function" ? getActiveHelper() : { name: "Трекер2000", persona: "alfred" };
-      const td = todayStr();
+      const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
+      const horizonEnd = addDaysToStr(td, 14);
       const now = Date.now();
       const notifs = [];
-
-      // 1. Exact-time notifications for unfinished tasks & meds today
+      const seenKeys = new Set();
       let tid = 9100;
-      const unfinishedToday = (state.tasks || []).filter((t) => t.date === td && !t.done && !t.failed);
-      unfinishedToday.filter((t) => t.time).forEach((t) => {
-        const at = new Date(`${td}T${t.time}:00`);
-        if (!isNaN(at.getTime()) && at.getTime() > now) {
-          notifs.push({
-            id: tid++,
-            title: h.name || "Трекер2000",
-            body: `${t.medKey ? "Приём лекарства" : "По плану"} (${t.time}): ${t.name}`,
-            smallIcon: "ic_stat_cat",
-            schedule: { at }
-          });
+
+      // 1. Explicit unfinished timed tasks (today + up to 14 days ahead) with advance reminders
+      const upcomingTimed = (state.tasks || []).filter((t) =>
+        t.date && t.date >= td && t.date <= horizonEnd && !t.done && !t.failed && !t.hidden && t.time
+      );
+      upcomingTimed.forEach((t) => {
+        const at = resolveNotifAt(t.date, t.time);
+        if (!at) return;
+        const advMin = parseInt(t.remindBefore, 10) || 0;
+        if (advMin > 0) {
+          const advAt = new Date(at.getTime() - advMin * 60000);
+          const advKey = `adv|${t.date}|${t.time}|${advMin}|${t.name}`;
+          if (advAt.getTime() > now && !seenKeys.has(advKey)) {
+            seenKeys.add(advKey);
+            notifs.push({
+              id: tid++,
+              title: h.name || "Трекер2000",
+              body: formatAdvanceBody(advMin, t.time, t.name),
+              smallIcon: "ic_stat_cat",
+              schedule: { at: advAt }
+            });
+          }
+        }
+        // Fire exact-time reminder when no advance reminder is set, OR when reminded a full day ahead
+        if (advMin === 0 || advMin >= 1440) {
+          const key = `${t.date}|${t.time}|${t.name}`;
+          if (at.getTime() > now && !seenKeys.has(key)) {
+            seenKeys.add(key);
+            notifs.push({
+              id: tid++,
+              title: h.name || "Трекер2000",
+              body: `${t.medKey ? "Приём препарата" : "По расписанию"} (${t.time}): ${t.name}`,
+              smallIcon: "ic_stat_cat",
+              schedule: { at }
+            });
+          }
         }
       });
 
-      // 2. Single reminder at chosen hour ONLY if there are unfinished tasks left today
+      // 2. Recurring & repeating tasks with time + daily check-in for today + next 3 days
       const eveningEnabled = !state.uiPrefs || state.uiPrefs.helperEveningNotif !== false;
-      const openNonMed = unfinishedToday.filter((t) => !t.medKey);
-      if (eveningEnabled && openNonMed.length > 0) {
-        const targetHour = (state.uiPrefs && parseInt(state.uiPrefs.helperNotifHour, 10)) || 19;
-        const hh = String(targetHour).padStart(2, "0");
-        const checkAt = new Date(`${td}T${hh}:00:00`);
-        if (!isNaN(checkAt.getTime()) && checkAt.getTime() > now) {
-          const cnt = openNonMed.length;
-          notifs.push({
-            id: 9001,
-            title: h.name || "Трекер2000",
-            body: cnt === 1
-              ? `На сегодня осталась 1 задача: ${openNonMed[0].name}`
-              : `На сегодня остались невыполненные дела (${cnt}). Ближайшее: ${openNonMed[0].name}`,
-            smallIcon: "ic_stat_cat",
-            schedule: { at: checkAt }
+      const targetHour = (state.uiPrefs && parseInt(state.uiPrefs.helperNotifHour, 10)) || 19;
+      const hh = String(targetHour).padStart(2, "0");
+
+      for (let offset = 0; offset <= 3; offset++) {
+        const ds = addDaysToStr(td, offset);
+        const dObj = new Date(ds + "T12:00:00");
+        const dow = dObj.getDay();
+        const dom = dObj.getDate();
+
+        const dayExplicitOpen = (state.tasks || []).filter((t) => t.date === ds && !t.done && !t.failed && !t.hidden && !t.medKey);
+        const dayRecOpen = [];
+
+        (state.recurring || []).forEach((r) => {
+          if (!(r.days || []).includes(dow)) return;
+          const explicit = (state.tasks || []).find((t) => t.date === ds && (t.recId === r.id || t.name === r.name));
+          if (explicit && (explicit.done || explicit.failed || explicit.hidden)) return;
+          if (!explicit) dayRecOpen.push(r.name);
+          if (!r.time) return;
+          const key = `${ds}|${r.time}|${r.name}`;
+          if (seenKeys.has(key)) return;
+          const at = resolveNotifAt(ds, r.time);
+          if (at && at.getTime() > now) {
+            seenKeys.add(key);
+            notifs.push({
+              id: tid++,
+              title: h.name || "Трекер2000",
+              body: `Регулярная задача (${r.time}): ${r.name}`,
+              smallIcon: "ic_stat_cat",
+              schedule: { at }
+            });
+          }
+        });
+
+        if (offset > 0) {
+          (state.tasks || []).forEach((t) => {
+            if (!t.time || !t.repeat || t.repeat === "none") return;
+            let hit = false;
+            if (t.repeat === "daily") hit = true;
+            else if (t.repeat === "weekly" && typeof t.repeatDow === "number") hit = (dow === t.repeatDow);
+            else if (t.repeat === "monthly" && typeof t.repeatDom === "number") hit = (dom === t.repeatDom);
+            if (!hit) return;
+            const at = resolveNotifAt(ds, t.time);
+            if (!at) return;
+            const advMin = parseInt(t.remindBefore, 10) || 0;
+            if (advMin > 0) {
+              const advAt = new Date(at.getTime() - advMin * 60000);
+              const advKey = `adv|${ds}|${t.time}|${advMin}|${t.name}`;
+              if (advAt.getTime() > now && !seenKeys.has(advKey)) {
+                seenKeys.add(advKey);
+                notifs.push({
+                  id: tid++,
+                  title: h.name || "Трекер2000",
+                  body: formatAdvanceBody(advMin, t.time, t.name),
+                  smallIcon: "ic_stat_cat",
+                  schedule: { at: advAt }
+                });
+              }
+            }
+            if (advMin === 0 || advMin >= 1440) {
+              const key = `${ds}|${t.time}|${t.name}`;
+              if (at.getTime() > now && !seenKeys.has(key)) {
+                seenKeys.add(key);
+                notifs.push({
+                  id: tid++,
+                  title: h.name || "Трекер2000",
+                  body: `По расписанию (${t.time}): ${t.name}`,
+                  smallIcon: "ic_stat_cat",
+                  schedule: { at }
+                });
+              }
+            }
           });
+        }
+
+        const totalOpenNames = dayExplicitOpen.map((x) => x.name).concat(dayRecOpen);
+        if (eveningEnabled && totalOpenNames.length > 0) {
+          const checkAt = new Date(`${ds}T${hh}:00:00`);
+          if (!isNaN(checkAt.getTime()) && checkAt.getTime() > now) {
+            notifs.push({
+              id: 9001 + offset,
+              title: h.name || "Трекер2000",
+              body: totalOpenNames.length === 1
+                ? `Незавершённая задача: ${totalOpenNames[0]}`
+                : `Незавершённых задач: ${totalOpenNames.length}. Ближайшая: ${totalOpenNames[0]}`,
+              smallIcon: "ic_stat_cat",
+              schedule: { at: checkAt }
+            });
+          }
         }
       }
 
       if (notifs.length) {
-        await LN.schedule({ notifications: notifs });
+        notifs.sort((a, b) => a.schedule.at.getTime() - b.schedule.at.getTime());
+        await LN.schedule({ notifications: notifs.slice(0, 48) });
       }
     } catch (e) {}
   }
@@ -6140,10 +6446,10 @@
 
   // ---------- 4. CONTEXTUAL FIRST-VISIT HINTS FOR NEW USERS ----------
   const TAB_HINTS = {
-    today: "Здесь твой день: сверху ориентир и режим энергии, ниже бюджет, калории и план задач. Нажми «Одно дело», если глаза разбегаются.",
+    today: "Экран дня: ориентир, бюджет, калории и список задач. Кнопка «Одно дело» оставляет одну задачу.",
     farm: "Тут регулярные привычки и баллы. За выполненные дела и шаги капают баллы — их можно тратить на свои награды.",
     study: "В «Учёбе» собраны предметы ВУЗа, словари, грамматика и читалка. В книгах с полки «На иностранном» работает перевод по нажатию на слово.",
-    body: "Вкладка «Тело»: замеры, автоматический шагомер и календарь цикла. Нажми на любой день в календаре цикла или на столбик шагов, чтобы увидеть детали.",
+    body: "Вкладка «Тело»: замеры, автоматический шагомер и календарь цикла. Нажмите на любой день в календаре цикла или на столбик шагов, чтобы увидеть детали.",
     finance: "Здесь учёт чеков, смены и прогноз баланса. Правила зарплаты настраиваются внутри прогноза."
   };
 
@@ -6340,7 +6646,7 @@
     const titleEl = wCard.querySelector(".card-title");
     if (titleEl) titleEl.textContent = "План на неделю";
 
-    const td = todayStr();
+    const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
     const box = document.getElementById("weekly-stats-box");
     const mini = document.getElementById("weekly-mini-summary");
     if (!box) return;
@@ -6363,10 +6669,13 @@
       totalUpcoming += names.length;
       const dayLbl = i === 0 ? "Сегодня" : i === 1 ? "Завтра" : `${DAYS_SHORT_RU[dow]}, ${fmtRuDate(ds)}`;
       rows.push(`
-        <div class="week-plan-day-row">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:${names.length ? '3px' : '0'};">
+        <div class="week-plan-day-row" style="cursor:pointer;" onclick="openDayPlanModal('${ds}')">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:${names.length ? '3px' : '0'};">
             <strong style="font-size:12px; color:${i === 0 ? 'var(--accent-soft)' : 'var(--text-primary)'};">${dayLbl}</strong>
-            <span style="font-size:10.5px; color:var(--text-muted);">${names.length ? names.length + ' дел' : 'свободно'}</span>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <span style="font-size:10.5px; color:var(--text-muted);">${names.length ? names.length + ' дел' : 'свободно'}</span>
+              <span class="week-add-pill" title="Добавить задачу" onclick="event.stopPropagation(); openTaskModal(null, '', 5, null, '${ds}')">+</span>
+            </div>
           </div>
           ${names.length ? `<div style="font-size:11.5px; color:var(--text-muted); line-height:1.4;">${names.map(n => escapeHtml(n)).join(" · ")}</div>` : ""}
         </div>
@@ -6393,7 +6702,7 @@
     const title = (tEl?.value || "").trim();
     const freq = fEl?.value || "monthly";
     const when = (wEl?.value || "").trim();
-    if (!title || !when) return uiAlert("Укажи текст напоминания и число/дату.");
+    if (!title || !when) return uiAlert("Укажите текст напоминания и дату.");
     if (!Array.isArray(state.reminders)) state.reminders = [];
     state.reminders.push({ id: Date.now(), title, freq, when });
     if (tEl) tEl.value = "";
@@ -6412,7 +6721,7 @@
     const box = document.getElementById("today-reminders-list");
     if (!box) return;
     if (!list.length) {
-      box.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:8px;">Напоминаний пока нет. Добавь оплату связи, коммуналку или разовые дела.</div>`;
+      box.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:8px;">Напоминаний нет. Добавьте оплату связи, коммуналку или разовые дела.</div>`;
       return;
     }
     box.innerHTML = list.map(r => {
@@ -6588,5 +6897,249 @@
   } else {
     setTimeout(initUxEnhancements, 450);
   }
+
+
+  // ---------- 12. REORDERABLE MODULES ON "СЕГОДНЯ" SCREEN ----------
+  const DEFAULT_TODAY_ORDER = [
+    "today-mod-hero",
+    "today-mod-tasks",
+    "acc-progress-cal",
+    "acc-weekly",
+    "acc-recurring",
+    "acc-reminders",
+    "acc-quotes"
+  ];
+  const TODAY_BLOCK_LABELS = {
+    "today-mod-hero": "Прогресс дня, бюджет и калории",
+    "today-mod-tasks": "Задачи на сегодня",
+    "acc-progress-cal": "Календарь",
+    "acc-recurring": "Регулярные дела",
+    "acc-reminders": "Напоминания",
+    "acc-weekly": "План на неделю / Сводка",
+    "acc-quotes": "Цитата дня"
+  };
+
+  function getTodayBlockOrder() {
+    const saved = (state && state.uiPrefs && Array.isArray(state.uiPrefs.todayBlockOrder))
+      ? state.uiPrefs.todayBlockOrder
+      : [];
+    const valid = saved.filter((id) => DEFAULT_TODAY_ORDER.includes(id));
+    DEFAULT_TODAY_ORDER.forEach((id) => {
+      if (!valid.includes(id)) valid.push(id);
+    });
+    return valid;
+  }
+
+  window.applyTodayBlockOrder = function () {
+    const view = document.getElementById("view-today");
+    if (!view) return;
+    const order = getTodayBlockOrder();
+    order.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el && el.parentNode === view) {
+        view.appendChild(el);
+      }
+    });
+    const footerWrap = document.getElementById("today-order-footer-wrap");
+    if (footerWrap && footerWrap.parentNode === view) view.appendChild(footerWrap);
+  };
+
+  let _dragOrderId = null;
+
+  window.openTodayOrderModal = function () {
+    closeModal("modal-app-settings");
+    renderTodayOrderModalList();
+    openModal("modal-today-order");
+  };
+
+  window.moveTodayBlock = function (id, delta) {
+    const order = getTodayBlockOrder();
+    const idx = order.indexOf(id);
+    const nextIdx = idx + delta;
+    if (idx === -1 || nextIdx < 0 || nextIdx >= order.length) return;
+    const [moved] = order.splice(idx, 1);
+    order.splice(nextIdx, 0, moved);
+    if (!state.uiPrefs) state.uiPrefs = {};
+    state.uiPrefs.todayBlockOrder = order;
+    saveState();
+    window.applyTodayBlockOrder();
+    renderTodayOrderModalList();
+  };
+
+  window.resetTodayBlockOrder = function () {
+    if (!state.uiPrefs) state.uiPrefs = {};
+    state.uiPrefs.todayBlockOrder = DEFAULT_TODAY_ORDER.slice();
+    saveState();
+    window.applyTodayBlockOrder();
+    renderTodayOrderModalList();
+    showToast("Порядок блоков сброшен");
+  };
+
+  function renderTodayOrderModalList() {
+    const box = document.getElementById("today-order-list");
+    if (!box) return;
+    const order = getTodayBlockOrder();
+    box.innerHTML = order.map((id, idx) => `
+      <div class="today-order-row" data-block-id="${id}">
+        <span class="today-order-handle" title="Перетащите">≡</span>
+        <span style="flex:1; font-size:13px; font-weight:600;">${TODAY_BLOCK_LABELS[id] || id}</span>
+        <div style="display:flex; gap:4px;">
+          <button type="button" class="mini-icon" ${idx === 0 ? "disabled style='opacity:0.35;'" : ""} onclick="moveTodayBlock('${id}', -1)">↑</button>
+          <button type="button" class="mini-icon" ${idx === order.length - 1 ? "disabled style='opacity:0.35;'" : ""} onclick="moveTodayBlock('${id}', 1)">↓</button>
+        </div>
+      </div>
+    `).join("");
+
+    box.querySelectorAll(".today-order-row").forEach((row) => {
+      const handle = row.querySelector(".today-order-handle");
+      if (!handle) return;
+      handle.addEventListener("pointerdown", (ev) => {
+        ev.preventDefault();
+        _dragOrderId = row.dataset.blockId;
+        row.classList.add("dragging");
+
+        const onMove = (e) => {
+          const elUnder = document.elementFromPoint(e.clientX, e.clientY);
+          const targetRow = elUnder && elUnder.closest ? elUnder.closest(".today-order-row") : null;
+          if (!targetRow || targetRow === row) return;
+          const targetId = targetRow.dataset.blockId;
+          const curOrder = getTodayBlockOrder();
+          const fromI = curOrder.indexOf(_dragOrderId);
+          const toI = curOrder.indexOf(targetId);
+          if (fromI === -1 || toI === -1 || fromI === toI) return;
+          const [m] = curOrder.splice(fromI, 1);
+          curOrder.splice(toI, 0, m);
+          if (!state.uiPrefs) state.uiPrefs = {};
+          state.uiPrefs.todayBlockOrder = curOrder;
+          if (fromI < toI) targetRow.after(row);
+          else targetRow.before(row);
+        };
+
+        const onUp = () => {
+          row.classList.remove("dragging");
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", onUp);
+          window.removeEventListener("pointercancel", onUp);
+          _dragOrderId = null;
+          saveState();
+          window.applyTodayBlockOrder();
+          renderTodayOrderModalList();
+        };
+
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+        window.addEventListener("pointercancel", onUp);
+      });
+    });
+  }
+
+
+  let _directDragBound = false;
+  function bindTodayDirectLongPressDrag() {
+    if (_directDragBound) return;
+    const view = document.getElementById("view-today");
+    if (!view) return;
+    _directDragBound = true;
+
+    let holdTimer = null;
+    let draggingCard = null;
+    let startX = 0, startY = 0;
+    let suppressNextClick = false;
+
+    const cancelHold = () => {
+      if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+    };
+
+    view.addEventListener("click", (ev) => {
+      if (suppressNextClick) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        suppressNextClick = false;
+      }
+    }, true);
+
+    view.addEventListener("pointerdown", (ev) => {
+      if (ev.button && ev.button !== 0) return;
+      if (ev.target.closest("button, input, select, textarea, a, .cal-cell, .task-row, .week-plan-day-row, .chk")) return;
+      const card = ev.target.closest("#today-mod-hero, #today-mod-tasks, #acc-progress-cal, #acc-weekly, #acc-recurring, #acc-reminders, #acc-quotes");
+      if (!card || card.parentNode !== view) return;
+      // Allow dragging from card-header, or top area of hero card
+      const inHeader = !!ev.target.closest(".card-header") || card.id === "today-mod-hero";
+      if (!inHeader) return;
+
+      startX = ev.clientX;
+      startY = ev.clientY;
+      cancelHold();
+
+      holdTimer = setTimeout(() => {
+        holdTimer = null;
+        draggingCard = card;
+        suppressNextClick = true;
+        card.classList.add("today-block-dragging");
+        view.classList.add("today-dragging-active");
+        try { if (navigator.vibrate) navigator.vibrate(25); } catch (e) {}
+      }, 380);
+    }, { passive: true });
+
+    window.addEventListener("pointermove", (ev) => {
+      if (holdTimer) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 8) {
+          cancelHold();
+        }
+        return;
+      }
+      if (!draggingCard) return;
+      ev.preventDefault();
+
+      // Gentle edge auto-scroll
+      if (ev.clientY < 90) window.scrollBy(0, -10);
+      else if (ev.clientY > window.innerHeight - 100) window.scrollBy(0, 10);
+
+      const cards = DEFAULT_TODAY_ORDER
+        .map((id) => document.getElementById(id))
+        .filter((el) => el && el.parentNode === view && el.style.display !== "none" && el !== draggingCard);
+
+      for (const target of cards) {
+        const rect = target.getBoundingClientRect();
+        const midY = rect.top + rect.height / 2;
+        if (ev.clientY >= rect.top && ev.clientY <= rect.bottom) {
+          if (ev.clientY < midY) {
+            if (target.previousElementSibling !== draggingCard) target.before(draggingCard);
+          } else {
+            if (target.nextElementSibling !== draggingCard) target.after(draggingCard);
+          }
+          break;
+        }
+      }
+    }, { passive: false });
+
+    const finishDrag = () => {
+      cancelHold();
+      if (!draggingCard) return;
+      draggingCard.classList.remove("today-block-dragging");
+      view.classList.remove("today-dragging-active");
+      draggingCard = null;
+
+      const newOrder = [...view.children]
+        .map((el) => el.id)
+        .filter((id) => DEFAULT_TODAY_ORDER.includes(id));
+      DEFAULT_TODAY_ORDER.forEach((id) => {
+        if (!newOrder.includes(id)) newOrder.push(id);
+      });
+      if (!state.uiPrefs) state.uiPrefs = {};
+      state.uiPrefs.todayBlockOrder = newOrder;
+      saveState();
+      showToast("Порядок блоков сохранён");
+      setTimeout(() => { suppressNextClick = false; }, 120);
+    };
+
+    window.addEventListener("pointerup", finishDrag);
+    window.addEventListener("pointercancel", finishDrag);
+  }
+
+  TodayScreen.after(function () {
+    window.applyTodayBlockOrder();
+    bindTodayDirectLongPressDrag();
+  });
 
 })();

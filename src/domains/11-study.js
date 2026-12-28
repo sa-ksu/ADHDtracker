@@ -85,7 +85,7 @@ function toggleLanguageEnabled(lid, val) {
 function addCustomLanguage() {
   const name = document.getElementById("new-lang-name").value.trim();
   const tts = document.getElementById("new-lang-code").value.trim() || "es-ES";
-  if (!name) return uiAlert("Введи название языка.");
+  if (!name) return uiAlert("Введите название языка.");
   const id = "lang_" + Date.now();
   state.languages[id] = {
     id, name, tts, enabled: true, dailyGoal: 10, masteryDays: 60, dir: "mixed",
