@@ -1144,14 +1144,17 @@ function deleteFinPlan() {
       else dayEvents[ds].exp += (parseFloat(item.amount) || 0);
     });
 
+    const todayIso = todayStr();
     let running = startBal;
     let totalPlannedInc = 0, totalPlannedExp = 0;
     for (let d = 1; d <= daysInM; d++) {
       const ds = `${year}-${String(monthIdx + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-      running += dayEvents[ds].inc - dayEvents[ds].exp;
+      if (ds >= todayIso) {
+        running += dayEvents[ds].inc - dayEvents[ds].exp;
+        totalPlannedInc += dayEvents[ds].inc;
+        totalPlannedExp += dayEvents[ds].exp;
+      }
       dayEvents[ds].endBal = running;
-      totalPlannedInc += dayEvents[ds].inc;
-      totalPlannedExp += dayEvents[ds].exp;
     }
 
     const monthlyBonusRule = rules.find(r => r.period === "monthly_prev");

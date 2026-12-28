@@ -23,6 +23,24 @@ function openTaskModalForPlannerDate() {
   openTaskModal(null, "", 5, null, getPlannerDate());
 }
 
+function sortPlannerTasks(list) {
+  return list.slice().sort((a, b) => {
+    const aClosed = !!(a.done || a.failed);
+    const bClosed = !!(b.done || b.failed);
+    if (aClosed !== bClosed) return aClosed ? 1 : -1;
+    if (a.done !== b.done) return a.done ? 1 : -1;
+    const aHasOrd = typeof a.sortOrder === "number";
+    const bHasOrd = typeof b.sortOrder === "number";
+    if (aHasOrd && bHasOrd && a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+    if (aHasOrd && !bHasOrd) return -1;
+    if (!aHasOrd && bHasOrd) return 1;
+    if (a.time && b.time) return a.time.localeCompare(b.time);
+    if (a.time && !b.time) return -1;
+    if (!a.time && b.time) return 1;
+    return 0;
+  });
+}
+
 // ==================== 6. MICRO-HINTS & TODAY ====================
 function renderMicroHint(containerId, hintKey, text) {
   const el = document.getElementById(containerId);
@@ -188,6 +206,7 @@ function renderToday() {
         const overdue = isPlannerToday && !t.done && !isFailed && t.time && t.time < nowTime;
         return `
         <div class="task-row" id="trow-${t.id}" data-task-id="${t.id}" data-closed="${(t.done || isFailed) ? "1" : "0"}" ontouchstart="tTouchStart(event,${t.id})" ontouchend="tTouchEnd(event,${t.id})">
+          ${(!t.done && !isFailed) ? `<span class="task-drag-handle" title="Перетащить">⋮⋮</span>` : ""}
           <div class="task-left" onclick="toggleTask(${t.id})">
             <div class="chk ${t.done ? "done" : (isFailed ? "failed" : "")}">${t.done ? "✓" : (isFailed ? "✕" : "")}</div>
             <div style="min-width:0;">
@@ -630,32 +649,28 @@ function claimBudgetBonus() {
 
 // --- Режим «Одно дело», горизонтальный свайп задач и полоска калорий ---
 (function() {
-  // ---------- 5. "ОДНО ДЕЛО" (RANDOM NON-MED TASK + DYNAMIC LABEL) ----------
-  let currentRandomFocusTaskId = null;
-  function pickRandomNonMedTask(todayTasks) {
-    const pool = todayTasks.filter(t => !t.done && !t.failed && !t.hidden && !t.medKey);
-    if (!pool.length) return null;
-    if (pool.length === 1) return pool[0];
-    const filtered = pool.filter(t => t.id !== currentRandomFocusTaskId);
-    const pickFrom = filtered.length ? filtered : pool;
-    const chosen = pickFrom[Math.floor(Math.random() * pickFrom.length)];
-    currentRandomFocusTaskId = chosen.id;
-    return chosen;
+  // ---------- 5. "ОДНО ДЕЛО" (TOP-FIRST PRIORITY ORDER FROM USER'S LIST) ----------
+  let currentFocusIdx = 0;
+
+  function getOrderedFocusPool() {
+    const pDate = typeof getPlannerDate === "function" ? getPlannerDate() : (typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr());
+    const dayTasks = (state.tasks || []).filter(t => t.date === pDate && !t.done && !t.failed && !t.hidden && !t.medKey);
+    return typeof sortPlannerTasks === "function" ? sortPlannerTasks(dayTasks) : dayTasks;
   }
 
   window.toggleSingleFocusMode = function() {
     singleFocusMode = !singleFocusMode;
-    if (singleFocusMode) {
-      const td = typeof getPlannerDate === "function" ? getPlannerDate() : (typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr());
-      const todayTasks = state.tasks.filter(t => t.date === td);
-      pickRandomNonMedTask(todayTasks);
-    }
+    if (singleFocusMode) currentFocusIdx = 0;
     renderToday();
   };
-  window.rerollSingleFocusTask = function() {
-    const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
-    const todayTasks = state.tasks.filter(t => t.date === td);
-    pickRandomNonMedTask(todayTasks);
+
+  window.rerollSingleFocusTask = function(resetToTop = false) {
+    const pool = getOrderedFocusPool();
+    if (!pool.length || resetToTop) {
+      currentFocusIdx = 0;
+    } else {
+      currentFocusIdx = (currentFocusIdx + 1) % pool.length;
+    }
     renderToday();
   };
 
@@ -664,42 +679,38 @@ function claimBudgetBonus() {
     syncMaleCycleVisibility();
 
     const btn = document.getElementById("btn-adhd-focus");
-    if (btn) btn.textContent = singleFocusMode ? "Дела на сегодня" : "Одно дело";
+    if (btn) btn.textContent = singleFocusMode ? "Весь список" : "Одно дело";
 
     if (singleFocusMode) {
-      const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
-      const todayTasks = state.tasks.filter(t => t.date === td);
-      const nonMedPending = todayTasks.filter(t => !t.done && !t.failed && !t.hidden && !t.medKey);
+      const nonMedPending = getOrderedFocusPool();
       const focusPane = document.getElementById("single-focus-pane");
       if (!focusPane) return;
 
-      let chosen = nonMedPending.find(t => t.id === currentRandomFocusTaskId);
-      if (!chosen && nonMedPending.length) chosen = pickRandomNonMedTask(todayTasks);
-      if (!chosen) {
+      if (!nonMedPending.length) {
+        currentFocusIdx = 0;
         focusPane.innerHTML = `
           <div class="sub-card" style="text-align:center; padding:18px;">
-            <div style="font-size:15px; font-weight:800; margin-bottom:4px;">Свободных дел на сегодня нет</div>
-            <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Все обычные задачи закрыты (лекарства отображаются в общем списке по времени).</div>
-            <button class="btn btn-ghost btn-sm" onclick="toggleSingleFocusMode()">Открыть дела на сегодня</button>
+            <div style="font-size:15px; font-weight:800; margin-bottom:4px;">Свободных дел нет</div>
+            <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Все обычные задачи закрыты.</div>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="toggleSingleFocusMode()">Открыть список</button>
           </div>`;
       } else {
+        if (currentFocusIdx >= nonMedPending.length) currentFocusIdx = 0;
+        const chosen = nonMedPending[currentFocusIdx];
         focusPane.innerHTML = `
           <div class="sub-card" style="padding:16px; border-color:var(--accent-soft);">
-            <div style="font-size:10.5px; color:var(--accent-soft); font-weight:700; text-transform:uppercase; margin-bottom:6px;">Случайное дело из списка (осталось ${nonMedPending.length})</div>
+            <div style="font-size:10.5px; color:var(--accent-soft); font-weight:700; text-transform:uppercase; margin-bottom:6px;">Задача ${currentFocusIdx + 1} из ${nonMedPending.length}</div>
             <div style="font-size:16px; font-weight:800; margin-bottom:6px;">${escapeHtml(chosen.name)}</div>
             <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:12px;">${chosen.time ? "Ко времени: " + chosen.time + " · " : ""}${chosen.pts ? "+" + formatPts(chosen.pts) + " б." : "Без баллов"}</div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-              <button class="btn" onclick="toggleTask(${chosen.id}); rerollSingleFocusTask();">Выполнить</button>
-              <button class="btn btn-ghost" onclick="rerollSingleFocusTask()">Другое дело</button>
+              <button type="button" class="btn" onclick="toggleTask(${chosen.id}); rerollSingleFocusTask(true);">Выполнить</button>
+              <button type="button" class="btn btn-ghost" onclick="rerollSingleFocusTask(false)">Следующее →</button>
             </div>
           </div>`;
       }
     }
   });
 
-
-  // ---------- 15. STRICT HORIZONTAL-ONLY TASK SWIPE (NO ACCIDENTAL SCROLL TRIGGERS) ----------
-  let _tSwipeX = 0, _tSwipeY = 0;
   window.tTouchStart = function(e, id) {
     if (!e.changedTouches || !e.changedTouches.length) return;
     _tSwipeX = e.changedTouches[0].clientX;
@@ -838,6 +849,16 @@ function claimBudgetBonus() {
       return { x: ev.clientX, y: ev.clientY };
     };
 
+    const activateDrag = (row) => {
+      holdTimer = null;
+      draggingRow = row;
+      suppressClick = true;
+      window._taskDragActive = true;
+      row.classList.add("task-row-dragging");
+      listEl.classList.add("task-list-dragging");
+      try { if (navigator.vibrate) navigator.vibrate(20); } catch (e) {}
+    };
+
     const startHold = (ev) => {
       if (ev.type === "mousedown" && ev.button !== 0) return;
       if (ev.touches && ev.touches.length > 1) return;
@@ -850,15 +871,13 @@ function claimBudgetBonus() {
       startY = pt.y;
       cancelHold();
 
-      holdTimer = setTimeout(() => {
-        holdTimer = null;
-        draggingRow = row;
-        suppressClick = true;
-        window._taskDragActive = true;
-        row.classList.add("task-row-dragging");
-        listEl.classList.add("task-list-dragging");
-        try { if (navigator.vibrate) navigator.vibrate(25); } catch (e) {}
-      }, 300);
+      if (ev.target.closest(".task-drag-handle")) {
+        if (ev.cancelable) ev.preventDefault();
+        activateDrag(row);
+        return;
+      }
+
+      holdTimer = setTimeout(() => activateDrag(row), 300);
     };
 
     const onMove = (ev) => {
@@ -924,7 +943,7 @@ function claimBudgetBonus() {
       if (holdTimer || draggingRow) ev.preventDefault();
     });
 
-    listEl.addEventListener("touchstart", startHold, { passive: true });
+    listEl.addEventListener("touchstart", startHold, { passive: false });
     window.addEventListener("touchmove", onMove, { passive: false });
     window.addEventListener("touchend", finishDrag, { passive: true });
     window.addEventListener("touchcancel", finishDrag, { passive: true });

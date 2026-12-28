@@ -115,17 +115,19 @@
 
     <!-- План на день + Режим 1 задачи в фокусе -->
     <div class="card" id="today-mod-tasks">
-      <div class="card-header mb" style="flex-wrap:wrap; gap:6px;">
-        <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
-          <button type="button" class="mini-icon" style="width:24px; height:24px; font-size:12px;" onclick="shiftPlannerDay(-1)" title="Предыдущий день">←</button>
-          <span class="card-title" id="planner-day-title" style="cursor:pointer;" onclick="resetPlannerDayToToday()" title="Вернуться на сегодня">План на сегодня</span>
-          <button type="button" class="mini-icon" style="width:24px; height:24px; font-size:12px;" onclick="shiftPlannerDay(1)" title="Следующий день">→</button>
-          <button type="button" class="btn btn-ghost btn-pill" onclick="openMorningCheckin()" id="mode-pill-btn" style="font-size:10.5px; padding:3px 8px;">Обычный</button>
+      <div class="today-plan-hdr">
+        <div class="today-plan-row1">
+          <div class="planner-title-nav">
+            <button type="button" class="planner-arrow-btn" onclick="shiftPlannerDay(-1)" title="Предыдущий день">‹</button>
+            <span class="card-title" id="planner-day-title" style="cursor:pointer; white-space:nowrap;" onclick="resetPlannerDayToToday()" title="Вернуться на сегодня">План на сегодня</span>
+            <button type="button" class="planner-arrow-btn" onclick="shiftPlannerDay(1)" title="Следующий день">›</button>
+          </div>
+          <button type="button" class="btn btn-ghost btn-pill" onclick="openMorningCheckin()" id="mode-pill-btn" style="font-size:11px; padding:4px 10px; flex-shrink:0;">Обычный</button>
         </div>
-        <div style="display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-end; margin-left:auto;">
-          <button class="btn btn-ghost btn-pill" id="btn-adhd-focus" onclick="toggleSingleFocusMode()">1 дело</button>
-          <button class="btn btn-ghost btn-pill" onclick="openBacklogAndTemplates('list')">Списки</button>
-          <button class="btn btn-pill" onclick="openTaskModalForPlannerDate()">+ Задача</button>
+        <div class="today-plan-row2">
+          <button type="button" class="btn btn-ghost btn-pill" id="btn-adhd-focus" onclick="toggleSingleFocusMode()">Одно дело</button>
+          <button type="button" class="btn btn-ghost btn-pill" onclick="openBacklogAndTemplates('list')">Списки</button>
+          <button type="button" class="btn btn-pill" onclick="openTaskModalForPlannerDate()">+ Задача</button>
         </div>
       </div>
       <div id="hint-today-swipe"></div>
@@ -1115,7 +1117,7 @@
       <div class="sub-card" style="margin-bottom:12px; padding:9px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <div style="min-width:0; flex:1;">
           <div style="font-weight:700; font-size:12.5px; display:flex; align-items:center; gap:6px;"><span>Обновление приложения</span><span class="inline-alert-dot" id="update-card-dot"></span></div>
-          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.13.4</div>
+          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.13.5</div>
         </div>
         <button type="button" class="btn btn-ghost btn-pill" onclick="checkForAppUpdate(true)">Проверить</button>
       </div>
