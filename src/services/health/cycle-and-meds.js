@@ -42,7 +42,7 @@
     if (circle) {
       let borderCol = "#4ec9a0";
       let bgCol = "rgba(78, 201, 160, 0.14)";
-      if (info.isPeriod || info.cls === "period") {
+      if (info.isPeriod || info.isDelay || info.cls === "period" || info.cls === "period-pred") {
         borderCol = "#e47a9e";
         bgCol = "rgba(214, 96, 134, 0.16)";
       } else if (info.cls === "ovul") {
@@ -67,7 +67,7 @@
         btn.type = "button";
         btn.className = "btn btn-ghost btn-pill";
         btn.style.cssText = "font-size:10.5px; padding:4px 9px; flex-shrink:0; align-self:flex-start;";
-        btn.textContent = "Сегодня";
+        btn.textContent = typeof fmtDdMm === "function" ? fmtDdMm(todayStr()) : "Сегодня";
         btn.onclick = () => {
           if (typeof jumpCycleToMonth === "function") jumpCycleToMonth(todayStr());
           else if (typeof selectCycleDay === "function") selectCycleDay(todayStr());

@@ -880,7 +880,6 @@ function checkNewDayRollover() {
     }
   }
 
-  const _baseApplyTheme = window.applyTheme;
   window.applyTheme = function(t) {
     const customs = ensureCustomThemesArray();
     const foundCustom = customs.find(c => c.id === t);
@@ -912,7 +911,11 @@ function checkNewDayRollover() {
       return;
     }
     _clearCustomCssVars();
-    if (typeof _baseApplyTheme === "function") _baseApplyTheme(t);
+    const safeTheme = t || "oatmeal";
+    if (state) state.theme = safeTheme;
+    document.documentElement.setAttribute("theme", safeTheme);
+    if (typeof saveState === "function" && state) saveState();
+    if (typeof window.renderThemeGallery === "function") window.renderThemeGallery();
     setTimeout(syncInputsFromComputedTheme, 40);
   };
 
@@ -1834,6 +1837,31 @@ function requestPhoneNotifications() {
   setInterval(checkScheduledButlerReminders, 30000);
 })();
 
+// ==================== 6. TODAY SCREEN, PLANNER DAY SWITCHER & TASK DRAG REORDER ====================
+let plannerViewDate = null;
+
+function getPlannerDate() {
+  const lTd = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
+  return plannerViewDate || lTd;
+}
+
+function shiftPlannerDay(delta) {
+  const cur = getPlannerDate();
+  const lTd = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
+  const next = addDaysToStr(cur, delta);
+  plannerViewDate = (next === lTd) ? null : next;
+  renderToday();
+}
+
+function resetPlannerDayToToday() {
+  plannerViewDate = null;
+  renderToday();
+}
+
+function openTaskModalForPlannerDate() {
+  openTaskModal(null, "", 5, null, getPlannerDate());
+}
+
 // ==================== 6. MICRO-HINTS & TODAY ====================
 function renderMicroHint(containerId, hintKey, text) {
   const el = document.getElementById(containerId);
@@ -1900,14 +1928,31 @@ function renderToday() {
   renderMicroHint("hint-today-swipe", "today_swipe", "Свайп вправо по делу — выполнить, влево — перенести на завтра без лишних кликов.");
 
   const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
+  const pDate = getPlannerDate();
+  const isPlannerToday = (pDate === td);
+
+  const pTitleEl = document.getElementById("planner-day-title");
+  if (pTitleEl) {
+    if (isPlannerToday) pTitleEl.textContent = "План на сегодня";
+    else if (pDate === addDaysToStr(td, 1)) pTitleEl.textContent = "План на завтра";
+    else if (pDate === addDaysToStr(td, -1)) pTitleEl.textContent = "План на вчера";
+    else pTitleEl.textContent = `План на ${fmtDdMm(pDate)}`;
+  }
+
   const nowTime = new Date().toTimeString().slice(0, 5);
   const allTodayTasks = state.tasks.filter(t => t.date === td);
-  const todayTasks = allTodayTasks.filter(t => !t.hidden);
+  const allPlannerTasks = state.tasks.filter(t => t.date === pDate);
+  const todayTasks = allPlannerTasks.filter(t => !t.hidden);
   todayTasks.sort((a, b) => {
     const aClosed = !!(a.done || a.failed);
     const bClosed = !!(b.done || b.failed);
     if (aClosed !== bClosed) return aClosed ? 1 : -1;
     if (a.done !== b.done) return a.done ? 1 : -1;
+    const aHasOrd = typeof a.sortOrder === "number";
+    const bHasOrd = typeof b.sortOrder === "number";
+    if (aHasOrd && bHasOrd && a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+    if (aHasOrd && !bHasOrd) return -1;
+    if (!aHasOrd && bHasOrd) return 1;
     if (a.time && b.time) return a.time.localeCompare(b.time);
     if (a.time && !b.time) return -1;
     if (!a.time && b.time) return 1;
@@ -1969,14 +2014,19 @@ function renderToday() {
   } else {
     focusPane.style.display = "none";
     listEl.style.display = "block";
-    if (!todayTasks.length) {
-      listEl.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px 0;">На сегодня задач нет.</div>`;
+    const pDow = new Date(pDate + "T12:00:00").getDay();
+    const virtualRecs = !isPlannerToday
+      ? (state.recurring || []).filter(r => (r.days || []).includes(pDow) && !allPlannerTasks.some(t => t.recId === r.id || t.name === r.name))
+      : [];
+
+    if (!todayTasks.length && !virtualRecs.length) {
+      listEl.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px 0;">${isPlannerToday ? "На сегодня задач нет." : `На ${fmtDdMm(pDate)} задач нет.`}</div>`;
     } else {
-      listEl.innerHTML = todayTasks.map(t => {
+      const explicitHtml = todayTasks.map(t => {
         const isFailed = !!t.failed && !t.done;
-        const overdue = !t.done && !isFailed && t.time && t.time < nowTime;
+        const overdue = isPlannerToday && !t.done && !isFailed && t.time && t.time < nowTime;
         return `
-        <div class="task-row" id="trow-${t.id}" ontouchstart="tTouchStart(event,${t.id})" ontouchend="tTouchEnd(event,${t.id})">
+        <div class="task-row" id="trow-${t.id}" data-task-id="${t.id}" data-closed="${(t.done || isFailed) ? "1" : "0"}" ontouchstart="tTouchStart(event,${t.id})" ontouchend="tTouchEnd(event,${t.id})">
           <div class="task-left" onclick="toggleTask(${t.id})">
             <div class="chk ${t.done ? "done" : (isFailed ? "failed" : "")}">${t.done ? "✓" : (isFailed ? "✕" : "")}</div>
             <div style="min-width:0;">
@@ -1996,6 +2046,24 @@ function renderToday() {
           </div>
         </div>
       `}).join("");
+      const recHtml = virtualRecs.map(r => `
+        <div class="task-row" style="opacity:0.85;">
+          <div class="task-left" onclick="completeRecurringForDate(${r.id}, '${pDate}')">
+            <div class="chk"></div>
+            <div style="min-width:0;">
+              <div class="task-name">↻ ${escapeHtml(r.name)}</div>
+              <div class="task-meta">
+                ${r.time ? `<span class="tag-pill">${r.time}</span>` : ""}
+                <span>+${r.pts || 3} б. · регулярное</span>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex; gap:5px;">
+            <button class="mini-icon" onclick="openRecurringModal(${r.id})" title="Редактировать">✎</button>
+            <button class="mini-icon" onclick="skipRecurringForDate(${r.id}, '${pDate}')" title="Пропустить на этот день">✕</button>
+          </div>
+        </div>`).join("");
+      listEl.innerHTML = explicitHtml + recHtml;
     }
   }
 
@@ -2107,6 +2175,7 @@ function postponeTask(id) {
     t.postpones = curPostpones + 1;
     t.date = addDaysToStr(t.date || (typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr()), 1);
     saveState(); renderToday();
+    if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
     showToast(`Перенесено на завтра (переносов: ${t.postpones})`);
     return;
   }
@@ -2416,7 +2485,7 @@ function claimBudgetBonus() {
   window.toggleSingleFocusMode = function() {
     singleFocusMode = !singleFocusMode;
     if (singleFocusMode) {
-      const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
+      const td = typeof getPlannerDate === "function" ? getPlannerDate() : (typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr());
       const todayTasks = state.tasks.filter(t => t.date === td);
       pickRandomNonMedTask(todayTasks);
     }
@@ -2476,6 +2545,7 @@ function claimBudgetBonus() {
     _tSwipeY = e.changedTouches[0].clientY;
   };
   window.tTouchEnd = function(e, id) {
+    if (window._taskDragActive) return;
     if (!e.changedTouches || !e.changedTouches.length) return;
     const dx = e.changedTouches[0].clientX - _tSwipeX;
     const dy = e.changedTouches[0].clientY - _tSwipeY;
@@ -2580,6 +2650,132 @@ function claimBudgetBonus() {
     showToast("Дело удалено");
   };
 
+})();
+
+// --- Прямое перетаскивание задач в «Плане на сегодня» (touch + mouse для Android WebView) ---
+(function () {
+  let _taskDragBound = false;
+
+  function bindTodayTaskLongPressDrag() {
+    if (_taskDragBound) return;
+    const listEl = document.getElementById("today-list");
+    if (!listEl) return;
+    _taskDragBound = true;
+
+    let holdTimer = null;
+    let draggingRow = null;
+    let startX = 0, startY = 0;
+    let suppressClick = false;
+
+    const cancelHold = () => {
+      if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+    };
+
+    const getPoint = (ev) => {
+      if (ev.touches && ev.touches.length) return { x: ev.touches[0].clientX, y: ev.touches[0].clientY };
+      if (ev.changedTouches && ev.changedTouches.length) return { x: ev.changedTouches[0].clientX, y: ev.changedTouches[0].clientY };
+      return { x: ev.clientX, y: ev.clientY };
+    };
+
+    const startHold = (ev) => {
+      if (ev.type === "mousedown" && ev.button !== 0) return;
+      if (ev.touches && ev.touches.length > 1) return;
+      if (ev.target.closest("button, .chk, input, a")) return;
+      const row = ev.target.closest(".task-row[data-task-id]");
+      if (!row || row.dataset.closed === "1") return;
+
+      const pt = getPoint(ev);
+      startX = pt.x;
+      startY = pt.y;
+      cancelHold();
+
+      holdTimer = setTimeout(() => {
+        holdTimer = null;
+        draggingRow = row;
+        suppressClick = true;
+        window._taskDragActive = true;
+        row.classList.add("task-row-dragging");
+        listEl.classList.add("task-list-dragging");
+        try { if (navigator.vibrate) navigator.vibrate(25); } catch (e) {}
+      }, 300);
+    };
+
+    const onMove = (ev) => {
+      if (!holdTimer && !draggingRow) return;
+      const pt = getPoint(ev);
+      if (holdTimer) {
+        if (Math.hypot(pt.x - startX, pt.y - startY) > 10) {
+          cancelHold();
+        }
+        return;
+      }
+      if (!draggingRow) return;
+      if (ev.cancelable) ev.preventDefault();
+
+      if (pt.y < 90) window.scrollBy(0, -10);
+      else if (pt.y > window.innerHeight - 100) window.scrollBy(0, 10);
+
+      const rows = [...listEl.querySelectorAll('.task-row[data-task-id][data-closed="0"]')]
+        .filter((r) => r !== draggingRow);
+
+      for (const target of rows) {
+        const rect = target.getBoundingClientRect();
+        const midY = rect.top + rect.height / 2;
+        if (pt.y >= rect.top - 8 && pt.y <= rect.bottom + 8) {
+          if (pt.y < midY) {
+            if (target.previousElementSibling !== draggingRow) target.before(draggingRow);
+          } else {
+            if (target.nextElementSibling !== draggingRow) target.after(draggingRow);
+          }
+          break;
+        }
+      }
+    };
+
+    const finishDrag = () => {
+      cancelHold();
+      if (!draggingRow) return;
+      draggingRow.classList.remove("task-row-dragging");
+      listEl.classList.remove("task-list-dragging");
+      draggingRow = null;
+      window._taskDragActive = false;
+
+      const orderedIds = [...listEl.querySelectorAll('.task-row[data-task-id][data-closed="0"]')]
+        .map((r) => r.dataset.taskId);
+      orderedIds.forEach((idStr, idx) => {
+        const t = (state.tasks || []).find((x) => String(x.id) === idStr);
+        if (t) t.sortOrder = idx + 1;
+      });
+      saveState();
+      showToast("Порядок задач сохранён");
+      setTimeout(() => { suppressClick = false; }, 160);
+    };
+
+    listEl.addEventListener("click", (ev) => {
+      if (suppressClick) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        suppressClick = false;
+      }
+    }, true);
+
+    listEl.addEventListener("contextmenu", (ev) => {
+      if (holdTimer || draggingRow) ev.preventDefault();
+    });
+
+    listEl.addEventListener("touchstart", startHold, { passive: true });
+    window.addEventListener("touchmove", onMove, { passive: false });
+    window.addEventListener("touchend", finishDrag, { passive: true });
+    window.addEventListener("touchcancel", finishDrag, { passive: true });
+
+    listEl.addEventListener("mousedown", startHold);
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", finishDrag);
+  }
+
+  if (typeof TodayScreen !== "undefined" && typeof TodayScreen.after === "function") {
+    TodayScreen.after(bindTodayTaskLongPressDrag);
+  }
 })();
 
 // ==================== 7. RECURRING TASKS ====================
@@ -7664,61 +7860,117 @@ function getCycleBlocks() {
   return blocks;
 }
 
+function recalcAdaptiveCycleLength() {
+  if (!state || !state.cycle) return;
+  const blocks = getCycleBlocks();
+  if (blocks.length) {
+    state.cycle.lastStart = blocks[blocks.length - 1].start;
+  }
+  const realLengths = [];
+  for (let i = 1; i < blocks.length; i++) {
+    const gap = diffDaysStr(blocks[i - 1].start, blocks[i].start);
+    if (gap >= 18 && gap <= 60) realLengths.push(gap);
+  }
+  if (realLengths.length) {
+    const recent = realLengths.slice(-6);
+    state.cycle.length = Math.round(recent.reduce((a, b) => a + b, 0) / recent.length);
+  }
+  const realDurs = blocks.map(b => b.duration).filter(d => d >= 2 && d <= 10);
+  if (realDurs.length >= 2) {
+    const recentD = realDurs.slice(-6);
+    state.cycle.duration = Math.round(recentD.reduce((a, b) => a + b, 0) / recentD.length);
+  }
+}
+
 function _computeBaseCyclePhase(dateStr) {
-  const len = state.cycle.length || 28;
-  const dur = state.cycle.duration || 4;
+  const len = Math.max(18, parseInt(state.cycle.length, 10) || 28);
+  const dur = Math.max(1, parseInt(state.cycle.duration, 10) || 4);
+  const td = todayStr();
   const periodSet = new Set(state.cycle.periodDays || []);
   const blocks = getCycleBlocks();
   const isActualPeriod = periodSet.has(dateStr);
 
   let cycleDay = 1;
   let isPredictedPeriod = false;
+  let isDelay = false;
+  let delayDays = 0;
 
   if (blocks.length > 0) {
-    // Find latest block starting on or before dateStr
-    let refBlock = null;
+    let refIdx = -1;
     for (let i = blocks.length - 1; i >= 0; i--) {
       if (blocks[i].start <= dateStr) {
-        refBlock = blocks[i];
+        refIdx = i;
         break;
       }
     }
-    if (refBlock) {
+    if (refIdx !== -1) {
+      const refBlock = blocks[refIdx];
+      const nextBlock = refIdx + 1 < blocks.length ? blocks[refIdx + 1] : null;
       const diff = diffDaysStr(refBlock.start, dateStr);
-      if (diff < len) {
+
+      if (nextBlock) {
+        // Completed cycle between two real starts: never wrap around or inject fake 1д/2д
         cycleDay = diff + 1;
       } else {
-        cycleDay = (diff % len) + 1;
-        if (!isActualPeriod && cycleDay <= dur) isPredictedPeriod = true;
+        // Ongoing cycle after the latest real start
+        const todayDiff = diffDaysStr(refBlock.start, td);
+        if (dateStr <= td) {
+          cycleDay = diff + 1;
+          if (!isActualPeriod && cycleDay > len) {
+            isDelay = true;
+            delayDays = cycleDay - len;
+          }
+        } else {
+          // Future date after today
+          if (todayDiff >= len) {
+            // Currently in delay: shift forecast to start from tomorrow
+            const forecastStart = addDaysToStr(td, 1);
+            const fDiff = diffDaysStr(forecastStart, dateStr);
+            cycleDay = (fDiff % len) + 1;
+            if (!isActualPeriod && cycleDay <= dur) isPredictedPeriod = true;
+          } else if (diff < len) {
+            cycleDay = diff + 1;
+          } else {
+            cycleDay = ((diff - len) % len) + 1;
+            if (!isActualPeriod && cycleDay <= dur) isPredictedPeriod = true;
+          }
+        }
       }
     } else {
-      // Before earliest recorded block
       const diff = diffDaysStr(blocks[0].start, dateStr);
       cycleDay = (((diff % len) + len) % len) + 1;
     }
   } else {
-    const startStr = state.cycle.lastStart || todayStr();
+    const startStr = state.cycle.lastStart || td;
     const diff = diffDaysStr(startStr, dateStr);
     cycleDay = (((diff % len) + len) % len) + 1;
-    if (cycleDay <= dur) isPredictedPeriod = true;
+    if (dateStr > td && cycleDay <= dur) isPredictedPeriod = true;
+    else if (dateStr <= td && diff >= len) {
+      cycleDay = diff + 1;
+      isDelay = true;
+      delayDays = cycleDay - len;
+    }
   }
 
   const ovulDay = Math.max(10, len - 14);
-  const isPms = !isActualPeriod && !isPredictedPeriod && (cycleDay >= len - 2);
+  const isPms = !isActualPeriod && !isPredictedPeriod && !isDelay && (cycleDay >= len - 2 && cycleDay <= len);
 
   if (isActualPeriod) {
-    return { day: cycleDay, phase: "Менструация", cls: "period", isPeriod: true, isPms: false, hint: "Менструация: снизь нагрузку по самочувствию." };
+    return { day: cycleDay, phase: "Менструация", cls: "period", isPeriod: true, isPms: false, isDelay: false, delayDays: 0, hint: "Менструация." };
+  }
+  if (isDelay) {
+    return { day: cycleDay, phase: `Задержка (+${delayDays} дн.)`, cls: "period-pred", isPeriod: false, isPms: true, isDelay: true, delayDays, hint: `Ожидаются месячные (задержка ${delayDays} дн.). Отметьте начало, если они начались.` };
   }
   if (isPredictedPeriod) {
-    return { day: cycleDay, phase: "Прогноз месячных", cls: "period-pred", isPeriod: true, isPms: false, hint: "Ожидаемые дни менструации по средней длине цикла." };
+    return { day: cycleDay, phase: "Прогноз месячных", cls: "period-pred", isPeriod: true, isPms: false, isDelay: false, delayDays: 0, hint: "Прогнозируемые дни менструации по средней длине цикла." };
   }
   if (cycleDay < ovulDay - 2) {
-    return { day: cycleDay, phase: "Фолликулярная фаза", cls: "", isPeriod: false, isPms: false, hint: "Обычно больше сил — удобно закрывать сложные задачи." };
+    return { day: cycleDay, phase: "Фолликулярная фаза", cls: "", isPeriod: false, isPms: false, isDelay: false, delayDays: 0, hint: "Фолликулярная фаза цикла." };
   }
   if (cycleDay <= ovulDay + 1) {
-    return { day: cycleDay, phase: "Овуляция", cls: "ovul", isPeriod: false, isPms: false, hint: "Пик активности в цикле." };
+    return { day: cycleDay, phase: "Овуляция", cls: "ovul", isPeriod: false, isPms: false, isDelay: false, delayDays: 0, hint: "Период овуляции." };
   }
-  return { day: cycleDay, phase: "Лютеиновая фаза", cls: "luteal", isPeriod: false, isPms, hint: "Во второй половине фазы силы могут падать, планируй с запасом." };
+  return { day: cycleDay, phase: "Лютеиновая фаза", cls: "luteal", isPeriod: false, isPms, isDelay: false, delayDays: 0, hint: "Лютеиновая фаза цикла." };
 }
 
 function getCycleDayAndPhase(dateStr) {
@@ -7791,18 +8043,32 @@ function togglePeriodDay(ds) {
   if (idx === -1) {
     state.cycle.periodDays.push(ds);
     state.cycle.periodDays.sort();
-    const blocks = getCycleBlocks();
-    if (blocks.length) state.cycle.lastStart = blocks[blocks.length - 1].start;
-    showToast(`Отмечены месячные: ${ds}`);
+    recalcAdaptiveCycleLength();
+    showToast(`Отмечены месячные: ${fmtDdMm(ds)}`);
   } else {
     state.cycle.periodDays.splice(idx, 1);
-    const blocks = getCycleBlocks();
-    if (blocks.length) state.cycle.lastStart = blocks[blocks.length - 1].start;
-    showToast(`Снята отметка: ${ds}`);
+    recalcAdaptiveCycleLength();
+    showToast(`Отметка снята: ${fmtDdMm(ds)}`);
   }
   selectedCycleDayStr = ds;
   saveState();
-  renderCycleCalendar();
+  renderAll();
+}
+
+function cancelPeriodBlock(ds) {
+  if (!Array.isArray(state.cycle.periodDays)) return;
+  const blocks = getCycleBlocks();
+  const blk = blocks.find(b => ds >= b.start && ds <= b.end);
+  if (!blk) {
+    togglePeriodDay(ds);
+    return;
+  }
+  const rmSet = new Set(blk.days);
+  state.cycle.periodDays = state.cycle.periodDays.filter(d => !rmSet.has(d));
+  recalcAdaptiveCycleLength();
+  saveState();
+  renderAll();
+  showToast(`Период (${fmtDdMm(blk.start)}–${fmtDdMm(blk.end)}) отменён`);
 }
 
 function renderCycleCalendar() {
@@ -7849,6 +8115,21 @@ function renderCycleCalendar() {
     </div>`;
   }
   document.getElementById("cycle-calendar").innerHTML = html;
+  const delayPrompt = document.getElementById("cycle-delay-prompt");
+  if (delayPrompt) {
+    const td = todayStr();
+    const actualToday = (state.cycle.periodDays || []).includes(td);
+    if (!partnerMode && !actualToday && (tdInfo.isDelay || tdInfo.day >= (state.cycle.length || 28))) {
+      delayPrompt.style.display = "flex";
+      delayPrompt.innerHTML = `
+        <span style="font-size:12px; flex:1;">${tdInfo.isDelay ? `Задержка +${tdInfo.delayDays} дн. — месячные начались?` : "Сегодня ожидается начало цикла."}</span>
+        <button type="button" class="btn btn-pill" style="padding:4px 10px; font-size:11px; flex-shrink:0;" onclick="togglePeriodDay('${td}')">Начались сегодня</button>
+      `;
+    } else {
+      delayPrompt.style.display = "none";
+      delayPrompt.innerHTML = "";
+    }
+  }
   renderCycleDayBar();
   renderCycleHistoryList();
   if (typeof window.enhanceCycleCalendarHero === "function") window.enhanceCycleCalendarHero();
@@ -7870,9 +8151,12 @@ function renderCycleDayBar() {
   document.getElementById("cycle-selected-day-bar").innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px; flex-wrap:wrap;">
       <strong style="font-size:12.5px;">${ds} · ${info.day}-й день (${info.phase})</strong>
-      <button class="btn ${isMarked ? 'btn-danger' : ''} btn-pill" style="padding:4px 10px; font-size:11px;" onclick="togglePeriodDay('${ds}')">
-        ${isMarked ? "✕ Убрать месячные" : "Отметить месячные"}
-      </button>
+      <div style="display:flex; gap:5px; flex-wrap:wrap;">
+        <button type="button" class="btn ${isMarked ? 'btn-danger' : ''} btn-pill" style="padding:4px 10px; font-size:11px;" onclick="togglePeriodDay('${ds}')">
+          ${isMarked ? "✕ Убрать день" : (info.isDelay ? "Начались в этот день" : "Отметить месячные")}
+        </button>
+        ${isMarked ? `<button type="button" class="btn btn-ghost btn-pill" style="padding:4px 9px; font-size:11px; color:var(--danger); border-color:var(--danger);" onclick="cancelPeriodBlock('${ds}')">Отменить период</button>` : ""}
+      </div>
     </div>
     ${energyOnDay ? `<div style="font-size:11px; color:var(--accent-soft); margin-bottom:6px;">Режим энергии в этот день: <strong>${energyMap[energyOnDay]}</strong></div>` : ""}
     <div style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:8px;">

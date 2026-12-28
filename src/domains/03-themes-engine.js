@@ -156,7 +156,6 @@
     }
   }
 
-  const _baseApplyTheme = window.applyTheme;
   window.applyTheme = function(t) {
     const customs = ensureCustomThemesArray();
     const foundCustom = customs.find(c => c.id === t);
@@ -188,7 +187,11 @@
       return;
     }
     _clearCustomCssVars();
-    if (typeof _baseApplyTheme === "function") _baseApplyTheme(t);
+    const safeTheme = t || "oatmeal";
+    if (state) state.theme = safeTheme;
+    document.documentElement.setAttribute("theme", safeTheme);
+    if (typeof saveState === "function" && state) saveState();
+    if (typeof window.renderThemeGallery === "function") window.renderThemeGallery();
     setTimeout(syncInputsFromComputedTheme, 40);
   };
 
