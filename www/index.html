@@ -67,7 +67,7 @@
     </div>
 
     <!-- Прогресс дня + Бюджет + Калории -->
-    <div class="card">
+    <div class="card" id="today-mod-hero">
       <div class="hero-grid">
         <div class="ring-wrap">
           <svg viewBox="0 0 84 84">
@@ -114,7 +114,7 @@
     </div>
 
     <!-- План на день + Режим 1 задачи в фокусе -->
-    <div class="card">
+    <div class="card" id="today-mod-tasks">
       <div class="card-header mb" style="flex-wrap:wrap; gap:6px;">
         <div style="display:flex; align-items:center; gap:6px;">
           <span class="card-title">План на сегодня</span>
@@ -135,10 +135,10 @@
     <div class="card acc-collapsed" id="acc-progress-cal">
       <div class="card-header" style="cursor:pointer;" onclick="toggleAccordion('acc-progress-cal')">
         <span class="card-title">Календарь <svg class="acc-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
-        <div style="display:flex; align-items:center; gap:6px;" onclick="event.stopPropagation()">
-          <button class="mini-icon" onclick="shiftCalMonth(-1)">←</button>
-          <span style="font-size:12px; font-weight:700; min-width:92px; text-align:center;" id="cal-month-label">Декабрь 2026</span>
-          <button class="mini-icon" onclick="shiftCalMonth(1)">→</button>
+        <div style="display:flex; align-items:center; gap:4px; flex-shrink:0;" onclick="event.stopPropagation()">
+          <button class="mini-icon" style="width:26px; height:26px; font-size:12px;" onclick="shiftCalMonth(-1)">←</button>
+          <span style="font-size:12px; font-weight:700; min-width:64px; text-align:center; white-space:nowrap;" id="cal-month-label">Дек 2026</span>
+          <button class="mini-icon" style="width:26px; height:26px; font-size:12px;" onclick="shiftCalMonth(1)">→</button>
         </div>
       </div>
       <div class="acc-body">
@@ -157,7 +157,7 @@
         <div class="cal-legend-bar">
           <span><span class="cal-leg-dot" style="background:var(--success);"></span>Зелёный — выполнены все задачи дня (100%)</span>
           <span><span class="cal-leg-dot" style="background:var(--accent-soft);"></span>Кольцо — % задач</span>
-          <span><span class="cal-leg-dot" style="background:var(--shift-border);"></span>Рамка — смена</span>
+          <span id="cal-leg-shift-item"><span class="cal-leg-square"></span>Рамка — смена</span>
         </div>
         <div id="calendar-day-detail" class="sub-card" style="margin-top:10px; font-size:12px;"></div>
       </div>
@@ -279,7 +279,7 @@
           <button class="btn btn-pill" onclick="openModal('modal-vuz')">+ Предмет</button>
         </div>
         <div id="vuz-nearest-banner"></div>
-        <div style="font-size:11px; color:var(--text-muted); margin-bottom:10px;">Открыты приоритетные предметы. Нажми на карточку для редактирования, заметок и этапов.</div>
+        <div style="font-size:11px; color:var(--text-muted); margin-bottom:10px;">Нажмите на карточку для редактирования.</div>
         <div id="vuz-list"></div>
         <button class="btn btn-ghost" id="btn-toggle-vuz-all" style="margin-top:8px;" onclick="toggleShowAllVuz()">Показать все предметы</button>
       </div>
@@ -487,7 +487,7 @@
 
         <div id="ru-cards-panel" style="display:none; margin-bottom:12px;">
           <div class="flash-box" onclick="revealRuCard()">
-            <div style="font-size:10px; color:var(--text-muted); margin-bottom:6px;">Нажми, чтобы проверить значение</div>
+            <div style="font-size:10px; color:var(--text-muted); margin-bottom:6px;">Нажмите для проверки значения</div>
             <div class="flash-front" id="ru-front">Пертурбация</div>
             <div class="flash-back" id="ru-back" style="opacity:0;"></div>
           </div>
@@ -592,7 +592,7 @@
               </div>
               <div>
                 <div style="font-size:17px; font-weight:800; text-decoration:underline dotted;" id="tt-time-display">15:00</div>
-                <div style="font-size:10px; color:var(--text-muted);" id="tt-status-lbl">Нажми на цифры для выбора минут</div>
+                <div style="font-size:10px; color:var(--text-muted);" id="tt-status-lbl">Нажмите на время для изменения длительности.</div>
               </div>
             </div>
             <div style="display:flex; gap:5px; align-items:center;">
@@ -725,11 +725,11 @@
           <span>Норма поддержания: <strong id="stat-norm-kcal">— ккал</strong></span>
           <span>Цель: <strong id="stat-target-kcal" style="color:var(--accent-soft);">— ккал</strong></span>
         </div>
-        <div id="stat-macros-line" style="color:var(--text-muted); margin-top:3px;">Укажи рост и вес в профиле для авторасчёта КБЖУ</div>
+        <div id="stat-macros-line" style="color:var(--text-muted); margin-top:3px;">Укажите рост и вес в расчёте КБЖУ.</div>
       </div>
       <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted);">
         <span id="weight-goal-title">Прогресс к цели</span>
-        <span id="weight-progress-label">Укажи вес в замерах</span>
+        <span id="weight-progress-label">Нет данных о весе</span>
       </div>
       <div class="bar-track"><div class="bar-fill" id="weight-bar" style="width:20%;"></div></div>
 
@@ -766,7 +766,7 @@
         </div>
       </div>
       <div style="font-size:16px; font-weight:800;" id="workouts-today-summary">Нет тренировок сегодня</div>
-      <div style="font-size:11px; color:var(--text-muted); margin-top:2px;" id="workouts-week-sub">База из 244 упражнений: силовые с весами, кардио и йога</div>
+      <div style="font-size:11px; color:var(--text-muted); margin-top:2px;" id="workouts-week-sub">Нет записей за последние 7 дней</div>
       <div id="workouts-today-mini-list" style="margin-top:8px;" onclick="event.stopPropagation()"></div>
     </div>
 
@@ -795,7 +795,7 @@
         <strong style="font-size:13px;" id="cycle-month-label">Декабрь 2026</strong>
         <button class="mini-icon" onclick="shiftCycleMonth(1)">→</button>
       </div>
-      <div style="font-size:10.5px; color:var(--text-muted); text-align:center; margin-bottom:6px;">Зажми день в календаре (или нажми кнопку ниже), чтобы отметить/убрать месячные</div>
+      <div style="font-size:10.5px; color:var(--text-muted); text-align:center; margin-bottom:6px;">Удерживайте дату для отметки менструации.</div>
 
       <div style="display:grid; grid-template-columns:repeat(7,1fr); text-align:center; font-size:10px; color:var(--text-muted); margin-bottom:4px;">
         <span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span>
@@ -1111,8 +1111,8 @@
 
       <div class="sub-card" style="margin-bottom:12px; padding:9px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <div style="min-width:0; flex:1;">
-          <div style="font-weight:700; font-size:12.5px;">Обновление приложения</div>
-          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.13.2</div>
+          <div style="font-weight:700; font-size:12.5px; display:flex; align-items:center; gap:6px;"><span>Обновление приложения</span><span class="inline-alert-dot" id="update-card-dot"></span></div>
+          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.13.4</div>
         </div>
         <button type="button" class="btn btn-ghost btn-pill" onclick="checkForAppUpdate(true)">Проверить</button>
       </div>
@@ -1140,7 +1140,7 @@
         <div id="helper-tab-cards" class="helper-pick-grid"></div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
           <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('modal-settings'); openHelperEditor(false);">Настроить текущего</button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('modal-settings'); openHelperEditor(true);">+ Свой помощник</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('modal-settings'); openHelperEditor(true);">+ Новый помощник</button>
         </div>
       </div>
 
@@ -1309,6 +1309,7 @@
           <option value="stats">Сводка баллов</option>
         </select>
       </div>
+      <button type="button" class="btn btn-ghost btn-sm" style="width:100%; margin-top:10px;" onclick="openTodayOrderModal()">Изменить порядок блоков</button>
     </div>
 
     <div class="sub-card" style="margin-bottom:10px;">
@@ -1432,7 +1433,7 @@
     <div class="pill-row" id="sc-tabs-row" style="margin-bottom:10px;"></div>
     <div id="sc-toggles-list" style="margin-bottom:12px;"></div>
     <div id="sc-custom-lang-box" style="display:none; border-top:1px dashed var(--border-color); padding-top:10px; margin-bottom:12px;">
-      <label class="label">Добавить свой язык в Учёбу</label>
+      <label class="label">Добавить новый язык</label>
       <div style="display:flex; gap:6px;">
         <input type="text" id="new-lang-name" class="input" style="margin-bottom:0;" placeholder="Например: Испанский">
         <input type="text" id="new-lang-code" class="input" style="margin-bottom:0; width:85px;" placeholder="es-ES">
@@ -1589,7 +1590,19 @@
     <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px;">
       <div><label class="label">Баллы</label><input type="number" step="any" id="nt-pts" class="input" value="5"></div>
       <div><label class="label">Дата (пусто=список)</label><input type="date" id="nt-date" class="input"></div>
-      <div><label class="label">Время (необяз.)</label><input type="time" id="nt-time" class="input"></div>
+      <div><label class="label">Время (необяз.)</label><input type="time" id="nt-time" class="input" oninput="onTaskTimeInputChange()" onchange="onTaskTimeInputChange()"></div>
+    </div>
+    <div id="nt-remind-wrap" style="display:none;">
+      <label class="label">Напомнить заранее</label>
+      <select id="nt-remind-before" class="select">
+        <option value="0">В назначенное время</option>
+        <option value="15">За 15 минут</option>
+        <option value="30">За 30 минут</option>
+        <option value="60">За 1 час</option>
+        <option value="120">За 2 часа</option>
+        <option value="180">За 3 часа</option>
+        <option value="1440">За 1 день</option>
+      </select>
     </div>
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
       <div>
@@ -1608,11 +1621,12 @@
     </div>
     <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; margin-bottom:12px; cursor:pointer;">
       <input type="checkbox" id="nt-high-energy">
-      <span>Для ресурсного дня (когда много энергии; можно закрыть ✕ без санкций)</span>
+      <span>Задача для дня с высокой энергией</span>
     </label>
     <div style="display:flex; gap:8px;">
       <button type="button" class="btn btn-danger" id="btn-del-task" style="display:none; width:auto; padding:0 14px;" onclick="deleteTaskFromModal()">Удалить</button>
-      <button type="button" class="btn" style="flex:1;" onclick="saveTask()">Сохранить задачу</button>
+      <button type="button" class="btn btn-ghost" id="btn-save-task-more" style="flex:1;" onclick="saveTask(true)">Сохранить и ещё</button>
+      <button type="button" class="btn" style="flex:1;" onclick="saveTask(false)">Сохранить</button>
     </div>
   </div>
 </div>
@@ -1669,10 +1683,11 @@
     </div>
 
     <div id="rec-manual-fields">
-      <label class="label">3. Название и баллы</label>
-      <div style="display:grid; grid-template-columns:1fr 90px; gap:8px;">
+      <label class="label">3. Название, баллы и время уведомления</label>
+      <div style="display:grid; grid-template-columns:1fr 72px 92px; gap:6px;">
         <input type="text" id="rec-name" class="input" placeholder="Название дела">
-        <input type="number" step="any" id="rec-pts" class="input" value="5">
+        <input type="number" step="any" id="rec-pts" class="input" value="5" title="Баллы">
+        <input type="time" id="rec-time" class="input" title="Время уведомления (необязательно)">
       </div>
     </div>
 
@@ -1908,7 +1923,7 @@
     <input type="text" id="bk-title" class="input" placeholder="Автор и название">
     <textarea id="bk-note" class="textarea" placeholder="Заметка..."></textarea>
     <div class="sub-card" style="margin-bottom:10px; padding:9px 10px;">
-      <label class="label" style="margin-bottom:6px;">Прикрепить файл книги (появится в Библиотеке под твоим названием)</label>
+      <label class="label" style="margin-bottom:6px;">Прикрепить файл книги</label>
       <label class="btn btn-ghost btn-sm" style="width:100%; cursor:pointer;">
         <span id="bk-file-label">+ Выбрать файл (FB2, EPUB, DOCX, RTF, TXT, PDF)</span>
         <input type="file" id="bk-file-input" accept="*/*" style="display:none;" onchange="onBookModalFileSelected(this)">
@@ -2212,7 +2227,7 @@
   <div class="modal-sheet">
     <div class="modal-title"><span>Правила зарплаты и премий</span><button class="btn btn-ghost btn-pill" onclick="closeModal('modal-salary-config')">✕</button></div>
     <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:10px;">
-      Настрой любое количество независимых выплат: понедельную ставку (автоматически захватывает смены с хвоста прошлого месяца), полумесячный аванс/расчёт или помесячную премию.
+      Правила автоматического расчёта выплат по сменам, окладу или премиям.
     </div>
     <div id="sal-rules-list" style="margin-bottom:12px;"></div>
 
@@ -2598,7 +2613,7 @@
     <!-- Шаг 0: Выбор старта -->
     <div id="ob-pane-0">
       <p style="font-size:13px; color:var(--text-muted); margin-bottom:14px; line-height:1.5;">
-        Выбери, как начать работу: восстановить свою резервную копию из JSON или сразу настроить профиль с нуля.
+        Выберите способ начала работы: восстановление из JSON-копии или настройка нового профиля.
       </p>
       <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:8px;">
         <button class="btn" style="padding:13px;" onclick="goObStep(1)">Начать с нуля и заполнить профиль</button>
@@ -2611,9 +2626,9 @@
 
     <!-- Шаг 1: Профиль, обращение, пол, валюта и цикл -->
     <div id="ob-pane-1" style="display:none;">
-      <p style="font-size:12.5px; color:var(--text-muted); margin-bottom:10px;">Настрой профиль под себя. Всё можно изменить позже в разделе «Профиль».</p>
+      <p style="font-size:12.5px; color:var(--text-muted); margin-bottom:10px;">Параметры можно изменить позже в разделе «Профиль».</p>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <div><label class="label">Как тебя зовут?</label><input type="text" id="ob-name" class="input" placeholder="Твоё имя"></div>
+        <div><label class="label">Имя</label><input type="text" id="ob-name" class="input" placeholder="Твоё имя"></div>
         <div>
           <label class="label">Валюта</label>
           <select id="ob-currency" class="select">
@@ -2647,7 +2662,7 @@
           <span>Следить за календарём цикла партнёрши</span>
           <input type="checkbox" id="ob-partner-enabled" onchange="document.getElementById('ob-partner-details').style.display=this.checked?'block':'none';">
         </label>
-        <div style="font-size:11px; color:var(--text-muted); margin-top:3px;">Пришлёт уведомление при смене фазы и подсказку в ПМС, не меняя твои нормы калорий и слов.</div>
+        <div style="font-size:11px; color:var(--text-muted); margin-top:3px;">Уведомления о смене фаз цикла без изменения личных норм КБЖУ.</div>
         <div id="ob-partner-details" style="display:none; margin-top:8px;">
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
             <div><label class="label">Имя партнёрши</label><input type="text" id="ob-partner-name" class="input" placeholder="Имя"></div>
@@ -2692,7 +2707,7 @@
     <!-- Шаг 2: Конструктор разделов и вкладок -->
     <div id="ob-pane-2" style="display:none;">
       <p style="font-size:12px; color:var(--text-muted); margin-bottom:10px; line-height:1.45;">
-        Выбери формат приложения — лишние вкладки сразу скроются, чтобы не мешать. Потом в любой момент можно включить обратно в Профиле.
+        Выберите нужные разделы. Состав можно изменить позже в Настройках.
       </p>
 
       <div class="ob-mode-grid">
@@ -2706,7 +2721,7 @@
         </button>
         <button type="button" class="ob-mode-card" id="ob-mode-custom" onclick="selectObQuickMode('custom')">
           <div class="ob-mode-title">Выбрать приоритеты самому</div>
-          <div class="ob-mode-desc">Отметь флажками только те сферы, которые тебе реально нужны.</div>
+          <div class="ob-mode-desc">Отметьте необходимые разделы.</div>
         </button>
       </div>
 
@@ -2847,7 +2862,7 @@
       <button class="seg-pill" id="auth-tab-register" onclick="switchAuthTab('register')">Создать аккаунт</button>
     </div>
     <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px; line-height:1.45;" id="auth-desc">
-      Войди по почте и паролю, чтобы все задачи, темы, фильмы и смены автоматически синхронизировались на всех твоих устройствах.
+      Вход по электронной почте и паролю для автоматической синхронизации между устройствами.
     </div>
     <label class="label">Электронная почта (Email)</label>
     <input type="email" id="auth-email" class="input" placeholder="name@example.com" autocomplete="email">
@@ -2867,7 +2882,7 @@
   <div class="modal-sheet">
     <div class="modal-title"><span>Импорт подборки фильмов</span><button class="btn btn-ghost btn-pill" onclick="closeModal('modal-movie-import')">✕</button></div>
     <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:8px; line-height:1.45;">
-      Вставь список фильмов по одному на строку. Поддерживается простой формат <b>Название (Год)</b> или расширенный: <b>Название (Год) | Драма, Триллер | 16+ | Заметка</b>.
+      Вставьте список фильмов (по одному на строку). Поддерживается формат <b>Название (Год)</b> или расширенный: <b>Название (Год) | Драма, Триллер | 16+ | Заметка</b>.
     </div>
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
       <div>
@@ -2913,6 +2928,39 @@
 
 
 <!-- ПОЛНОЦЕННЫЙ ШАГОМЕР (СТАТИСТИКА, ПАУЗА, КАЛОРИИ, РУЧНОЙ ВВОД, ДИАГНОСТИКА) -->
+<!-- МОДАЛКА ИНТЕРАКТИВНОГО ДНЯ (ИЗ ПЛАНА НА НЕДЕЛЮ) -->
+<div class="modal-backdrop" id="modal-day-plan" style="z-index:4440;">
+  <div class="modal-sheet">
+    <div class="modal-title">
+      <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+        <button type="button" class="mini-icon" style="width:26px; height:26px; font-size:12px;" onclick="shiftDayPlanModalDate(-1)">←</button>
+        <span id="dp-modal-title" style="font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">План дня</span>
+        <button type="button" class="mini-icon" style="width:26px; height:26px; font-size:12px;" onclick="shiftDayPlanModalDate(1)">→</button>
+      </div>
+      <button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-day-plan')">✕</button>
+    </div>
+    <div id="dp-modal-body"></div>
+  </div>
+</div>
+
+<!-- МОДАЛКА ПОРЯДКА БЛОКОВ НА ЭКРАНЕ «СЕГОДНЯ» -->
+<div class="modal-backdrop" id="modal-today-order" style="z-index:4450;">
+  <div class="modal-sheet">
+    <div class="modal-title">
+      <span>Порядок блоков</span>
+      <button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-today-order')">✕</button>
+    </div>
+    <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:10px;">
+      Перетащите за значок ≡ или используйте стрелки.
+    </div>
+    <div id="today-order-list" style="margin-bottom:12px;"></div>
+    <div style="display:flex; gap:8px;">
+      <button type="button" class="btn btn-ghost" style="flex:1;" onclick="resetTodayBlockOrder()">Сбросить</button>
+      <button type="button" class="btn" style="flex:1;" onclick="closeModal('modal-today-order')">Готово</button>
+    </div>
+  </div>
+</div>
+
 <!-- МОДАЛКА ВАРИАТИВНОГО ПЕРЕНОСА ДЕЛА ИЗ КАЛЕНДАРЯ -->
 <div class="modal-backdrop" id="modal-reschedule-task" style="z-index:4460;">
   <div class="modal-sheet modal-compact">
@@ -3178,7 +3226,7 @@
     <div class="ped-pause-banner" id="ped-pause-banner">
       <div>
         <div style="font-weight:700;" id="ped-status-title">Шагомер активен</div>
-        <div style="font-size:11px; color:var(--text-muted);" id="ped-status-sub">Поставь на паузу в машине или при тряске</div>
+        <div style="font-size:11px; color:var(--text-muted);" id="ped-status-sub">Приостановите подсчёт в транспорте.</div>
       </div>
       <button class="btn btn-pill" id="btn-ped-toggle-pause" onclick="togglePedometerPause()">Пауза</button>
     </div>

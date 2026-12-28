@@ -225,7 +225,7 @@ function renderGramArena() {
     const tokens = broken.split(/\s+/);
     arena.innerHTML = `
       ${headerBar}
-      <div style="font-size:12px; color:var(--text-muted); margin-bottom:8px;">Нажми на слово с грамматической ошибкой:</div>
+      <div style="font-size:12px; color:var(--text-muted); margin-bottom:8px;">Выберите слово с грамматической ошибкой:</div>
       <div class="sub-card" style="line-height:2;">
         ${tokens.map((tok, idx) => `<span class="err-word ${gramErrorPickedIdx === idx ? 'picked' : ''}" onclick="submitGramError(${idx}, '${escapeAttr(tok)}', '${escapeAttr(item.wrongWord || "")}')">${escapeHtml(tok)}</span>`).join(" ")}
       </div>

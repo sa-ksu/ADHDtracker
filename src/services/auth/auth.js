@@ -36,7 +36,7 @@
       return "Слишком много писем за час (лимит Supabase). Подожди 15–30 минут и попробуй снова.";
     }
     if (m.includes("invalid login credentials")) return "Неверная почта или пароль.";
-    if (m.includes("email not confirmed")) return "Почта ещё не подтверждена — проверь входящие.";
+    if (m.includes("email not confirmed")) return "Электронная почта не подтверждена. Проверьте входящие сообщения.";
     if (m.includes("redirect") && m.includes("not allowed")) {
       return "В Supabase не добавлен Redirect URL: tracker2000://reset-password";
     }
@@ -152,7 +152,7 @@
         if (typeof showToast === "function") showToast("Пароль обновлён, данные синхронизированы");
       }
     } catch (e) {
-      showErr("Ошибка сети. Проверь интернет и попробуй ещё раз.");
+      showErr("Ошибка сети. Проверьте подключение и повторите попытку.");
     } finally {
       if (btn) {
         btn.disabled = false;
@@ -165,8 +165,8 @@
     const sb = getAuthSb();
     if (!sb) return uiAlert("Нет подключения к сети.");
     const emailInput = (document.getElementById("auth-email")?.value || "").trim().toLowerCase();
-    const email = emailInput || (await uiPrompt("Введи почту, на которую зарегистрирован аккаунт:", "", "Восстановление пароля"));
-    if (!email || !email.includes("@")) return uiAlert("Введи корректный Email.");
+    const email = emailInput || (await uiPrompt("Введите адрес электронной почты аккаунта:", "", "Восстановление пароля"));
+    if (!email || !email.includes("@")) return uiAlert("Введите корректный адрес электронной почты.");
 
     const redirectTo = isNativeApp()
       ? DEEP_LINK_RESET
@@ -178,10 +178,10 @@
       uiAlert(
         "Письмо отправлено на " +
           email +
-          ". Открой его на телефоне и нажми на ссылку — приложение откроется и предложит ввести новый пароль. Если письма нет, проверь папку «Спам»."
+          ". Откройте письмо на устройстве и перейдите по ссылке для смены пароля. При отсутствии письма проверьте папку «Спам»."
       );
     } catch (e) {
-      uiAlert("Не удалось отправить письмо. Проверь интернет.");
+      uiAlert("Не удалось отправить письмо. Проверьте подключение к сети.");
     }
   };
 

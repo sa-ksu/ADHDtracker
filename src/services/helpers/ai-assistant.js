@@ -205,12 +205,30 @@
   };
 
   // Smart Native Local Notifications: cancel stale, fire ONLY for unfinished timed tasks & optional unfinished-tasks check-in, with cat icon
+  function resolveNotifAt(logicalDs, timeStr) {
+    if (!logicalDs || !timeStr) return null;
+    const hNum = parseInt(String(timeStr).split(":")[0], 10);
+    const wakeH = typeof getWakeHour === "function" ? getWakeHour() : 6;
+    const wallDs = (!isNaN(hNum) && hNum < wakeH) ? addDaysToStr(logicalDs, 1) : logicalDs;
+    const dt = new Date(`${wallDs}T${timeStr}:00`);
+    return isNaN(dt.getTime()) ? null : dt;
+  }
+
+  function formatAdvanceBody(remindBefore, timeStr, name) {
+    const m = parseInt(remindBefore, 10) || 0;
+    if (m >= 1440) return `Завтра в ${timeStr}: ${name}`;
+    if (m === 60) return `Через 1 час (в ${timeStr}): ${name}`;
+    if (m === 120) return `Через 2 часа (в ${timeStr}): ${name}`;
+    if (m === 180) return `Через 3 часа (в ${timeStr}): ${name}`;
+    if (m > 60) return `Через ${Math.round(m / 60)} ч (в ${timeStr}): ${name}`;
+    return `Через ${m} мин (в ${timeStr}): ${name}`;
+  }
+
   async function scheduleNativeHelperNotifications() {
     try {
       const LN = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
       if (!LN || !state) return;
 
-      // Always clear previously scheduled notifications first so completed tasks never fire
       try {
         const pending = await LN.getPending();
         if (pending && Array.isArray(pending.notifications) && pending.notifications.length) {
@@ -223,49 +241,147 @@
       if (!perm || perm.display !== "granted") return;
 
       const h = typeof getActiveHelper === "function" ? getActiveHelper() : { name: "Трекер2000", persona: "alfred" };
-      const td = todayStr();
+      const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
+      const horizonEnd = addDaysToStr(td, 14);
       const now = Date.now();
       const notifs = [];
-
-      // 1. Exact-time notifications for unfinished tasks & meds today
+      const seenKeys = new Set();
       let tid = 9100;
-      const unfinishedToday = (state.tasks || []).filter((t) => t.date === td && !t.done && !t.failed);
-      unfinishedToday.filter((t) => t.time).forEach((t) => {
-        const at = new Date(`${td}T${t.time}:00`);
-        if (!isNaN(at.getTime()) && at.getTime() > now) {
-          notifs.push({
-            id: tid++,
-            title: h.name || "Трекер2000",
-            body: `${t.medKey ? "Приём лекарства" : "По плану"} (${t.time}): ${t.name}`,
-            smallIcon: "ic_stat_cat",
-            schedule: { at }
-          });
+
+      // 1. Explicit unfinished timed tasks (today + up to 14 days ahead) with advance reminders
+      const upcomingTimed = (state.tasks || []).filter((t) =>
+        t.date && t.date >= td && t.date <= horizonEnd && !t.done && !t.failed && !t.hidden && t.time
+      );
+      upcomingTimed.forEach((t) => {
+        const at = resolveNotifAt(t.date, t.time);
+        if (!at) return;
+        const advMin = parseInt(t.remindBefore, 10) || 0;
+        if (advMin > 0) {
+          const advAt = new Date(at.getTime() - advMin * 60000);
+          const advKey = `adv|${t.date}|${t.time}|${advMin}|${t.name}`;
+          if (advAt.getTime() > now && !seenKeys.has(advKey)) {
+            seenKeys.add(advKey);
+            notifs.push({
+              id: tid++,
+              title: h.name || "Трекер2000",
+              body: formatAdvanceBody(advMin, t.time, t.name),
+              smallIcon: "ic_stat_cat",
+              schedule: { at: advAt }
+            });
+          }
+        }
+        // Fire exact-time reminder when no advance reminder is set, OR when reminded a full day ahead
+        if (advMin === 0 || advMin >= 1440) {
+          const key = `${t.date}|${t.time}|${t.name}`;
+          if (at.getTime() > now && !seenKeys.has(key)) {
+            seenKeys.add(key);
+            notifs.push({
+              id: tid++,
+              title: h.name || "Трекер2000",
+              body: `${t.medKey ? "Приём препарата" : "По расписанию"} (${t.time}): ${t.name}`,
+              smallIcon: "ic_stat_cat",
+              schedule: { at }
+            });
+          }
         }
       });
 
-      // 2. Single reminder at chosen hour ONLY if there are unfinished tasks left today
+      // 2. Recurring & repeating tasks with time + daily check-in for today + next 3 days
       const eveningEnabled = !state.uiPrefs || state.uiPrefs.helperEveningNotif !== false;
-      const openNonMed = unfinishedToday.filter((t) => !t.medKey);
-      if (eveningEnabled && openNonMed.length > 0) {
-        const targetHour = (state.uiPrefs && parseInt(state.uiPrefs.helperNotifHour, 10)) || 19;
-        const hh = String(targetHour).padStart(2, "0");
-        const checkAt = new Date(`${td}T${hh}:00:00`);
-        if (!isNaN(checkAt.getTime()) && checkAt.getTime() > now) {
-          const cnt = openNonMed.length;
-          notifs.push({
-            id: 9001,
-            title: h.name || "Трекер2000",
-            body: cnt === 1
-              ? `На сегодня осталась 1 задача: ${openNonMed[0].name}`
-              : `На сегодня остались невыполненные дела (${cnt}). Ближайшее: ${openNonMed[0].name}`,
-            smallIcon: "ic_stat_cat",
-            schedule: { at: checkAt }
+      const targetHour = (state.uiPrefs && parseInt(state.uiPrefs.helperNotifHour, 10)) || 19;
+      const hh = String(targetHour).padStart(2, "0");
+
+      for (let offset = 0; offset <= 3; offset++) {
+        const ds = addDaysToStr(td, offset);
+        const dObj = new Date(ds + "T12:00:00");
+        const dow = dObj.getDay();
+        const dom = dObj.getDate();
+
+        const dayExplicitOpen = (state.tasks || []).filter((t) => t.date === ds && !t.done && !t.failed && !t.hidden && !t.medKey);
+        const dayRecOpen = [];
+
+        (state.recurring || []).forEach((r) => {
+          if (!(r.days || []).includes(dow)) return;
+          const explicit = (state.tasks || []).find((t) => t.date === ds && (t.recId === r.id || t.name === r.name));
+          if (explicit && (explicit.done || explicit.failed || explicit.hidden)) return;
+          if (!explicit) dayRecOpen.push(r.name);
+          if (!r.time) return;
+          const key = `${ds}|${r.time}|${r.name}`;
+          if (seenKeys.has(key)) return;
+          const at = resolveNotifAt(ds, r.time);
+          if (at && at.getTime() > now) {
+            seenKeys.add(key);
+            notifs.push({
+              id: tid++,
+              title: h.name || "Трекер2000",
+              body: `Регулярная задача (${r.time}): ${r.name}`,
+              smallIcon: "ic_stat_cat",
+              schedule: { at }
+            });
+          }
+        });
+
+        if (offset > 0) {
+          (state.tasks || []).forEach((t) => {
+            if (!t.time || !t.repeat || t.repeat === "none") return;
+            let hit = false;
+            if (t.repeat === "daily") hit = true;
+            else if (t.repeat === "weekly" && typeof t.repeatDow === "number") hit = (dow === t.repeatDow);
+            else if (t.repeat === "monthly" && typeof t.repeatDom === "number") hit = (dom === t.repeatDom);
+            if (!hit) return;
+            const at = resolveNotifAt(ds, t.time);
+            if (!at) return;
+            const advMin = parseInt(t.remindBefore, 10) || 0;
+            if (advMin > 0) {
+              const advAt = new Date(at.getTime() - advMin * 60000);
+              const advKey = `adv|${ds}|${t.time}|${advMin}|${t.name}`;
+              if (advAt.getTime() > now && !seenKeys.has(advKey)) {
+                seenKeys.add(advKey);
+                notifs.push({
+                  id: tid++,
+                  title: h.name || "Трекер2000",
+                  body: formatAdvanceBody(advMin, t.time, t.name),
+                  smallIcon: "ic_stat_cat",
+                  schedule: { at: advAt }
+                });
+              }
+            }
+            if (advMin === 0 || advMin >= 1440) {
+              const key = `${ds}|${t.time}|${t.name}`;
+              if (at.getTime() > now && !seenKeys.has(key)) {
+                seenKeys.add(key);
+                notifs.push({
+                  id: tid++,
+                  title: h.name || "Трекер2000",
+                  body: `По расписанию (${t.time}): ${t.name}`,
+                  smallIcon: "ic_stat_cat",
+                  schedule: { at }
+                });
+              }
+            }
           });
+        }
+
+        const totalOpenNames = dayExplicitOpen.map((x) => x.name).concat(dayRecOpen);
+        if (eveningEnabled && totalOpenNames.length > 0) {
+          const checkAt = new Date(`${ds}T${hh}:00:00`);
+          if (!isNaN(checkAt.getTime()) && checkAt.getTime() > now) {
+            notifs.push({
+              id: 9001 + offset,
+              title: h.name || "Трекер2000",
+              body: totalOpenNames.length === 1
+                ? `Незавершённая задача: ${totalOpenNames[0]}`
+                : `Незавершённых задач: ${totalOpenNames.length}. Ближайшая: ${totalOpenNames[0]}`,
+              smallIcon: "ic_stat_cat",
+              schedule: { at: checkAt }
+            });
+          }
         }
       }
 
       if (notifs.length) {
-        await LN.schedule({ notifications: notifs });
+        notifs.sort((a, b) => a.schedule.at.getTime() - b.schedule.at.getTime());
+        await LN.schedule({ notifications: notifs.slice(0, 48) });
       }
     } catch (e) {}
   }

@@ -105,98 +105,6 @@ function buildMonthForecastTimeline(year, monthIdx) {
   return buildMonthForecastTimelineSingle(year, monthIdx, startBal);
 }
 
-function buildMonthForecastTimelineSingle(year, monthIdx, startBal) {
-  const sc = state.salaryConfig || { shiftBaseRate: 1500, dayRate: 1650, weekPayDow: 5, bonusPayDay: 5 };
-  const shiftBase = parseFloat(sc.shiftBaseRate) || 0;
-  const shiftBonus = parseFloat(sc.dayRate) || 0;
-  const weekPayDow = sc.weekPayDow !== undefined ? parseInt(sc.weekPayDow, 10) : 5;
-  const bonusPayDay = Math.min(28, Math.max(1, parseInt(sc.bonusPayDay, 10) || 5));
-
-  const shifts = Array.isArray(state.workShifts) ? state.workShifts : [];
-  const shiftSet = new Set(shifts);
-  const prefix = `${year}-${String(monthIdx + 1).padStart(2, "0")}-`;
-  const daysInM = new Date(year, monthIdx + 1, 0).getDate();
-
-  const prevM = monthIdx === 0 ? 11 : monthIdx - 1;
-  const prevY = monthIdx === 0 ? year - 1 : year;
-  const prevPrefix = `${prevY}-${String(prevM + 1).padStart(2, "0")}-`;
-  const prevMonthShifts = shifts.filter(ds => ds.startsWith(prevPrefix));
-  const incomingPrevBonus = prevMonthShifts.length * shiftBonus;
-
-  const curMonthShifts = shifts.filter(ds => ds.startsWith(prefix));
-  const nextMonthBonus = curMonthShifts.length * shiftBonus;
-  const nextM = monthIdx === 11 ? 0 : monthIdx + 1;
-  const nextY = monthIdx === 11 ? year + 1 : year;
-  const nextBonusDate = `${nextY}-${String(nextM + 1).padStart(2, "0")}-${String(bonusPayDay).padStart(2, "0")}`;
-
-  const dayEvents = {};
-  for (let d = 1; d <= daysInM; d++) {
-    const ds = `${year}-${String(monthIdx + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-    dayEvents[ds] = { isShift: shiftSet.has(ds), autoItems: [], manualItems: [], inc: 0, exp: 0, endBal: 0 };
-
-    if (d === bonusPayDay && incomingPrevBonus > 0) {
-      dayEvents[ds].autoItems.push({
-        kind: "prev_bonus",
-        title: `Премия за прошл. мес. (${prevMonthShifts.length} смен × ${shiftBonus} ₽)`,
-        amount: incomingPrevBonus,
-        type: "income"
-      });
-      dayEvents[ds].inc += incomingPrevBonus;
-    }
-
-    const dtObj = new Date(year, monthIdx, d);
-    if (dtObj.getDay() === weekPayDow) {
-      let weekShiftsCnt = 0;
-      for (let back = 0; back < 7; back++) {
-        const chkDs = addDaysToStr(ds, -back);
-        if (shiftSet.has(chkDs)) weekShiftsCnt++;
-      }
-      const weekPayAmt = weekShiftsCnt * shiftBase;
-      if (weekPayAmt > 0) {
-        dayEvents[ds].autoItems.push({
-          kind: "week_pay",
-          title: `Ставка за неделю (${weekShiftsCnt} смен × ${shiftBase} ₽)`,
-          amount: weekPayAmt,
-          type: "income"
-        });
-        dayEvents[ds].inc += weekPayAmt;
-      }
-    }
-  }
-
-  (state.finForecast || []).forEach(item => {
-    if (item.committed) return;
-    const ds = item.date || todayStr();
-    if (!dayEvents[ds]) return;
-    dayEvents[ds].manualItems.push(item);
-    if (item.type === "income") dayEvents[ds].inc += (parseFloat(item.amount) || 0);
-    else dayEvents[ds].exp += (parseFloat(item.amount) || 0);
-  });
-
-  let running = startBal;
-  let totalPlannedInc = 0, totalPlannedExp = 0;
-  for (let d = 1; d <= daysInM; d++) {
-    const ds = `${year}-${String(monthIdx + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-    running += dayEvents[ds].inc - dayEvents[ds].exp;
-    dayEvents[ds].endBal = running;
-    totalPlannedInc += dayEvents[ds].inc;
-    totalPlannedExp += dayEvents[ds].exp;
-  }
-
-  return {
-    dayEvents,
-    startBal,
-    endMonthBal: running,
-    totalPlannedInc,
-    totalPlannedExp,
-    curShiftCount: curMonthShifts.length,
-    nextMonthBonus,
-    nextBonusDate,
-    prevShiftCount: prevMonthShifts.length,
-    incomingPrevBonus
-  };
-}
-
 function renderFinance() {
   const months = ["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
   const y = finViewDate.getFullYear(), m = finViewDate.getMonth();
@@ -292,7 +200,7 @@ function renderFinance() {
   const fItemsBox = document.getElementById("fin-forecast-items");
   const allForecastSorted = [...(state.finForecast || [])].sort((a, b) => (a.date || "").localeCompare(b.date || ""));
   if (!allForecastSorted.length) {
-    fItemsBox.innerHTML = `<div style="font-size:11.5px; color:var(--text-muted); text-align:center; padding:6px 0;">Нажми на любую дату в календаре выше, чтобы отметить смену, покупку из вишлиста или плановый доход.</div>`;
+    fItemsBox.innerHTML = `<div style="font-size:11.5px; color:var(--text-muted); text-align:center; padding:6px 0;">Выберите дату в календаре, чтобы отметить смену или добавить плановую операцию.</div>`;
   } else {
     fItemsBox.innerHTML = allForecastSorted.map(item => {
       const sign = item.type === "income" ? "+" : "−";
@@ -305,7 +213,7 @@ function renderFinance() {
               <div style="font-weight:700; font-size:12.5px; ${item.committed ? 'text-decoration:line-through;' : ''}">${escapeHtml(item.title)}</div>
               <div style="font-size:10.5px; color:var(--text-muted); margin-top:2px;">
                 <span class="tag-pill">${typeTag}</span>
-                <span class="tag-pill">${escapeHtml(item.date || todayStr())}</span>
+                <span class="tag-pill">${escapeHtml(fmtDdMm(item.date || todayStr()))}</span>
                 ${item.cat ? `<span>· ${escapeHtml(item.cat)}</span>` : ""}
               </div>
             </div>
@@ -336,7 +244,7 @@ function renderFinance() {
 
   const fpBox = document.getElementById("finplans-list");
   if (!state.finPlans.length) {
-    fpBox.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:8px;">Копилок пока нет — нажми «+ Копилка» или отправь желание из вишлиста.</div>`;
+    fpBox.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:8px;">Копилок нет. Нажмите «+ Копилка» или отправь желание из вишлиста.</div>`;
   } else {
     fpBox.innerHTML = state.finPlans.map(p => {
       const pct = Math.min(100, Math.round((p.saved / Math.max(1, p.target)) * 100));
@@ -397,11 +305,14 @@ function renderFinCalDayDetail(ds, tl) {
   const ev = tl.dayEvents[ds] || { isShift: false, autoItems: [], manualItems: [], endBal: tl.startBal };
   const rows = [];
   ev.autoItems.forEach(a => {
-    rows.push(`<div style="display:flex; justify-content:space-between; align-items:center; padding:3px 0; border-bottom:1px solid var(--border-color);">
-      <span>${escapeHtml(a.title)}</span>
-      <div style="display:flex; gap:5px; align-items:center;">
+    const pKey = a.payoutKey || `${ds}|${a.kind || "auto"}|${Math.round(a.amount)}`;
+    rows.push(`<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:3px 0; border-bottom:1px solid var(--border-color); ${a.committed ? "opacity:0.55;" : ""}">
+      <span style="${a.committed ? "text-decoration:line-through;" : ""}">${escapeHtml(a.title)}</span>
+      <div style="display:flex; gap:5px; align-items:center; flex-shrink:0;">
         <strong style="color:var(--success);">+${a.amount.toLocaleString("ru-RU")} ₽</strong>
-        <button class="btn btn-ghost btn-pill" style="padding:2px 7px; font-size:10px;" onclick="commitAutoShiftPayout(${a.amount}, '${escapeAttr(a.title)}', '${ds}')">В факт ✓</button>
+        ${a.committed
+          ? `<span class="tag-pill tag-green">Проведено</span>`
+          : `<button class="btn btn-ghost btn-pill" style="padding:2px 7px; font-size:10px;" onclick="commitAutoShiftPayout(${a.amount}, '${escapeAttr(a.title)}', '${ds}', '${escapeAttr(pKey)}')">В факт ✓</button>`}
       </div>
     </div>`);
   });
@@ -421,13 +332,13 @@ function renderFinCalDayDetail(ds, tl) {
 
   box.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px; gap:6px; flex-wrap:wrap;">
-      <strong>${ds} ${ev.isShift ? "·  Рабочая смена" : ""}</strong>
+      <strong>${fmtDdMm(ds)} ${ev.isShift ? "· Рабочая смена" : ""}</strong>
       <span>Остаток к вечеру: <strong style="color:${ev.endBal < 0 ? 'var(--danger)' : 'var(--accent-soft)'};">${ev.endBal.toLocaleString("ru-RU")} ₽</strong></span>
     </div>
     ${rows.length ? rows.join("") : `<div style="color:var(--text-muted); font-size:11.5px;">На эту дату нет плановых выплат или покупок.</div>`}
     <div style="display:flex; justify-content:space-between; gap:6px; margin-top:7px;">
       <button class="btn btn-ghost btn-pill" onclick="toggleWorkShift('${ds}')">${ev.isShift ? "Убрать смену" : " Отметить смену"}</button>
-      <button class="btn btn-pill" onclick="openForecastItemModal(null, '${ds}')">+ План на ${ds.slice(5)}</button>
+      <button class="btn btn-pill" onclick="openForecastItemModal(null, '${ds}')">+ План на ${fmtDdMm(ds)}</button>
     </div>
   `;
 }
@@ -743,7 +654,7 @@ function saveWishItem() {
   const title = document.getElementById("ws-title").value.trim();
   const price = parseFloat(document.getElementById("ws-price").value) || 0;
   const url = document.getElementById("ws-url").value.trim();
-  if (!title) return uiAlert("Введи название желания.");
+  if (!title) return uiAlert("Введите название.");
   let savedId = editId ? Number(editId) : Date.now();
   if (editId) {
     const w = state.wishlists.find(x => String(x.id) === String(editId));
@@ -826,21 +737,11 @@ function setTxType(tp) {
   renderTxCats();
 }
 
-function renderTxCats() {
-  const cats = state.finCategories[curTxType] || [];
-  document.getElementById("tx-cat-grid").innerHTML = cats.map(c => `
-    <div class="cat-tile ${selectedTxCat === c.name ? "selected" : ""}" onclick="selectedTxCat='${escapeAttr(c.name)}'; renderTxCats();">
-      ${c.icon ? `<div style="font-size:15px; line-height:1.1; margin-bottom:3px;">${escapeHtml(c.icon)}</div>` : `<div class="cat-dot dot-${c.color}"></div>`}
-      <div>${escapeHtml(c.name)}</div>
-    </div>
-  `).join("");
-}
-
 function saveTx() {
   const editId = document.getElementById("tx-edit-id").value;
   const amt = evalMathAmount(document.getElementById("tx-amt").value);
   const dt = document.getElementById("tx-date").value || todayStr();
-  if (isNaN(amt) || amt <= 0) return uiAlert("Введи корректную сумму.");
+  if (isNaN(amt) || amt <= 0) return uiAlert("Введите корректную сумму.");
   const desc = document.getElementById("tx-desc").value.trim();
 
   if (editId) {
@@ -874,6 +775,11 @@ function saveTx() {
 }
 
 function deleteTx(id) {
+  const target = (state.transactions || []).find(x => x.id === id);
+  if (target && target.payoutKey && Array.isArray(state.committedAutoPayouts)) {
+    state.committedAutoPayouts = state.committedAutoPayouts.filter(k => k !== target.payoutKey);
+    if (window.SyncPolicy) SyncPolicy.noteDeleted(state, "committedAutoPayouts", target.payoutKey);
+  }
   SyncPolicy.noteDeleted(state, "transactions", id);
   state.transactions = state.transactions.filter(x => x.id !== id);
   saveState(); renderAll();
@@ -882,47 +788,11 @@ function deleteTx(id) {
 // Finance Categories Manager (Add, Rename with Icon, Delete for Expense, Income & Transfer)
 function openFinCatsManager() { renderFinCatsManager("expense"); openModal("modal-fincats-mgr"); }
 
-function renderFinCatsManager(type) {
-  fcmActiveType = type;
-  ["expense", "income", "transfer"].forEach(k => document.getElementById("fcm-tab-" + k).classList.toggle("active", k === type));
-  if (!Array.isArray(state.finCategories[type])) state.finCategories[type] = [];
-  const list = state.finCategories[type];
-  document.getElementById("fcm-list").innerHTML = list.map((c, idx) => `
-    <div class="task-row" style="padding:7px 2px; gap:6px;">
-      <input type="text" class="input" style="margin:0; width:44px; padding:5px 4px; text-align:center; font-size:14px;" value="${escapeAttr(c.icon || "")}" onchange="updateFinCatInline('${type}', ${idx}, 'icon', this.value)" title="Иконка">
-      <input type="text" class="input" style="margin:0; flex:1; padding:5px 8px; font-size:12.5px;" value="${escapeAttr(c.name)}" onchange="updateFinCatInline('${type}', ${idx}, 'name', this.value)" title="Название категории">
-      ${type === "expense" ? `
-        <label style="display:flex; align-items:center; gap:3px; font-size:10px; color:var(--text-muted); cursor:pointer; white-space:nowrap;">
-          <input type="checkbox" ${c.countsBudget !== false ? "checked" : ""} onchange="toggleFinCatBudgetFlag(${idx}, this.checked)">
-          <span>Лимит</span>
-        </label>
-      ` : ""}
-      <button class="mini-icon" onclick="deleteFinCat('${type}', ${idx})" title="Удалить">✕</button>
-    </div>
-  `).join("");
-}
-
 function toggleFinCatBudgetFlag(idx, val) {
   if (state.finCategories.expense[idx]) {
     state.finCategories.expense[idx].countsBudget = val;
     saveState(); renderToday();
   }
-}
-
-function addFinCatFromMgr() {
-  const icon = (document.getElementById("fcm-new-icon")?.value || "").trim() || "";
-  const name = document.getElementById("fcm-new-name").value.trim();
-  if (!name) return;
-  if (!Array.isArray(state.finCategories[fcmActiveType])) state.finCategories[fcmActiveType] = [];
-  if (state.finCategories[fcmActiveType].some(c => c.name.toLowerCase() === name.toLowerCase())) {
-    return uiAlert("Такая категория уже есть.");
-  }
-  const colors = ["peach", "sky", "mint", "lavender", "blush", "sage"];
-  const color = colors[Math.floor(Math.random() * colors.length)];
-  state.finCategories[fcmActiveType].push({ name, icon, color, countsBudget: true });
-  document.getElementById("fcm-new-name").value = "";
-  saveState(); renderFinCatsManager(fcmActiveType); renderTxCats();
-  showToast(`Категория «${icon} ${name}» добавлена`);
 }
 
 function updateFinCatInline(type, idx, field, val) {
@@ -1214,6 +1084,14 @@ function deleteFinPlan() {
       const dtObj = new Date(year, monthIdx, d);
       const dow = dtObj.getDay();
 
+      const committedSet = new Set(Array.isArray(state.committedAutoPayouts) ? state.committedAutoPayouts : []);
+      const pushAutoItem = (kind, title, amount, ruleId) => {
+        const payoutKey = `${ds}|${kind}|${ruleId || 0}|${Math.round(amount)}`;
+        const legacyKey = `${ds}|${kind}|${Math.round(amount)}`;
+        const isCommitted = committedSet.has(payoutKey) || committedSet.has(legacyKey);
+        dayEvents[ds].autoItems.push({ kind, title, amount, type: "income", payoutKey, committed: isCommitted });
+        if (!isCommitted) dayEvents[ds].inc += amount;
+      };
       const shiftInRule = (sDs, rule) => (!rule.startDate || sDs >= rule.startDate) && (!rule.endDate || sDs <= rule.endDate);
       const fixedActiveOn = (pDs, rule) => (!rule.startDate || pDs >= rule.startDate) && (!rule.endDate || pDs <= rule.endDate);
 
@@ -1233,49 +1111,25 @@ function deleteFinPlan() {
           const amt = rule.calc === "fixed" ? rule.amount : (wShifts * rule.amount);
           if (amt > 0) {
             const sunDs = addDaysToStr(monDs, 6);
-            dayEvents[ds].autoItems.push({
-              kind: "week_pay",
-              title: `${rule.name} (${monDs.slice(5)}–${sunDs.slice(5)}: ${wShifts} см.)`,
-              amount: amt,
-              type: "income"
-            });
-            dayEvents[ds].inc += amt;
+            pushAutoItem("week_pay", `${rule.name} (${monDs.slice(5)}–${sunDs.slice(5)}: ${wShifts} см.)`, amt, rule.id);
           }
         } else if (rule.period === "monthly_prev" && d === Math.min(daysInM, rule.payDom || 5)) {
           const cnt = prevMonthShifts.filter(s => shiftInRule(s, rule)).length;
           const amt = rule.calc === "fixed" ? rule.amount : (cnt * rule.amount);
           if (amt > 0) {
-            dayEvents[ds].autoItems.push({
-              kind: "prev_bonus",
-              title: `${rule.name} (прошл. мес.: ${cnt} см.)`,
-              amount: amt,
-              type: "income"
-            });
-            dayEvents[ds].inc += amt;
+            pushAutoItem("prev_bonus", `${rule.name} (прошл. мес.: ${cnt} см.)`, amt, rule.id);
           }
         } else if (rule.period === "half_1" && d === Math.min(daysInM, rule.payDom || 20)) {
           const cnt = curMonthShifts.filter(s => parseInt(s.slice(8), 10) <= 15 && shiftInRule(s, rule)).length;
           const amt = rule.calc === "fixed" ? rule.amount : (cnt * rule.amount);
           if (amt > 0) {
-            dayEvents[ds].autoItems.push({
-              kind: "half_1",
-              title: `${rule.name} (1–15 числа${rule.calc === "per_shift" ? ": " + cnt + " см." : ""})`,
-              amount: amt,
-              type: "income"
-            });
-            dayEvents[ds].inc += amt;
+            pushAutoItem("half_1", `${rule.name} (1–15 числа${rule.calc === "per_shift" ? ": " + cnt + " см." : ""})`, amt, rule.id);
           }
         } else if (rule.period === "half_2_prev" && d === Math.min(daysInM, rule.payDom || 5)) {
           const cnt = prevMonthShifts.filter(s => parseInt(s.slice(8), 10) >= 16 && shiftInRule(s, rule)).length;
           const amt = rule.calc === "fixed" ? rule.amount : (cnt * rule.amount);
           if (amt > 0) {
-            dayEvents[ds].autoItems.push({
-              kind: "half_2",
-              title: `${rule.name} (16–${prevDaysInM} прошл. мес.${rule.calc === "per_shift" ? ": " + cnt + " см." : ""})`,
-              amount: amt,
-              type: "income"
-            });
-            dayEvents[ds].inc += amt;
+            pushAutoItem("half_2", `${rule.name} (16–${prevDaysInM} прошл. мес.${rule.calc === "per_shift" ? ": " + cnt + " см." : ""})`, amt, rule.id);
           }
         }
       });
@@ -1395,7 +1249,7 @@ function deleteFinPlan() {
     const hex = document.getElementById("fcm-new-color")?.value || "#8aaec4";
     const icon = (document.getElementById("fcm-new-icon")?.value || "").trim();
     const name = (document.getElementById("fcm-new-name")?.value || "").trim();
-    if (!name) return uiAlert("Введи название категории.");
+    if (!name) return uiAlert("Введите название категории.");
     if (!Array.isArray(state.finCategories[fcmActiveType])) state.finCategories[fcmActiveType] = [];
     state.finCategories[fcmActiveType].push({ name, hex, color: "sky", icon, countsBudget: fcmActiveType === "expense" });
     document.getElementById("fcm-new-name").value = "";

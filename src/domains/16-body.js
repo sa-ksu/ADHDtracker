@@ -120,7 +120,7 @@ function renderBody() {
   const svg = document.getElementById("steps-chart");
   if (svg) {
     if (!histEntries.length) {
-      svg.innerHTML = `<text x="160" y="36" text-anchor="middle" fill="var(--text-muted)" font-size="11">Добавь шаги за дни, чтобы увидеть график</text>`;
+      svg.innerHTML = `<text x="160" y="36" text-anchor="middle" fill="var(--text-muted)" font-size="11">Нет данных для построения графика</text>`;
     } else {
       const maxS = Math.max(10000, ...histEntries.map(x => x[1]));
       const bw = Math.min(28, Math.floor(260 / histEntries.length));
@@ -251,7 +251,7 @@ function deleteStepsDay(ds) {
 }
 
 async function editTodaySteps() {
-  const val = await uiPrompt("Введи точное количество шагов за сегодня:", state.body.steps || 0);
+  const val = await uiPrompt("Введите количество шагов за сегодня:", state.body.steps || 0);
   if (val === null) return;
   const num = Math.max(0, parseInt(val) || 0);
   state.body.steps = num;
@@ -534,7 +534,7 @@ function renderCycleHistoryList() {
   const cntBadge = document.getElementById("cycle-hist-count");
   if (cntBadge) cntBadge.textContent = blocks.length;
   if (!blocks.length) {
-    box.innerHTML = `<div style="font-size:11.5px; color:var(--text-muted);">Отметь дни месячных в календаре — здесь появится история циклов по месяцам.</div>`;
+    box.innerHTML = `<div style="font-size:11.5px; color:var(--text-muted);">Отметьте дни менструации в календаре — здесь появится история циклов по месяцам.</div>`;
     return;
   }
   const monthNames = ["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
@@ -608,46 +608,6 @@ function showGynecologistSummary() {
 }
 
 // Doctors & Medications (Full Edit/Delete of Doctor, Groups like Ортодонт/Хирург, and Subitems)
-function onMedSchemeChange() {
-  const sc = document.getElementById("med-scheme").value;
-  document.getElementById("med-alt-dose-wrap").style.display = sc === "alt_dose" ? "grid" : "none";
-  document.getElementById("med-weekdays-wrap").style.display = sc === "weekdays" ? "block" : "none";
-}
-
-function openMedModal() {
-  document.getElementById("med-name").value = "";
-  document.getElementById("med-start").value = todayStr();
-  document.getElementById("med-days").value = 30;
-  document.getElementById("med-scheme").value = "daily";
-  document.getElementById("med-dose-a").value = "";
-  document.getElementById("med-dose-b").value = "";
-  onMedSchemeChange();
-  openModal("modal-med");
-}
-
-function saveMedication() {
-  const name = document.getElementById("med-name").value.trim();
-  if (!name) return uiAlert("Введи название препарата.");
-  const meal = document.getElementById("med-meal").value;
-  const startDate = document.getElementById("med-start").value || todayStr();
-  const durationDays = Math.max(1, parseInt(document.getElementById("med-days").value, 10) || 30);
-  const scheme = document.getElementById("med-scheme").value || "daily";
-  const doseA = document.getElementById("med-dose-a").value.trim();
-  const doseB = document.getElementById("med-dose-b").value.trim();
-  const weekdays = [...document.querySelectorAll(".med-wd:checked")].map(el => parseInt(el.value, 10));
-
-  const slots = [];
-  if (document.getElementById("med-t-morn").checked) slots.push({ label: "Утро", time: "09:00" });
-  if (document.getElementById("med-t-day").checked) slots.push({ label: "День", time: "14:00" });
-  if (document.getElementById("med-t-eve").checked) slots.push({ label: "Вечер", time: "21:00" });
-  if (!slots.length) return uiAlert("Выбери хотя бы одно время приёма.");
-
-  state.medications.push({ id: Date.now(), name, meal, startDate, durationDays, scheme, doseA, doseB, weekdays, slots });
-  checkNewDayRollover();
-  saveState(); closeModal("modal-med"); renderDoctorsAndMeds(); renderToday();
-  showToast(`Курс «${name}» (${durationDays} дн.) добавлен в расписание`);
-}
-
 function deleteMedication(id) {
   state.medications = state.medications.filter(x => x.id !== id);
   saveState(); renderDoctorsAndMeds();
@@ -958,7 +918,7 @@ async function deleteDoctor(id) {
 
   window.saveMedication = function() {
     const name = document.getElementById("med-name").value.trim();
-    if (!name) return uiAlert("Введи название препарата.");
+    if (!name) return uiAlert("Введите название препарата.");
     const meal = document.getElementById("med-meal").value;
     const scheme = document.getElementById("med-scheme").value || "monthly_dates";
     const startDate = document.getElementById("med-start").value || todayStr();
@@ -968,14 +928,14 @@ async function deleteDoctor(id) {
     const weekdays = [...document.querySelectorAll(".med-wd:checked")].map(el => parseInt(el.value, 10));
     const customDates = [...medPickedDates].sort();
     if (scheme === "monthly_dates" && !customDates.length) {
-      return uiAlert("Отметь хотя бы одну дату приёма на календаре.");
+      return uiAlert("Отметьте хотя бы одну дату приёма в календаре.");
     }
 
     const slots = [];
     if (document.getElementById("med-t-morn").checked) slots.push({ label: "Утро", time: document.getElementById("med-time-morn").value || "09:00" });
     if (document.getElementById("med-t-day").checked) slots.push({ label: "День", time: document.getElementById("med-time-day").value || "14:00" });
     if (document.getElementById("med-t-eve").checked) slots.push({ label: "Вечер", time: document.getElementById("med-time-eve").value || "21:00" });
-    if (!slots.length) return uiAlert("Выбери хотя бы одно время приёма.");
+    if (!slots.length) return uiAlert("Выберите хотя бы одно время приёма.");
 
     const awardPts = !!document.getElementById("med-pts-enabled")?.checked;
     const ptsPerDose = awardPts ? Math.max(0, parseFloat(document.getElementById("med-pts-val")?.value) || 1) : 0;

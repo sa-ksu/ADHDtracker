@@ -3,7 +3,7 @@
  * проверка обновлений и единая точка старта приложения (bootstrapApp).
  */
 (function() {
-  const APP_VERSION = "2.13.2";
+  const APP_VERSION = "2.13.4";
   const VERSION_JSON_URLS = [
     "https://raw.githubusercontent.com/sa-ksu/ADHDtracker/main/version.json",
     "https://raw.githubusercontent.com/sa-ksu/AHDHtracker/main/version.json"
@@ -519,7 +519,19 @@
           window._hasAppUpdateAvailable = true;
           syncHeaderUpdateBtn();
           if (typeof updateBackupStatusUI === "function") updateBackupStatusUI();
-          if (statusEl) statusEl.innerHTML = `Есть v${escapeHtml(info.version)} — <a href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener" style="color:var(--accent-soft); font-weight:700;">скачать APK</a>`;
+          if (statusEl) statusEl.innerHTML = `Доступна v${escapeHtml(info.version)} — <a href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener" style="color:var(--accent-soft); font-weight:700; display:inline-flex; align-items:center; gap:5px;"><span>Скачать APK</span><span class="inline-alert-dot" style="display:inline-block;"></span></a>`;
+          try {
+            if (localStorage.getItem("t2000_notified_ver") !== info.version) {
+              localStorage.setItem("t2000_notified_ver", info.version);
+              const LN = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
+              if (LN) {
+                const perm = await LN.checkPermissions();
+                if (perm && perm.display === "granted") {
+                  await LN.schedule({ notifications: [{ id: 9899, title: "Доступно обновление Трекер2000", body: `Вышла версия v${info.version}. Откройте Профиль для загрузки APK.`, smallIcon: "ic_stat_cat", schedule: { at: new Date(Date.now() + 2500) } }] });
+                }
+              }
+            }
+          } catch (e) {}
           if (manual) showToast(`Доступна версия v${info.version}`);
         } else {
           if (statusEl) statusEl.textContent = `Версия v${APP_VERSION} (актуальная)`;

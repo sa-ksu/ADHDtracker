@@ -66,7 +66,7 @@ function renderQuests() {
                   <button class="mini-icon" style="width:21px; height:21px; font-size:10px;" onclick="deleteQuestStep(${q.id}, ${idx})">✕</button>
                 </div>
               </div>`;
-            }).join("") : `<div style="font-size:11px; color:var(--text-muted);">Пока нет шагов. Нажми «+ Задача» выше.</div>`}
+            }).join("") : `<div style="font-size:11px; color:var(--text-muted);">Этапов нет. Нажмите «+ Задача».</div>`}
             ${linkedNames.length ? `<div style="font-size:11px; color:var(--text-muted); margin-top:7px;">Привязано из фарма: ${escapeHtml(linkedNames.join(", "))}</div>` : ""}
           </div>
         ` : ""}
@@ -248,16 +248,6 @@ async function deleteOrientirBlock(secId) {
   saveState(); renderCompass();
 }
 
-function addCompassItem() {
-  const secId = document.getElementById("ci-sec").value;
-  const txt = document.getElementById("ci-text").value.trim();
-  if (!txt) return;
-  const sec = state.orientirs.find(s => s.id === secId);
-  if (sec) sec.items.push(txt);
-  document.getElementById("ci-text").value = "";
-  saveState(); closeModal("modal-compass-item"); renderCompass();
-}
-
 async function editCompassItem(secId, idx) {
   const sec = state.orientirs.find(s => s.id === secId);
   if (!sec) return;
@@ -280,7 +270,7 @@ function deleteCompassItem(secId, idx) {
     ta.id = "ci-text";
     ta.className = "textarea";
     ta.style.minHeight = "120px";
-    ta.placeholder = "Введи один пункт или вставь сразу весь список (каждый пункт с новой строки)...";
+    ta.placeholder = "Введите один пункт или вставьте список (по одному пункту на строку)...";
     inp.replaceWith(ta);
   }
 

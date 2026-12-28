@@ -67,6 +67,7 @@ write("www/js/app-services.js", [
   read("src/services/health/workouts.js"),
   read("src/services/health/dishes.js"),
   read("src/services/calendar/rhythms-and-birthdays.js"),
+  read("src/services/calendar/day-plan-modal.js"),
   read("src/services/helpers/ai-assistant.js"),
   read("src/services/ui/ux-enhancements.js")
 ].join("\n"));

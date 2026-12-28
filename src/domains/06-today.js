@@ -25,7 +25,7 @@ function resetMicroHints() {
 }
 
 function startTwoMinuteQuickWin() {
-  const td = todayStr();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
   const candidates = state.tasks.filter(t => t.date === td && !t.done).sort((a, b) => a.pts - b.pts);
   const pick = candidates[0] || state.habits.filter(h => h.type === "earn" && h.pts <= 3)[0];
   if (!pick) return uiAlert("Все дела закрыты!");
@@ -40,19 +40,13 @@ function startTwoMinuteQuickWin() {
   summonButler(`Старт на 2 минуты: просто начни «${pick.name}» (+${pick.pts} б.).`);
 }
 
-function toggleSingleFocusMode() {
-  singleFocusMode = !singleFocusMode;
-  singleFocusIdx = 0;
-  renderToday();
-}
-
 function openMorningCheckin() {
   const tdInfo = getCycleDayAndPhase(todayStr());
   const hintEl = document.getElementById("morning-cycle-hint");
   if (tdInfo.isPeriod || tdInfo.isPms) {
     hintEl.textContent = `Сегодня ${tdInfo.day}-й день цикла (${tdInfo.phase}). Можно включить «Лёгкий» режим и сократить норму новых слов вдвое.`;
   } else {
-    hintEl.textContent = `Сегодня ${tdInfo.day}-й день цикла (${tdInfo.phase}). Выбери темп по текущему запасу энергии:`;
+    hintEl.textContent = `Сегодня ${tdInfo.day}-й день цикла (${tdInfo.phase}). Выберите режим дня:`;
   }
   openModal("modal-morning");
 }
@@ -69,7 +63,7 @@ function renderToday() {
 
   renderMicroHint("hint-today-swipe", "today_swipe", "Свайп вправо по делу — выполнить, влево — перенести на завтра без лишних кликов.");
 
-  const td = todayStr();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
   const nowTime = new Date().toTimeString().slice(0, 5);
   const allTodayTasks = state.tasks.filter(t => t.date === td);
   const todayTasks = allTodayTasks.filter(t => !t.hidden);
@@ -140,7 +134,7 @@ function renderToday() {
     focusPane.style.display = "none";
     listEl.style.display = "block";
     if (!todayTasks.length) {
-      listEl.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px 0;">На сегодня задач нет. Добавь новую или выбери из списков.</div>`;
+      listEl.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px 0;">На сегодня задач нет.</div>`;
     } else {
       listEl.innerHTML = todayTasks.map(t => {
         const isFailed = !!t.failed && !t.done;
@@ -178,13 +172,6 @@ function renderToday() {
 }
 
 let tSwipeX = 0;
-function tTouchStart(e, id) { tSwipeX = e.changedTouches[0].screenX; }
-function tTouchEnd(e, id) {
-  const dx = e.changedTouches[0].screenX - tSwipeX;
-  if (dx > 68) toggleTask(id);
-  else if (dx < -68) postponeTask(id);
-}
-
 function toggleTask(id) {
   const t = state.tasks.find(x => x.id === id);
   if (!t) return;
@@ -194,7 +181,8 @@ function toggleTask(id) {
     t.hidden = false;
     recordHistoryDay(0, 1);
     saveState(); renderAll();
-    const td = todayStr();
+    if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+    const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
     const left = state.tasks.filter(x => x.date === td && !x.done).length;
     if (left === 0 && typeof window.triggerButlerEvent === "function") window.triggerButlerEvent("day_complete");
     else showToast(`Выполнено: ${t.name}`);
@@ -227,7 +215,7 @@ function toggleTask(id) {
     saveState(); renderAll();
   }
   if (!_wasDone && typeof window.triggerButlerEvent === "function") {
-    const td = todayStr();
+    const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
     const left = state.tasks.filter(x => x.date === td && !x.done).length;
     if (left === 0) window.triggerButlerEvent("day_complete");
   }
@@ -281,18 +269,32 @@ function postponeTask(id) {
   if (t.highEnergy || (state.dayMode === "survival" && !t.survivalProtected)) {
     if (!t.highEnergy) t.survivalProtected = true;
     t.postpones = curPostpones + 1;
-    t.date = addDaysToStr(t.date || todayStr(), 1);
+    t.date = addDaysToStr(t.date || (typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr()), 1);
     saveState(); renderToday();
     showToast(`Перенесено на завтра (переносов: ${t.postpones})`);
     return;
   }
   t.postpones = curPostpones + 1;
   t.pts = formatPts(Math.max(0.5, t.pts / 2));
-  t.date = addDaysToStr(t.date || todayStr(), 1);
+  t.date = addDaysToStr(t.date || (typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr()), 1);
   saveState(); renderToday();
   showToast(`Перенесено на завтра (награда ${t.pts} б.)`);
   const _pt = state.tasks.find(x => x.id === id);
   if (_pt && typeof window.triggerButlerEvent === "function") window.triggerButlerEvent("task_postponed", { name: _pt.name, targetDate: _pt.date });
+}
+
+function formatRemindShort(mins) {
+  const m = parseInt(mins, 10) || 0;
+  if (m <= 0) return "";
+  if (m >= 1440) return "−1 д";
+  if (m >= 60) return `−${Math.round(m / 60)} ч`;
+  return `−${m} м`;
+}
+
+function onTaskTimeInputChange() {
+  const tVal = (document.getElementById("nt-time")?.value || "").trim();
+  const wrap = document.getElementById("nt-remind-wrap");
+  if (wrap) wrap.style.display = tVal ? "block" : "none";
 }
 
 function openTaskModal(editId = null, presetName = "", presetPts = 5, presetMeta = null, presetDate = null) {
@@ -300,6 +302,8 @@ function openTaskModal(editId = null, presetName = "", presetPts = 5, presetMeta
   document.getElementById("tsk-edit-id").value = editId || "";
   const delTaskBtn = document.getElementById("btn-del-task");
   if (delTaskBtn) delTaskBtn.style.display = editId ? "inline-flex" : "none";
+  const moreBtn = document.getElementById("btn-save-task-more");
+  if (moreBtn) moreBtn.style.display = editId ? "none" : "inline-flex";
   if (editId) {
     const t = state.tasks.find(x => x.id === editId);
     if (!t) return;
@@ -308,6 +312,7 @@ function openTaskModal(editId = null, presetName = "", presetPts = 5, presetMeta
     document.getElementById("nt-pts").value = t.pts;
     document.getElementById("nt-date").value = t.date || "";
     document.getElementById("nt-time").value = t.time || "";
+    const rb = document.getElementById("nt-remind-before"); if (rb) rb.value = String(t.remindBefore || 0);
     document.getElementById("nt-repeat").value = t.repeat || "none";
     document.getElementById("nt-month-day").value = t.repeatDom || 1;
     document.getElementById("nt-high-energy").checked = !!t.highEnergy;
@@ -315,23 +320,26 @@ function openTaskModal(editId = null, presetName = "", presetPts = 5, presetMeta
     document.getElementById("tsk-modal-title").textContent = "Новая задача";
     document.getElementById("nt-name").value = presetName;
     document.getElementById("nt-pts").value = presetPts;
-    document.getElementById("nt-date").value = presetDate !== null ? presetDate : todayStr();
+    document.getElementById("nt-date").value = presetDate !== null ? presetDate : (typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr());
     document.getElementById("nt-time").value = "";
+    const rb = document.getElementById("nt-remind-before"); if (rb) rb.value = "0";
     document.getElementById("nt-repeat").value = "none";
     document.getElementById("nt-month-day").value = new Date().getDate();
     document.getElementById("nt-high-energy").checked = false;
   }
   onTaskRepeatSelectChange();
+  onTaskTimeInputChange();
   openModal("modal-task");
 }
 
-function saveTask() {
+function saveTask(keepOpen = false) {
   const editId = document.getElementById("tsk-edit-id").value;
   const name = document.getElementById("nt-name").value.trim();
-  if (!name) return uiAlert("Введи название задачи.");
+  if (!name) return uiAlert("Введите название задачи.");
   const pts = parseFloat(document.getElementById("nt-pts").value) || 3;
   const date = document.getElementById("nt-date").value;
   const time = document.getElementById("nt-time").value;
+  const remindBefore = time ? (parseInt(document.getElementById("nt-remind-before")?.value, 10) || 0) : 0;
   const repeat = document.getElementById("nt-repeat").value || "none";
   const repeatDom = Math.min(31, Math.max(1, parseInt(document.getElementById("nt-month-day").value, 10) || 1));
   const repeatDow = date ? new Date(date + "T12:00:00").getDay() : new Date().getDay();
@@ -341,21 +349,33 @@ function saveTask() {
 
   if (editId) {
     const t = state.tasks.find(x => String(x.id) === String(editId));
-    if (t) Object.assign(t, { name, pts, date, time, repeat, repeatDom, repeatDow, highEnergy });
+    if (t) Object.assign(t, { name, pts, date, time, remindBefore, repeat, repeatDom, repeatDow, highEnergy });
   } else {
-    const newT = { id: Date.now() + Math.random(), name, pts, done: false, date, time, repeat, repeatDom, repeatDow, highEnergy, postpones: 0 };
+    const newT = { id: Date.now() + Math.random(), name, pts, done: false, date, time, remindBefore, repeat, repeatDom, repeatDow, highEnergy, postpones: 0 };
     if (window._pendingTaskMeta) Object.assign(newT, window._pendingTaskMeta);
     state.tasks.push(newT);
     window._pendingTaskMeta = null;
   }
-  saveState(); closeModal("modal-task"); renderToday();
+  saveState();
+  if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+  renderAll();
+  if (keepOpen && !editId) {
+    document.getElementById("nt-name").value = "";
+    document.getElementById("nt-time").value = "";
+    const rb = document.getElementById("nt-remind-before"); if (rb) rb.value = "0";
+    onTaskTimeInputChange();
+    document.getElementById("nt-name").focus();
+    showToast(`Добавлено: ${name}`);
+    return;
+  }
+  closeModal("modal-task");
   showToast(date ? `Запланировано на ${date}${time ? " в " + time : ""}` : "Добавлено в общий список");
   if (window._returnToEnergyModal) { window._returnToEnergyModal = false; openBacklogAndTemplates("energy"); }
 }
 
 function selectMorningMode(mode) {
   state.dayMode = mode;
-  const td = todayStr();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
   state.energyLog[td] = mode;
   if (mode === "turbo") {
     let added = 0;
@@ -369,7 +389,7 @@ function selectMorningMode(mode) {
       }
     });
     if (added) showToast(`Турбо: добавлено ${added} дел для высокой энергии`);
-    else showToast("Режим Турбо активирован (отметь нужные дела для режима «Турбо» в задачах)");
+    else showToast("Активный режим включён");
   }
   saveState(); closeModal("modal-morning"); renderToday();
 }
@@ -408,43 +428,17 @@ function renderBacklogList() {
   }
 }
 
-function renderHighEnergyPool() {
-  const el = document.getElementById("bl-pane-energy");
-  const poolTasks = state.tasks.filter(t => !t.date && t.highEnergy);
-  const poolHabits = state.habits.filter(h => h.type === "earn" && h.highEnergy);
-  if (!poolTasks.length && !poolHabits.length) {
-    el.innerHTML = `
-      <div style="font-size:12px; color:var(--text-muted); text-align:center; padding:14px;">
-        Список ресурсных дел пока пуст — ты добавляешь их сама (при создании задачи или пункта в Фарме поставь галочку «Для ресурсного дня»).
-      </div>
-      <button class="btn btn-sm" style="width:100%;" onclick="closeModal('modal-backlog'); openTaskModal(null, '', 5, null, ''); document.getElementById('nt-high-energy').checked=true;">+ Создать ресурсное дело</button>
-    `;
-    return;
-  }
-  el.innerHTML = `
-    <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:8px;">Твои дела для ресурсного дня. Можно закинуть в план дня и убрать крестиком ✕ без штрафа.</div>
-    ${poolTasks.map(t => `<div class="sub-card" style="display:flex; justify-content:space-between; align-items:center;"><span>⚡ ${escapeHtml(t.name)} (+${t.pts} б.)</span><button class="btn btn-pill" onclick="moveBacklogToToday(${t.id})">+ В план</button></div>`).join("")}
-    ${poolHabits.map(h => `<div class="sub-card" style="display:flex; justify-content:space-between; align-items:center;"><span>⚡ ${escapeHtml(h.name)} (+${h.pts} б.)</span><button class="btn btn-pill" onclick="addHabitToTodayPlan(${h.id}, true)">+ В план</button></div>`).join("")}
-  `;
-}
-
 function addHabitToTodayPlan(hid, highEnergy = false) {
   const h = state.habits.find(x => x.id === hid);
   if (!h) return;
-  state.tasks.push({ id: Date.now() + Math.random(), name: h.name, pts: h.pts, done: false, date: todayStr(), time: "", highEnergy, postpones: 0 });
+  state.tasks.push({ id: Date.now() + Math.random(), name: h.name, pts: h.pts, done: false, date: (typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr()), time: "", highEnergy, postpones: 0 });
   saveState(); renderToday();
   showToast(`«${h.name}» добавлено на сегодня`);
 }
 
 function moveBacklogToToday(id) {
   const t = state.tasks.find(x => x.id === id);
-  if (t) { t.date = todayStr(); saveState(); renderToday(); renderBacklogList(); renderHighEnergyPool(); }
-}
-
-function deleteBacklogItem(id) {
-  SyncPolicy.noteDeleted(state, "tasks", id);
-  state.tasks = state.tasks.filter(x => x.id !== id);
-  saveState(); renderBacklogList();
+  if (t) { t.date = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr(); saveState(); renderToday(); renderBacklogList(); renderHighEnergyPool(); }
 }
 
 function openTemplateBuilder() {
@@ -466,7 +460,7 @@ function onTplCatChange() {
   if (cat === "__manual__") { wrap.style.display = "none"; return; }
   wrap.style.display = "block";
   const items = state.habits.filter(h => h.type === "earn" && h.cat === cat).sort((a, b) => a.pts - b.pts);
-  document.getElementById("tpl-b-item").innerHTML = `<option value="">— Выбери дело из категории —</option>` + items.map(h => `<option value="${h.id}">${escapeHtml(h.name)} (+${h.pts} б.)</option>`).join("");
+  document.getElementById("tpl-b-item").innerHTML = `<option value="">— Выберите задачу —</option>` + items.map(h => `<option value="${h.id}">${escapeHtml(h.name)} (+${h.pts} б.)</option>`).join("");
 }
 
 function onTplItemChange() {
@@ -499,7 +493,7 @@ function renderTemplateDraftList() {
 
 function commitTemplateDraft() {
   const title = document.getElementById("tpl-b-title").value.trim();
-  if (!title || !templateDraftItems.length) return uiAlert("Введи название шаблона и добавь хотя бы одну задачу.");
+  if (!title || !templateDraftItems.length) return uiAlert("Введите название шаблона и добавьте хотя бы одну задачу.");
   state.dayTemplates.push({ id: Date.now(), title, items: [...templateDraftItems] });
   document.getElementById("tpl-builder-box").style.display = "none";
   saveState(); renderTemplatesList();
@@ -507,7 +501,7 @@ function commitTemplateDraft() {
 }
 
 async function saveTodayAsTemplate() {
-  const tdTasks = state.tasks.filter(t => t.date === todayStr());
+  const tdTasks = state.tasks.filter(t => t.date === (typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr()));
   if (!tdTasks.length) return uiAlert("На сегодня нет задач для сохранения в шаблон.");
   const title = await uiPrompt("Название шаблона дня:");
   if (!title || !title.trim()) return;
@@ -541,7 +535,7 @@ function renderTemplatesList() {
 function applyDayTemplate(id) {
   const tpl = state.dayTemplates.find(x => x.id === id);
   if (!tpl) return;
-  const td = todayStr();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
   tpl.items.forEach(it => {
     state.tasks.push({ id: Date.now() + Math.random(), name: it.name, pts: it.pts, done: false, date: td, time: it.time || "", highEnergy: false, postpones: 0 });
   });
@@ -555,7 +549,7 @@ function deleteDayTemplate(id) {
 }
 
 function claimBudgetBonus() {
-  const td = todayStr();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
   if (state.budgetBonusClaimedDate === td) return;
   const budgetCats = new Set((state.finCategories.expense || []).filter(c => c.countsBudget !== false).map(c => c.name));
   const todayExp = state.transactions.filter(t => t.date === td && t.type === "expense" && budgetCats.has(t.cat)).reduce((s, t) => s + t.amount, 0);
@@ -573,7 +567,7 @@ function claimBudgetBonus() {
   // ---------- 5. "ОДНО ДЕЛО" (RANDOM NON-MED TASK + DYNAMIC LABEL) ----------
   let currentRandomFocusTaskId = null;
   function pickRandomNonMedTask(todayTasks) {
-    const pool = todayTasks.filter(t => !t.done && !t.medKey);
+    const pool = todayTasks.filter(t => !t.done && !t.failed && !t.hidden && !t.medKey);
     if (!pool.length) return null;
     if (pool.length === 1) return pool[0];
     const filtered = pool.filter(t => t.id !== currentRandomFocusTaskId);
@@ -586,14 +580,14 @@ function claimBudgetBonus() {
   window.toggleSingleFocusMode = function() {
     singleFocusMode = !singleFocusMode;
     if (singleFocusMode) {
-      const td = todayStr();
+      const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
       const todayTasks = state.tasks.filter(t => t.date === td);
       pickRandomNonMedTask(todayTasks);
     }
     renderToday();
   };
   window.rerollSingleFocusTask = function() {
-    const td = todayStr();
+    const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
     const todayTasks = state.tasks.filter(t => t.date === td);
     pickRandomNonMedTask(todayTasks);
     renderToday();
@@ -607,9 +601,9 @@ function claimBudgetBonus() {
     if (btn) btn.textContent = singleFocusMode ? "Дела на сегодня" : "Одно дело";
 
     if (singleFocusMode) {
-      const td = todayStr();
+      const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
       const todayTasks = state.tasks.filter(t => t.date === td);
-      const nonMedPending = todayTasks.filter(t => !t.done && !t.medKey);
+      const nonMedPending = todayTasks.filter(t => !t.done && !t.failed && !t.hidden && !t.medKey);
       const focusPane = document.getElementById("single-focus-pane");
       if (!focusPane) return;
 
@@ -660,7 +654,7 @@ function claimBudgetBonus() {
   function updateTodayKcalBar() {
     const bar = document.getElementById("kcal-day-bar");
     if (!bar || typeof getKbzhuTargets !== "function") return;
-    const td = todayStr();
+    const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
     const tgt = getKbzhuTargets(td);
     const list = (state.foodLog || []).filter(e => e.date === td);
     const eatenK = list.reduce((s, it) => s + (it.kcal || 0), 0);
@@ -690,7 +684,7 @@ function claimBudgetBonus() {
     `;
 
     if (!allHeTasks.length && !poolHabits.length) {
-      out += `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px;">Список пока пуст. Добавь сюда дела, которые удобно брать в дни с высокой энергией.</div>`;
+      out += `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px;">Список пуст. Добавьте задачи, которые удобно брать в дни с высокой энергией.</div>`;
     } else {
       out += allHeTasks.map(t => {
         const isInPlan = !!t.date;

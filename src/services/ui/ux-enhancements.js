@@ -104,10 +104,10 @@
 
   // ---------- 4. CONTEXTUAL FIRST-VISIT HINTS FOR NEW USERS ----------
   const TAB_HINTS = {
-    today: "Здесь твой день: сверху ориентир и режим энергии, ниже бюджет, калории и план задач. Нажми «Одно дело», если глаза разбегаются.",
+    today: "Экран дня: ориентир, бюджет, калории и список задач. Кнопка «Одно дело» оставляет одну задачу.",
     farm: "Тут регулярные привычки и баллы. За выполненные дела и шаги капают баллы — их можно тратить на свои награды.",
     study: "В «Учёбе» собраны предметы ВУЗа, словари, грамматика и читалка. В книгах с полки «На иностранном» работает перевод по нажатию на слово.",
-    body: "Вкладка «Тело»: замеры, автоматический шагомер и календарь цикла. Нажми на любой день в календаре цикла или на столбик шагов, чтобы увидеть детали.",
+    body: "Вкладка «Тело»: замеры, автоматический шагомер и календарь цикла. Нажмите на любой день в календаре цикла или на столбик шагов, чтобы увидеть детали.",
     finance: "Здесь учёт чеков, смены и прогноз баланса. Правила зарплаты настраиваются внутри прогноза."
   };
 
@@ -304,7 +304,7 @@
     const titleEl = wCard.querySelector(".card-title");
     if (titleEl) titleEl.textContent = "План на неделю";
 
-    const td = todayStr();
+    const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
     const box = document.getElementById("weekly-stats-box");
     const mini = document.getElementById("weekly-mini-summary");
     if (!box) return;
@@ -327,10 +327,13 @@
       totalUpcoming += names.length;
       const dayLbl = i === 0 ? "Сегодня" : i === 1 ? "Завтра" : `${DAYS_SHORT_RU[dow]}, ${fmtRuDate(ds)}`;
       rows.push(`
-        <div class="week-plan-day-row">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:${names.length ? '3px' : '0'};">
+        <div class="week-plan-day-row" style="cursor:pointer;" onclick="openDayPlanModal('${ds}')">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:${names.length ? '3px' : '0'};">
             <strong style="font-size:12px; color:${i === 0 ? 'var(--accent-soft)' : 'var(--text-primary)'};">${dayLbl}</strong>
-            <span style="font-size:10.5px; color:var(--text-muted);">${names.length ? names.length + ' дел' : 'свободно'}</span>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <span style="font-size:10.5px; color:var(--text-muted);">${names.length ? names.length + ' дел' : 'свободно'}</span>
+              <span class="week-add-pill" title="Добавить задачу" onclick="event.stopPropagation(); openTaskModal(null, '', 5, null, '${ds}')">+</span>
+            </div>
           </div>
           ${names.length ? `<div style="font-size:11.5px; color:var(--text-muted); line-height:1.4;">${names.map(n => escapeHtml(n)).join(" · ")}</div>` : ""}
         </div>
@@ -357,7 +360,7 @@
     const title = (tEl?.value || "").trim();
     const freq = fEl?.value || "monthly";
     const when = (wEl?.value || "").trim();
-    if (!title || !when) return uiAlert("Укажи текст напоминания и число/дату.");
+    if (!title || !when) return uiAlert("Укажите текст напоминания и дату.");
     if (!Array.isArray(state.reminders)) state.reminders = [];
     state.reminders.push({ id: Date.now(), title, freq, when });
     if (tEl) tEl.value = "";
@@ -376,7 +379,7 @@
     const box = document.getElementById("today-reminders-list");
     if (!box) return;
     if (!list.length) {
-      box.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:8px;">Напоминаний пока нет. Добавь оплату связи, коммуналку или разовые дела.</div>`;
+      box.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:8px;">Напоминаний нет. Добавьте оплату связи, коммуналку или разовые дела.</div>`;
       return;
     }
     box.innerHTML = list.map(r => {
@@ -552,5 +555,249 @@
   } else {
     setTimeout(initUxEnhancements, 450);
   }
+
+
+  // ---------- 12. REORDERABLE MODULES ON "СЕГОДНЯ" SCREEN ----------
+  const DEFAULT_TODAY_ORDER = [
+    "today-mod-hero",
+    "today-mod-tasks",
+    "acc-progress-cal",
+    "acc-weekly",
+    "acc-recurring",
+    "acc-reminders",
+    "acc-quotes"
+  ];
+  const TODAY_BLOCK_LABELS = {
+    "today-mod-hero": "Прогресс дня, бюджет и калории",
+    "today-mod-tasks": "Задачи на сегодня",
+    "acc-progress-cal": "Календарь",
+    "acc-recurring": "Регулярные дела",
+    "acc-reminders": "Напоминания",
+    "acc-weekly": "План на неделю / Сводка",
+    "acc-quotes": "Цитата дня"
+  };
+
+  function getTodayBlockOrder() {
+    const saved = (state && state.uiPrefs && Array.isArray(state.uiPrefs.todayBlockOrder))
+      ? state.uiPrefs.todayBlockOrder
+      : [];
+    const valid = saved.filter((id) => DEFAULT_TODAY_ORDER.includes(id));
+    DEFAULT_TODAY_ORDER.forEach((id) => {
+      if (!valid.includes(id)) valid.push(id);
+    });
+    return valid;
+  }
+
+  window.applyTodayBlockOrder = function () {
+    const view = document.getElementById("view-today");
+    if (!view) return;
+    const order = getTodayBlockOrder();
+    order.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el && el.parentNode === view) {
+        view.appendChild(el);
+      }
+    });
+    const footerWrap = document.getElementById("today-order-footer-wrap");
+    if (footerWrap && footerWrap.parentNode === view) view.appendChild(footerWrap);
+  };
+
+  let _dragOrderId = null;
+
+  window.openTodayOrderModal = function () {
+    closeModal("modal-app-settings");
+    renderTodayOrderModalList();
+    openModal("modal-today-order");
+  };
+
+  window.moveTodayBlock = function (id, delta) {
+    const order = getTodayBlockOrder();
+    const idx = order.indexOf(id);
+    const nextIdx = idx + delta;
+    if (idx === -1 || nextIdx < 0 || nextIdx >= order.length) return;
+    const [moved] = order.splice(idx, 1);
+    order.splice(nextIdx, 0, moved);
+    if (!state.uiPrefs) state.uiPrefs = {};
+    state.uiPrefs.todayBlockOrder = order;
+    saveState();
+    window.applyTodayBlockOrder();
+    renderTodayOrderModalList();
+  };
+
+  window.resetTodayBlockOrder = function () {
+    if (!state.uiPrefs) state.uiPrefs = {};
+    state.uiPrefs.todayBlockOrder = DEFAULT_TODAY_ORDER.slice();
+    saveState();
+    window.applyTodayBlockOrder();
+    renderTodayOrderModalList();
+    showToast("Порядок блоков сброшен");
+  };
+
+  function renderTodayOrderModalList() {
+    const box = document.getElementById("today-order-list");
+    if (!box) return;
+    const order = getTodayBlockOrder();
+    box.innerHTML = order.map((id, idx) => `
+      <div class="today-order-row" data-block-id="${id}">
+        <span class="today-order-handle" title="Перетащите">≡</span>
+        <span style="flex:1; font-size:13px; font-weight:600;">${TODAY_BLOCK_LABELS[id] || id}</span>
+        <div style="display:flex; gap:4px;">
+          <button type="button" class="mini-icon" ${idx === 0 ? "disabled style='opacity:0.35;'" : ""} onclick="moveTodayBlock('${id}', -1)">↑</button>
+          <button type="button" class="mini-icon" ${idx === order.length - 1 ? "disabled style='opacity:0.35;'" : ""} onclick="moveTodayBlock('${id}', 1)">↓</button>
+        </div>
+      </div>
+    `).join("");
+
+    box.querySelectorAll(".today-order-row").forEach((row) => {
+      const handle = row.querySelector(".today-order-handle");
+      if (!handle) return;
+      handle.addEventListener("pointerdown", (ev) => {
+        ev.preventDefault();
+        _dragOrderId = row.dataset.blockId;
+        row.classList.add("dragging");
+
+        const onMove = (e) => {
+          const elUnder = document.elementFromPoint(e.clientX, e.clientY);
+          const targetRow = elUnder && elUnder.closest ? elUnder.closest(".today-order-row") : null;
+          if (!targetRow || targetRow === row) return;
+          const targetId = targetRow.dataset.blockId;
+          const curOrder = getTodayBlockOrder();
+          const fromI = curOrder.indexOf(_dragOrderId);
+          const toI = curOrder.indexOf(targetId);
+          if (fromI === -1 || toI === -1 || fromI === toI) return;
+          const [m] = curOrder.splice(fromI, 1);
+          curOrder.splice(toI, 0, m);
+          if (!state.uiPrefs) state.uiPrefs = {};
+          state.uiPrefs.todayBlockOrder = curOrder;
+          if (fromI < toI) targetRow.after(row);
+          else targetRow.before(row);
+        };
+
+        const onUp = () => {
+          row.classList.remove("dragging");
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", onUp);
+          window.removeEventListener("pointercancel", onUp);
+          _dragOrderId = null;
+          saveState();
+          window.applyTodayBlockOrder();
+          renderTodayOrderModalList();
+        };
+
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+        window.addEventListener("pointercancel", onUp);
+      });
+    });
+  }
+
+
+  let _directDragBound = false;
+  function bindTodayDirectLongPressDrag() {
+    if (_directDragBound) return;
+    const view = document.getElementById("view-today");
+    if (!view) return;
+    _directDragBound = true;
+
+    let holdTimer = null;
+    let draggingCard = null;
+    let startX = 0, startY = 0;
+    let suppressNextClick = false;
+
+    const cancelHold = () => {
+      if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+    };
+
+    view.addEventListener("click", (ev) => {
+      if (suppressNextClick) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        suppressNextClick = false;
+      }
+    }, true);
+
+    view.addEventListener("pointerdown", (ev) => {
+      if (ev.button && ev.button !== 0) return;
+      if (ev.target.closest("button, input, select, textarea, a, .cal-cell, .task-row, .week-plan-day-row, .chk")) return;
+      const card = ev.target.closest("#today-mod-hero, #today-mod-tasks, #acc-progress-cal, #acc-weekly, #acc-recurring, #acc-reminders, #acc-quotes");
+      if (!card || card.parentNode !== view) return;
+      // Allow dragging from card-header, or top area of hero card
+      const inHeader = !!ev.target.closest(".card-header") || card.id === "today-mod-hero";
+      if (!inHeader) return;
+
+      startX = ev.clientX;
+      startY = ev.clientY;
+      cancelHold();
+
+      holdTimer = setTimeout(() => {
+        holdTimer = null;
+        draggingCard = card;
+        suppressNextClick = true;
+        card.classList.add("today-block-dragging");
+        view.classList.add("today-dragging-active");
+        try { if (navigator.vibrate) navigator.vibrate(25); } catch (e) {}
+      }, 380);
+    }, { passive: true });
+
+    window.addEventListener("pointermove", (ev) => {
+      if (holdTimer) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 8) {
+          cancelHold();
+        }
+        return;
+      }
+      if (!draggingCard) return;
+      ev.preventDefault();
+
+      // Gentle edge auto-scroll
+      if (ev.clientY < 90) window.scrollBy(0, -10);
+      else if (ev.clientY > window.innerHeight - 100) window.scrollBy(0, 10);
+
+      const cards = DEFAULT_TODAY_ORDER
+        .map((id) => document.getElementById(id))
+        .filter((el) => el && el.parentNode === view && el.style.display !== "none" && el !== draggingCard);
+
+      for (const target of cards) {
+        const rect = target.getBoundingClientRect();
+        const midY = rect.top + rect.height / 2;
+        if (ev.clientY >= rect.top && ev.clientY <= rect.bottom) {
+          if (ev.clientY < midY) {
+            if (target.previousElementSibling !== draggingCard) target.before(draggingCard);
+          } else {
+            if (target.nextElementSibling !== draggingCard) target.after(draggingCard);
+          }
+          break;
+        }
+      }
+    }, { passive: false });
+
+    const finishDrag = () => {
+      cancelHold();
+      if (!draggingCard) return;
+      draggingCard.classList.remove("today-block-dragging");
+      view.classList.remove("today-dragging-active");
+      draggingCard = null;
+
+      const newOrder = [...view.children]
+        .map((el) => el.id)
+        .filter((id) => DEFAULT_TODAY_ORDER.includes(id));
+      DEFAULT_TODAY_ORDER.forEach((id) => {
+        if (!newOrder.includes(id)) newOrder.push(id);
+      });
+      if (!state.uiPrefs) state.uiPrefs = {};
+      state.uiPrefs.todayBlockOrder = newOrder;
+      saveState();
+      showToast("Порядок блоков сохранён");
+      setTimeout(() => { suppressNextClick = false; }, 120);
+    };
+
+    window.addEventListener("pointerup", finishDrag);
+    window.addEventListener("pointercancel", finishDrag);
+  }
+
+  TodayScreen.after(function () {
+    window.applyTodayBlockOrder();
+    bindTodayDirectLongPressDrag();
+  });
 
 })();

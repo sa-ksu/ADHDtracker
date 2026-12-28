@@ -346,7 +346,7 @@
       if (box) {
         box.scrollIntoView({ behavior: "smooth", block: "center" });
       }
-      showToast("Цвета темы загружены в конструктор — поменяй нужные и нажми «Сохранить»");
+      showToast("Цвета темы загружены в конструктор. Нажмите «Сохранить» после редактирования.");
     }, 60);
   };
 
@@ -362,7 +362,7 @@
     const nameInp = document.getElementById("cth-name");
     if (nameInp) nameInp.value = p.name;
     if (typeof previewCustomTheme === "function") previewCustomTheme();
-    showToast(`Палитра «${p.name}» — нажми «Сохранить», чтобы закрепить`);
+    showToast(`Палитра «${p.name}» применена. Нажмите «Сохранить» для закрепления.`);
   };
 
   window.resetCustomThemeDefaults = function() {

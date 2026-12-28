@@ -410,7 +410,7 @@ function renderCustomTrackerView() {
 
   const listBox = document.getElementById("ct-items-list");
   if (!ct.items || !ct.items.length) {
-    listBox.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:14px;">В разделе «${escapeHtml(ct.title)}» пока пусто. Нажми «+ Добавить».</div>`;
+    listBox.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:14px;">В разделе «${escapeHtml(ct.title)}» пока пусто. Нажмите «+ Добавить».</div>`;
     return;
   }
   listBox.innerHTML = ct.items.map(v => `

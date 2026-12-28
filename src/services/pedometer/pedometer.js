@@ -146,7 +146,7 @@
     const mBtn = document.getElementById("btn-ped-toggle-pause");
     if (banner) banner.classList.toggle("paused", paused);
     if (title) title.textContent = paused ? "Шагомер на паузе" : "Шагомер активен";
-    if (sub) sub.textContent = paused ? "Тряска и поездки в машине игнорируются" : "Поставь на паузу в машине или при тряске";
+    if (sub) sub.textContent = paused ? "Тряска и поездки в машине игнорируются" : "Приостановите подсчёт в транспорте";
     if (mBtn) mBtn.textContent = paused ? "Включить" : "Пауза";
   }
 
@@ -251,7 +251,7 @@
   window.applyManualSteps = function(mode) {
     const ds = document.getElementById("ped-man-date")?.value || todayStr();
     const val = parseInt(document.getElementById("ped-man-val")?.value, 10);
-    if (isNaN(val) || val < 0) return uiAlert("Введи корректное число шагов.");
+    if (isNaN(val) || val < 0) return uiAlert("Введите корректное число шагов.");
     if (!state.body.stepsLog) state.body.stepsLog = {};
     const prev = ds === todayStr() ? (state.body.steps || 0) : (state.body.stepsLog[ds] || 0);
     const next = mode === "add" ? prev + val : val;

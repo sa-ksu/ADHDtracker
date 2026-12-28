@@ -1,6 +1,6 @@
 // ==================== 4. POINTS ENGINE, TOAST SWIPE & WORKING UNDO ====================
 function recordHistoryDay(ptsDelta, taskDelta) {
-  const td = todayStr();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
   if (!state.history[td]) state.history[td] = { pts: 0, tasksDone: 0 };
   state.history[td].pts = formatPts(Math.max(0, state.history[td].pts + ptsDelta));
   state.history[td].tasksDone = Math.max(0, state.history[td].tasksDone + taskDelta);
@@ -191,7 +191,7 @@ function renderPointsHistoryModal() {
 
 function applyManualPts(dir) {
   const val = parseFloat(document.getElementById("mp-val").value);
-  if (isNaN(val) || val <= 0) return uiAlert("Введи число больше 0.");
+  if (isNaN(val) || val <= 0) return uiAlert("Введите число больше 0.");
   const reason = document.getElementById("mp-reason").value.trim() || "Ручная корректировка";
   document.getElementById("mp-val").value = "";
   document.getElementById("mp-reason").value = "";
