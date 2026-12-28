@@ -1969,3 +1969,16 @@ body.no-budget-widget .today-ring-grid-single { grid-template-columns:1fr !impor
   transform: scale(0.985);
   transition: transform 0.12s ease, opacity 0.12s ease;
 }
+
+/* ==================== V2.13.5: ПЕРЕТАСКИВАНИЕ ЗАДАЧ В ПЛАНЕРЕ ==================== */
+#today-list.task-list-dragging {
+  touch-action: none;
+  user-select: none;
+}
+.task-row-dragging {
+  outline: 2px solid var(--accent-btn);
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  opacity: 0.9;
+  transform: scale(0.985);
+}

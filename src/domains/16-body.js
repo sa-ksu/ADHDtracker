@@ -286,61 +286,117 @@ function getCycleBlocks() {
   return blocks;
 }
 
+function recalcAdaptiveCycleLength() {
+  if (!state || !state.cycle) return;
+  const blocks = getCycleBlocks();
+  if (blocks.length) {
+    state.cycle.lastStart = blocks[blocks.length - 1].start;
+  }
+  const realLengths = [];
+  for (let i = 1; i < blocks.length; i++) {
+    const gap = diffDaysStr(blocks[i - 1].start, blocks[i].start);
+    if (gap >= 18 && gap <= 60) realLengths.push(gap);
+  }
+  if (realLengths.length) {
+    const recent = realLengths.slice(-6);
+    state.cycle.length = Math.round(recent.reduce((a, b) => a + b, 0) / recent.length);
+  }
+  const realDurs = blocks.map(b => b.duration).filter(d => d >= 2 && d <= 10);
+  if (realDurs.length >= 2) {
+    const recentD = realDurs.slice(-6);
+    state.cycle.duration = Math.round(recentD.reduce((a, b) => a + b, 0) / recentD.length);
+  }
+}
+
 function _computeBaseCyclePhase(dateStr) {
-  const len = state.cycle.length || 28;
-  const dur = state.cycle.duration || 4;
+  const len = Math.max(18, parseInt(state.cycle.length, 10) || 28);
+  const dur = Math.max(1, parseInt(state.cycle.duration, 10) || 4);
+  const td = todayStr();
   const periodSet = new Set(state.cycle.periodDays || []);
   const blocks = getCycleBlocks();
   const isActualPeriod = periodSet.has(dateStr);
 
   let cycleDay = 1;
   let isPredictedPeriod = false;
+  let isDelay = false;
+  let delayDays = 0;
 
   if (blocks.length > 0) {
-    // Find latest block starting on or before dateStr
-    let refBlock = null;
+    let refIdx = -1;
     for (let i = blocks.length - 1; i >= 0; i--) {
       if (blocks[i].start <= dateStr) {
-        refBlock = blocks[i];
+        refIdx = i;
         break;
       }
     }
-    if (refBlock) {
+    if (refIdx !== -1) {
+      const refBlock = blocks[refIdx];
+      const nextBlock = refIdx + 1 < blocks.length ? blocks[refIdx + 1] : null;
       const diff = diffDaysStr(refBlock.start, dateStr);
-      if (diff < len) {
+
+      if (nextBlock) {
+        // Completed cycle between two real starts: never wrap around or inject fake 1д/2д
         cycleDay = diff + 1;
       } else {
-        cycleDay = (diff % len) + 1;
-        if (!isActualPeriod && cycleDay <= dur) isPredictedPeriod = true;
+        // Ongoing cycle after the latest real start
+        const todayDiff = diffDaysStr(refBlock.start, td);
+        if (dateStr <= td) {
+          cycleDay = diff + 1;
+          if (!isActualPeriod && cycleDay > len) {
+            isDelay = true;
+            delayDays = cycleDay - len;
+          }
+        } else {
+          // Future date after today
+          if (todayDiff >= len) {
+            // Currently in delay: shift forecast to start from tomorrow
+            const forecastStart = addDaysToStr(td, 1);
+            const fDiff = diffDaysStr(forecastStart, dateStr);
+            cycleDay = (fDiff % len) + 1;
+            if (!isActualPeriod && cycleDay <= dur) isPredictedPeriod = true;
+          } else if (diff < len) {
+            cycleDay = diff + 1;
+          } else {
+            cycleDay = ((diff - len) % len) + 1;
+            if (!isActualPeriod && cycleDay <= dur) isPredictedPeriod = true;
+          }
+        }
       }
     } else {
-      // Before earliest recorded block
       const diff = diffDaysStr(blocks[0].start, dateStr);
       cycleDay = (((diff % len) + len) % len) + 1;
     }
   } else {
-    const startStr = state.cycle.lastStart || todayStr();
+    const startStr = state.cycle.lastStart || td;
     const diff = diffDaysStr(startStr, dateStr);
     cycleDay = (((diff % len) + len) % len) + 1;
-    if (cycleDay <= dur) isPredictedPeriod = true;
+    if (dateStr > td && cycleDay <= dur) isPredictedPeriod = true;
+    else if (dateStr <= td && diff >= len) {
+      cycleDay = diff + 1;
+      isDelay = true;
+      delayDays = cycleDay - len;
+    }
   }
 
   const ovulDay = Math.max(10, len - 14);
-  const isPms = !isActualPeriod && !isPredictedPeriod && (cycleDay >= len - 2);
+  const isPms = !isActualPeriod && !isPredictedPeriod && !isDelay && (cycleDay >= len - 2 && cycleDay <= len);
 
   if (isActualPeriod) {
-    return { day: cycleDay, phase: "Менструация", cls: "period", isPeriod: true, isPms: false, hint: "Менструация: снизь нагрузку по самочувствию." };
+    return { day: cycleDay, phase: "Менструация", cls: "period", isPeriod: true, isPms: false, isDelay: false, delayDays: 0, hint: "Менструация." };
+  }
+  if (isDelay) {
+    return { day: cycleDay, phase: `Задержка (+${delayDays} дн.)`, cls: "period-pred", isPeriod: false, isPms: true, isDelay: true, delayDays, hint: `Ожидаются месячные (задержка ${delayDays} дн.). Отметьте начало, если они начались.` };
   }
   if (isPredictedPeriod) {
-    return { day: cycleDay, phase: "Прогноз месячных", cls: "period-pred", isPeriod: true, isPms: false, hint: "Ожидаемые дни менструации по средней длине цикла." };
+    return { day: cycleDay, phase: "Прогноз месячных", cls: "period-pred", isPeriod: true, isPms: false, isDelay: false, delayDays: 0, hint: "Прогнозируемые дни менструации по средней длине цикла." };
   }
   if (cycleDay < ovulDay - 2) {
-    return { day: cycleDay, phase: "Фолликулярная фаза", cls: "", isPeriod: false, isPms: false, hint: "Обычно больше сил — удобно закрывать сложные задачи." };
+    return { day: cycleDay, phase: "Фолликулярная фаза", cls: "", isPeriod: false, isPms: false, isDelay: false, delayDays: 0, hint: "Фолликулярная фаза цикла." };
   }
   if (cycleDay <= ovulDay + 1) {
-    return { day: cycleDay, phase: "Овуляция", cls: "ovul", isPeriod: false, isPms: false, hint: "Пик активности в цикле." };
+    return { day: cycleDay, phase: "Овуляция", cls: "ovul", isPeriod: false, isPms: false, isDelay: false, delayDays: 0, hint: "Период овуляции." };
   }
-  return { day: cycleDay, phase: "Лютеиновая фаза", cls: "luteal", isPeriod: false, isPms, hint: "Во второй половине фазы силы могут падать, планируй с запасом." };
+  return { day: cycleDay, phase: "Лютеиновая фаза", cls: "luteal", isPeriod: false, isPms, isDelay: false, delayDays: 0, hint: "Лютеиновая фаза цикла." };
 }
 
 function getCycleDayAndPhase(dateStr) {
@@ -413,18 +469,32 @@ function togglePeriodDay(ds) {
   if (idx === -1) {
     state.cycle.periodDays.push(ds);
     state.cycle.periodDays.sort();
-    const blocks = getCycleBlocks();
-    if (blocks.length) state.cycle.lastStart = blocks[blocks.length - 1].start;
-    showToast(`Отмечены месячные: ${ds}`);
+    recalcAdaptiveCycleLength();
+    showToast(`Отмечены месячные: ${fmtDdMm(ds)}`);
   } else {
     state.cycle.periodDays.splice(idx, 1);
-    const blocks = getCycleBlocks();
-    if (blocks.length) state.cycle.lastStart = blocks[blocks.length - 1].start;
-    showToast(`Снята отметка: ${ds}`);
+    recalcAdaptiveCycleLength();
+    showToast(`Отметка снята: ${fmtDdMm(ds)}`);
   }
   selectedCycleDayStr = ds;
   saveState();
-  renderCycleCalendar();
+  renderAll();
+}
+
+function cancelPeriodBlock(ds) {
+  if (!Array.isArray(state.cycle.periodDays)) return;
+  const blocks = getCycleBlocks();
+  const blk = blocks.find(b => ds >= b.start && ds <= b.end);
+  if (!blk) {
+    togglePeriodDay(ds);
+    return;
+  }
+  const rmSet = new Set(blk.days);
+  state.cycle.periodDays = state.cycle.periodDays.filter(d => !rmSet.has(d));
+  recalcAdaptiveCycleLength();
+  saveState();
+  renderAll();
+  showToast(`Период (${fmtDdMm(blk.start)}–${fmtDdMm(blk.end)}) отменён`);
 }
 
 function renderCycleCalendar() {
@@ -471,6 +541,21 @@ function renderCycleCalendar() {
     </div>`;
   }
   document.getElementById("cycle-calendar").innerHTML = html;
+  const delayPrompt = document.getElementById("cycle-delay-prompt");
+  if (delayPrompt) {
+    const td = todayStr();
+    const actualToday = (state.cycle.periodDays || []).includes(td);
+    if (!partnerMode && !actualToday && (tdInfo.isDelay || tdInfo.day >= (state.cycle.length || 28))) {
+      delayPrompt.style.display = "flex";
+      delayPrompt.innerHTML = `
+        <span style="font-size:12px; flex:1;">${tdInfo.isDelay ? `Задержка +${tdInfo.delayDays} дн. — месячные начались?` : "Сегодня ожидается начало цикла."}</span>
+        <button type="button" class="btn btn-pill" style="padding:4px 10px; font-size:11px; flex-shrink:0;" onclick="togglePeriodDay('${td}')">Начались сегодня</button>
+      `;
+    } else {
+      delayPrompt.style.display = "none";
+      delayPrompt.innerHTML = "";
+    }
+  }
   renderCycleDayBar();
   renderCycleHistoryList();
   if (typeof window.enhanceCycleCalendarHero === "function") window.enhanceCycleCalendarHero();
@@ -492,9 +577,12 @@ function renderCycleDayBar() {
   document.getElementById("cycle-selected-day-bar").innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px; flex-wrap:wrap;">
       <strong style="font-size:12.5px;">${ds} · ${info.day}-й день (${info.phase})</strong>
-      <button class="btn ${isMarked ? 'btn-danger' : ''} btn-pill" style="padding:4px 10px; font-size:11px;" onclick="togglePeriodDay('${ds}')">
-        ${isMarked ? "✕ Убрать месячные" : "Отметить месячные"}
-      </button>
+      <div style="display:flex; gap:5px; flex-wrap:wrap;">
+        <button type="button" class="btn ${isMarked ? 'btn-danger' : ''} btn-pill" style="padding:4px 10px; font-size:11px;" onclick="togglePeriodDay('${ds}')">
+          ${isMarked ? "✕ Убрать день" : (info.isDelay ? "Начались в этот день" : "Отметить месячные")}
+        </button>
+        ${isMarked ? `<button type="button" class="btn btn-ghost btn-pill" style="padding:4px 9px; font-size:11px; color:var(--danger); border-color:var(--danger);" onclick="cancelPeriodBlock('${ds}')">Отменить период</button>` : ""}
+      </div>
     </div>
     ${energyOnDay ? `<div style="font-size:11px; color:var(--accent-soft); margin-bottom:6px;">Режим энергии в этот день: <strong>${energyMap[energyOnDay]}</strong></div>` : ""}
     <div style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:8px;">

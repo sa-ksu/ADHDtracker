@@ -116,14 +116,16 @@
     <!-- План на день + Режим 1 задачи в фокусе -->
     <div class="card" id="today-mod-tasks">
       <div class="card-header mb" style="flex-wrap:wrap; gap:6px;">
-        <div style="display:flex; align-items:center; gap:6px;">
-          <span class="card-title">План на сегодня</span>
-          <button type="button" class="btn btn-ghost btn-pill" onclick="openMorningCheckin()" id="mode-pill-btn" style="font-size:10.5px; padding:3px 9px;">Обычный</button>
+        <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+          <button type="button" class="mini-icon" style="width:24px; height:24px; font-size:12px;" onclick="shiftPlannerDay(-1)" title="Предыдущий день">←</button>
+          <span class="card-title" id="planner-day-title" style="cursor:pointer;" onclick="resetPlannerDayToToday()" title="Вернуться на сегодня">План на сегодня</span>
+          <button type="button" class="mini-icon" style="width:24px; height:24px; font-size:12px;" onclick="shiftPlannerDay(1)" title="Следующий день">→</button>
+          <button type="button" class="btn btn-ghost btn-pill" onclick="openMorningCheckin()" id="mode-pill-btn" style="font-size:10.5px; padding:3px 8px;">Обычный</button>
         </div>
         <div style="display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-end; margin-left:auto;">
           <button class="btn btn-ghost btn-pill" id="btn-adhd-focus" onclick="toggleSingleFocusMode()">1 дело</button>
           <button class="btn btn-ghost btn-pill" onclick="openBacklogAndTemplates('list')">Списки</button>
-          <button class="btn btn-pill" onclick="openTaskModal()">+ Задача</button>
+          <button class="btn btn-pill" onclick="openTaskModalForPlannerDate()">+ Задача</button>
         </div>
       </div>
       <div id="hint-today-swipe"></div>
@@ -800,6 +802,7 @@
       <div style="display:grid; grid-template-columns:repeat(7,1fr); text-align:center; font-size:10px; color:var(--text-muted); margin-bottom:4px;">
         <span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span>
       </div>
+      <div id="cycle-delay-prompt" class="sub-card" style="display:none; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; border-color:var(--accent-soft);"></div>
       <div class="cycle-grid" id="cycle-calendar"></div>
       <div id="cycle-selected-day-bar" class="sub-card" style="margin-top:10px;"></div>
 

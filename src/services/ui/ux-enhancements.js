@@ -598,8 +598,7 @@
         view.appendChild(el);
       }
     });
-    const footerWrap = document.getElementById("today-order-footer-wrap");
-    if (footerWrap && footerWrap.parentNode === view) view.appendChild(footerWrap);
+
   };
 
   let _dragOrderId = null;
@@ -651,13 +650,17 @@
     box.querySelectorAll(".today-order-row").forEach((row) => {
       const handle = row.querySelector(".today-order-handle");
       if (!handle) return;
-      handle.addEventListener("pointerdown", (ev) => {
-        ev.preventDefault();
+
+      const startModalDrag = (ev) => {
+        if (ev.type === "mousedown" && ev.button !== 0) return;
+        if (ev.cancelable) ev.preventDefault();
         _dragOrderId = row.dataset.blockId;
         row.classList.add("dragging");
 
         const onMove = (e) => {
-          const elUnder = document.elementFromPoint(e.clientX, e.clientY);
+          if (e.cancelable) e.preventDefault();
+          const pt = (e.touches && e.touches.length) ? e.touches[0] : e;
+          const elUnder = document.elementFromPoint(pt.clientX, pt.clientY);
           const targetRow = elUnder && elUnder.closest ? elUnder.closest(".today-order-row") : null;
           if (!targetRow || targetRow === row) return;
           const targetId = targetRow.dataset.blockId;
@@ -675,22 +678,28 @@
 
         const onUp = () => {
           row.classList.remove("dragging");
-          window.removeEventListener("pointermove", onMove);
-          window.removeEventListener("pointerup", onUp);
-          window.removeEventListener("pointercancel", onUp);
+          window.removeEventListener("touchmove", onMove);
+          window.removeEventListener("touchend", onUp);
+          window.removeEventListener("touchcancel", onUp);
+          window.removeEventListener("mousemove", onMove);
+          window.removeEventListener("mouseup", onUp);
           _dragOrderId = null;
           saveState();
           window.applyTodayBlockOrder();
           renderTodayOrderModalList();
         };
 
-        window.addEventListener("pointermove", onMove);
-        window.addEventListener("pointerup", onUp);
-        window.addEventListener("pointercancel", onUp);
-      });
+        window.addEventListener("touchmove", onMove, { passive: false });
+        window.addEventListener("touchend", onUp, { passive: true });
+        window.addEventListener("touchcancel", onUp, { passive: true });
+        window.addEventListener("mousemove", onMove);
+        window.addEventListener("mouseup", onUp);
+      };
+
+      handle.addEventListener("touchstart", startModalDrag, { passive: false });
+      handle.addEventListener("mousedown", startModalDrag);
     });
   }
-
 
   let _directDragBound = false;
   function bindTodayDirectLongPressDrag() {
@@ -708,25 +717,24 @@
       if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
     };
 
-    view.addEventListener("click", (ev) => {
-      if (suppressNextClick) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        suppressNextClick = false;
-      }
-    }, true);
+    const getPoint = (ev) => {
+      if (ev.touches && ev.touches.length) return { x: ev.touches[0].clientX, y: ev.touches[0].clientY };
+      if (ev.changedTouches && ev.changedTouches.length) return { x: ev.changedTouches[0].clientX, y: ev.changedTouches[0].clientY };
+      return { x: ev.clientX, y: ev.clientY };
+    };
 
-    view.addEventListener("pointerdown", (ev) => {
-      if (ev.button && ev.button !== 0) return;
+    const startHold = (ev) => {
+      if (ev.type === "mousedown" && ev.button !== 0) return;
+      if (ev.touches && ev.touches.length > 1) return;
       if (ev.target.closest("button, input, select, textarea, a, .cal-cell, .task-row, .week-plan-day-row, .chk")) return;
       const card = ev.target.closest("#today-mod-hero, #today-mod-tasks, #acc-progress-cal, #acc-weekly, #acc-recurring, #acc-reminders, #acc-quotes");
       if (!card || card.parentNode !== view) return;
-      // Allow dragging from card-header, or top area of hero card
       const inHeader = !!ev.target.closest(".card-header") || card.id === "today-mod-hero";
       if (!inHeader) return;
 
-      startX = ev.clientX;
-      startY = ev.clientY;
+      const pt = getPoint(ev);
+      startX = pt.x;
+      startY = pt.y;
       cancelHold();
 
       holdTimer = setTimeout(() => {
@@ -736,22 +744,23 @@
         card.classList.add("today-block-dragging");
         view.classList.add("today-dragging-active");
         try { if (navigator.vibrate) navigator.vibrate(25); } catch (e) {}
-      }, 380);
-    }, { passive: true });
+      }, 340);
+    };
 
-    window.addEventListener("pointermove", (ev) => {
+    const onMove = (ev) => {
+      if (!holdTimer && !draggingCard) return;
+      const pt = getPoint(ev);
       if (holdTimer) {
-        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 8) {
+        if (Math.hypot(pt.x - startX, pt.y - startY) > 10) {
           cancelHold();
         }
         return;
       }
       if (!draggingCard) return;
-      ev.preventDefault();
+      if (ev.cancelable) ev.preventDefault();
 
-      // Gentle edge auto-scroll
-      if (ev.clientY < 90) window.scrollBy(0, -10);
-      else if (ev.clientY > window.innerHeight - 100) window.scrollBy(0, 10);
+      if (pt.y < 95) window.scrollBy(0, -12);
+      else if (pt.y > window.innerHeight - 105) window.scrollBy(0, 12);
 
       const cards = DEFAULT_TODAY_ORDER
         .map((id) => document.getElementById(id))
@@ -760,8 +769,8 @@
       for (const target of cards) {
         const rect = target.getBoundingClientRect();
         const midY = rect.top + rect.height / 2;
-        if (ev.clientY >= rect.top && ev.clientY <= rect.bottom) {
-          if (ev.clientY < midY) {
+        if (pt.y >= rect.top - 10 && pt.y <= rect.bottom + 10) {
+          if (pt.y < midY) {
             if (target.previousElementSibling !== draggingCard) target.before(draggingCard);
           } else {
             if (target.nextElementSibling !== draggingCard) target.after(draggingCard);
@@ -769,7 +778,7 @@
           break;
         }
       }
-    }, { passive: false });
+    };
 
     const finishDrag = () => {
       cancelHold();
@@ -788,16 +797,33 @@
       state.uiPrefs.todayBlockOrder = newOrder;
       saveState();
       showToast("Порядок блоков сохранён");
-      setTimeout(() => { suppressNextClick = false; }, 120);
+      setTimeout(() => { suppressNextClick = false; }, 160);
     };
 
-    window.addEventListener("pointerup", finishDrag);
-    window.addEventListener("pointercancel", finishDrag);
+    view.addEventListener("click", (ev) => {
+      if (suppressNextClick) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        suppressNextClick = false;
+      }
+    }, true);
+
+    view.addEventListener("contextmenu", (ev) => {
+      if (holdTimer || draggingCard) ev.preventDefault();
+    });
+
+    view.addEventListener("touchstart", startHold, { passive: true });
+    window.addEventListener("touchmove", onMove, { passive: false });
+    window.addEventListener("touchend", finishDrag, { passive: true });
+    window.addEventListener("touchcancel", finishDrag, { passive: true });
+
+    view.addEventListener("mousedown", startHold);
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", finishDrag);
   }
 
   TodayScreen.after(function () {
     window.applyTodayBlockOrder();
     bindTodayDirectLongPressDrag();
   });
-
 })();

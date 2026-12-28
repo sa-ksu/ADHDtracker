@@ -1,3 +1,28 @@
+// ==================== 6. TODAY SCREEN, PLANNER DAY SWITCHER & TASK DRAG REORDER ====================
+let plannerViewDate = null;
+
+function getPlannerDate() {
+  const lTd = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
+  return plannerViewDate || lTd;
+}
+
+function shiftPlannerDay(delta) {
+  const cur = getPlannerDate();
+  const lTd = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
+  const next = addDaysToStr(cur, delta);
+  plannerViewDate = (next === lTd) ? null : next;
+  renderToday();
+}
+
+function resetPlannerDayToToday() {
+  plannerViewDate = null;
+  renderToday();
+}
+
+function openTaskModalForPlannerDate() {
+  openTaskModal(null, "", 5, null, getPlannerDate());
+}
+
 // ==================== 6. MICRO-HINTS & TODAY ====================
 function renderMicroHint(containerId, hintKey, text) {
   const el = document.getElementById(containerId);
@@ -64,14 +89,31 @@ function renderToday() {
   renderMicroHint("hint-today-swipe", "today_swipe", "Свайп вправо по делу — выполнить, влево — перенести на завтра без лишних кликов.");
 
   const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
+  const pDate = getPlannerDate();
+  const isPlannerToday = (pDate === td);
+
+  const pTitleEl = document.getElementById("planner-day-title");
+  if (pTitleEl) {
+    if (isPlannerToday) pTitleEl.textContent = "План на сегодня";
+    else if (pDate === addDaysToStr(td, 1)) pTitleEl.textContent = "План на завтра";
+    else if (pDate === addDaysToStr(td, -1)) pTitleEl.textContent = "План на вчера";
+    else pTitleEl.textContent = `План на ${fmtDdMm(pDate)}`;
+  }
+
   const nowTime = new Date().toTimeString().slice(0, 5);
   const allTodayTasks = state.tasks.filter(t => t.date === td);
-  const todayTasks = allTodayTasks.filter(t => !t.hidden);
+  const allPlannerTasks = state.tasks.filter(t => t.date === pDate);
+  const todayTasks = allPlannerTasks.filter(t => !t.hidden);
   todayTasks.sort((a, b) => {
     const aClosed = !!(a.done || a.failed);
     const bClosed = !!(b.done || b.failed);
     if (aClosed !== bClosed) return aClosed ? 1 : -1;
     if (a.done !== b.done) return a.done ? 1 : -1;
+    const aHasOrd = typeof a.sortOrder === "number";
+    const bHasOrd = typeof b.sortOrder === "number";
+    if (aHasOrd && bHasOrd && a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+    if (aHasOrd && !bHasOrd) return -1;
+    if (!aHasOrd && bHasOrd) return 1;
     if (a.time && b.time) return a.time.localeCompare(b.time);
     if (a.time && !b.time) return -1;
     if (!a.time && b.time) return 1;
@@ -133,14 +175,19 @@ function renderToday() {
   } else {
     focusPane.style.display = "none";
     listEl.style.display = "block";
-    if (!todayTasks.length) {
-      listEl.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px 0;">На сегодня задач нет.</div>`;
+    const pDow = new Date(pDate + "T12:00:00").getDay();
+    const virtualRecs = !isPlannerToday
+      ? (state.recurring || []).filter(r => (r.days || []).includes(pDow) && !allPlannerTasks.some(t => t.recId === r.id || t.name === r.name))
+      : [];
+
+    if (!todayTasks.length && !virtualRecs.length) {
+      listEl.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:12px 0;">${isPlannerToday ? "На сегодня задач нет." : `На ${fmtDdMm(pDate)} задач нет.`}</div>`;
     } else {
-      listEl.innerHTML = todayTasks.map(t => {
+      const explicitHtml = todayTasks.map(t => {
         const isFailed = !!t.failed && !t.done;
-        const overdue = !t.done && !isFailed && t.time && t.time < nowTime;
+        const overdue = isPlannerToday && !t.done && !isFailed && t.time && t.time < nowTime;
         return `
-        <div class="task-row" id="trow-${t.id}" ontouchstart="tTouchStart(event,${t.id})" ontouchend="tTouchEnd(event,${t.id})">
+        <div class="task-row" id="trow-${t.id}" data-task-id="${t.id}" data-closed="${(t.done || isFailed) ? "1" : "0"}" ontouchstart="tTouchStart(event,${t.id})" ontouchend="tTouchEnd(event,${t.id})">
           <div class="task-left" onclick="toggleTask(${t.id})">
             <div class="chk ${t.done ? "done" : (isFailed ? "failed" : "")}">${t.done ? "✓" : (isFailed ? "✕" : "")}</div>
             <div style="min-width:0;">
@@ -160,6 +207,24 @@ function renderToday() {
           </div>
         </div>
       `}).join("");
+      const recHtml = virtualRecs.map(r => `
+        <div class="task-row" style="opacity:0.85;">
+          <div class="task-left" onclick="completeRecurringForDate(${r.id}, '${pDate}')">
+            <div class="chk"></div>
+            <div style="min-width:0;">
+              <div class="task-name">↻ ${escapeHtml(r.name)}</div>
+              <div class="task-meta">
+                ${r.time ? `<span class="tag-pill">${r.time}</span>` : ""}
+                <span>+${r.pts || 3} б. · регулярное</span>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex; gap:5px;">
+            <button class="mini-icon" onclick="openRecurringModal(${r.id})" title="Редактировать">✎</button>
+            <button class="mini-icon" onclick="skipRecurringForDate(${r.id}, '${pDate}')" title="Пропустить на этот день">✕</button>
+          </div>
+        </div>`).join("");
+      listEl.innerHTML = explicitHtml + recHtml;
     }
   }
 
@@ -271,6 +336,7 @@ function postponeTask(id) {
     t.postpones = curPostpones + 1;
     t.date = addDaysToStr(t.date || (typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr()), 1);
     saveState(); renderToday();
+    if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
     showToast(`Перенесено на завтра (переносов: ${t.postpones})`);
     return;
   }
@@ -580,7 +646,7 @@ function claimBudgetBonus() {
   window.toggleSingleFocusMode = function() {
     singleFocusMode = !singleFocusMode;
     if (singleFocusMode) {
-      const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
+      const td = typeof getPlannerDate === "function" ? getPlannerDate() : (typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr());
       const todayTasks = state.tasks.filter(t => t.date === td);
       pickRandomNonMedTask(todayTasks);
     }
@@ -640,6 +706,7 @@ function claimBudgetBonus() {
     _tSwipeY = e.changedTouches[0].clientY;
   };
   window.tTouchEnd = function(e, id) {
+    if (window._taskDragActive) return;
     if (!e.changedTouches || !e.changedTouches.length) return;
     const dx = e.changedTouches[0].clientX - _tSwipeX;
     const dy = e.changedTouches[0].clientY - _tSwipeY;
@@ -744,4 +811,130 @@ function claimBudgetBonus() {
     showToast("Дело удалено");
   };
 
+})();
+
+// --- Прямое перетаскивание задач в «Плане на сегодня» (touch + mouse для Android WebView) ---
+(function () {
+  let _taskDragBound = false;
+
+  function bindTodayTaskLongPressDrag() {
+    if (_taskDragBound) return;
+    const listEl = document.getElementById("today-list");
+    if (!listEl) return;
+    _taskDragBound = true;
+
+    let holdTimer = null;
+    let draggingRow = null;
+    let startX = 0, startY = 0;
+    let suppressClick = false;
+
+    const cancelHold = () => {
+      if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+    };
+
+    const getPoint = (ev) => {
+      if (ev.touches && ev.touches.length) return { x: ev.touches[0].clientX, y: ev.touches[0].clientY };
+      if (ev.changedTouches && ev.changedTouches.length) return { x: ev.changedTouches[0].clientX, y: ev.changedTouches[0].clientY };
+      return { x: ev.clientX, y: ev.clientY };
+    };
+
+    const startHold = (ev) => {
+      if (ev.type === "mousedown" && ev.button !== 0) return;
+      if (ev.touches && ev.touches.length > 1) return;
+      if (ev.target.closest("button, .chk, input, a")) return;
+      const row = ev.target.closest(".task-row[data-task-id]");
+      if (!row || row.dataset.closed === "1") return;
+
+      const pt = getPoint(ev);
+      startX = pt.x;
+      startY = pt.y;
+      cancelHold();
+
+      holdTimer = setTimeout(() => {
+        holdTimer = null;
+        draggingRow = row;
+        suppressClick = true;
+        window._taskDragActive = true;
+        row.classList.add("task-row-dragging");
+        listEl.classList.add("task-list-dragging");
+        try { if (navigator.vibrate) navigator.vibrate(25); } catch (e) {}
+      }, 300);
+    };
+
+    const onMove = (ev) => {
+      if (!holdTimer && !draggingRow) return;
+      const pt = getPoint(ev);
+      if (holdTimer) {
+        if (Math.hypot(pt.x - startX, pt.y - startY) > 10) {
+          cancelHold();
+        }
+        return;
+      }
+      if (!draggingRow) return;
+      if (ev.cancelable) ev.preventDefault();
+
+      if (pt.y < 90) window.scrollBy(0, -10);
+      else if (pt.y > window.innerHeight - 100) window.scrollBy(0, 10);
+
+      const rows = [...listEl.querySelectorAll('.task-row[data-task-id][data-closed="0"]')]
+        .filter((r) => r !== draggingRow);
+
+      for (const target of rows) {
+        const rect = target.getBoundingClientRect();
+        const midY = rect.top + rect.height / 2;
+        if (pt.y >= rect.top - 8 && pt.y <= rect.bottom + 8) {
+          if (pt.y < midY) {
+            if (target.previousElementSibling !== draggingRow) target.before(draggingRow);
+          } else {
+            if (target.nextElementSibling !== draggingRow) target.after(draggingRow);
+          }
+          break;
+        }
+      }
+    };
+
+    const finishDrag = () => {
+      cancelHold();
+      if (!draggingRow) return;
+      draggingRow.classList.remove("task-row-dragging");
+      listEl.classList.remove("task-list-dragging");
+      draggingRow = null;
+      window._taskDragActive = false;
+
+      const orderedIds = [...listEl.querySelectorAll('.task-row[data-task-id][data-closed="0"]')]
+        .map((r) => r.dataset.taskId);
+      orderedIds.forEach((idStr, idx) => {
+        const t = (state.tasks || []).find((x) => String(x.id) === idStr);
+        if (t) t.sortOrder = idx + 1;
+      });
+      saveState();
+      showToast("Порядок задач сохранён");
+      setTimeout(() => { suppressClick = false; }, 160);
+    };
+
+    listEl.addEventListener("click", (ev) => {
+      if (suppressClick) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        suppressClick = false;
+      }
+    }, true);
+
+    listEl.addEventListener("contextmenu", (ev) => {
+      if (holdTimer || draggingRow) ev.preventDefault();
+    });
+
+    listEl.addEventListener("touchstart", startHold, { passive: true });
+    window.addEventListener("touchmove", onMove, { passive: false });
+    window.addEventListener("touchend", finishDrag, { passive: true });
+    window.addEventListener("touchcancel", finishDrag, { passive: true });
+
+    listEl.addEventListener("mousedown", startHold);
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", finishDrag);
+  }
+
+  if (typeof TodayScreen !== "undefined" && typeof TodayScreen.after === "function") {
+    TodayScreen.after(bindTodayTaskLongPressDrag);
+  }
 })();
