@@ -421,29 +421,6 @@
 
 
 
-  // ---------- 3. CLEAN TODAY PLAN HEADER ----------
-  function fixTodayPlanHeader() {
-    const modeBtn = document.getElementById("mode-pill-btn");
-    const focusBtn = document.getElementById("btn-adhd-focus");
-    if (!modeBtn || !focusBtn) return;
-    const hdr = modeBtn.closest(".card-header");
-    if (!hdr || hdr.dataset.v2105Fixed === "1") return;
-    hdr.dataset.v2105Fixed = "1";
-    const titleEl = hdr.querySelector(".card-title");
-    const btns = [...hdr.querySelectorAll("button")].filter((b) => b.id !== "mode-pill-btn");
-    hdr.className = "today-plan-hdr";
-    hdr.removeAttribute("style");
-    const r1 = document.createElement("div");
-    r1.className = "today-plan-row1";
-    if (titleEl) r1.appendChild(titleEl);
-    r1.appendChild(modeBtn);
-    const r2 = document.createElement("div");
-    r2.className = "today-plan-row2";
-    btns.forEach((b) => r2.appendChild(b));
-    hdr.innerHTML = "";
-    hdr.appendChild(r1);
-    hdr.appendChild(r2);
-  }
 
   // ---------- 4. TOTAL POINTS / FARM HIDING & BUDGET WIDGET DECOUPLING ----------
   function isFarmEnabled() {
@@ -499,7 +476,6 @@
 
   if (window.TodayScreen && typeof TodayScreen.after === "function") {
     TodayScreen.after(function () {
-      fixTodayPlanHeader();
       scrubPointsUI();
     });
   }
@@ -528,7 +504,6 @@
   window.syncEnergySettingsUI = syncEnergySettingsUI;
 
   function initUxEnhancements() {
-    fixTodayPlanHeader();
     if (typeof window.ensureHelperVisibleInHeader === "function") window.ensureHelperVisibleInHeader();
     scrubPointsUI();
     syncModuleVisibility();
