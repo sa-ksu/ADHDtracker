@@ -247,6 +247,7 @@
     base.committedAutoPayouts = [...capSet];
     base.uiPrefs = Object.assign({}, remoteNewer ? (local && local.uiPrefs) : (remote && remote.uiPrefs), remoteNewer ? (remote && remote.uiPrefs) : (local && local.uiPrefs));
     base.energyPrompt = Object.assign({}, remoteNewer ? (local && local.energyPrompt) : (remote && remote.energyPrompt), remoteNewer ? (remote && remote.energyPrompt) : (local && local.energyPrompt));
+    base.helperChats = Object.assign({}, remoteNewer ? (local && local.helperChats) : (remote && remote.helperChats), remoteNewer ? (remote && remote.helperChats) : (local && local.helperChats));
     base._updatedAt = Math.max(localTs || 0, remoteTs || 0);
     return base;
   }

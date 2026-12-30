@@ -21,13 +21,24 @@ function openOrientirsView() {
 }
 
 function toggleAccordion(id) { document.getElementById(id).classList.toggle("acc-collapsed"); }
+let _modalZCounter = 4600;
 function openModal(id) {
   if (typeof window.onBeforeOpenModal === "function") window.onBeforeOpenModal(id);
   const el = document.getElementById(id);
-  if (el) el.classList.add("show");
+  if (el) {
+    _modalZCounter += 2;
+    el.style.zIndex = String(_modalZCounter);
+    el.classList.add("show");
+  }
   if (typeof window.scrubPointsUI === "function") window.scrubPointsUI();
 }
-function closeModal(id) { document.getElementById(id).classList.remove("show"); }
+function closeModal(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.remove("show");
+  el.style.zIndex = "";
+  if (!document.querySelector(".modal-backdrop.show")) _modalZCounter = 4600;
+}
 
 function openSettingsModal(tab = "general") {
   const safeVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };

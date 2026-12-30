@@ -153,6 +153,7 @@ function saveRecurring() {
   const cat = document.getElementById("rec-cat-select").value;
   const days = [...document.querySelectorAll("#rec-dow-grid .dow-btn.selected")].map(el => parseInt(el.dataset.dow));
   if (!days.length) return uiAlert("Выберите хотя бы один день недели.");
+  const time = (document.getElementById("rec-time")?.value || "").trim();
 
   if (cat === "__bundle__" && !editId) {
     const bId = parseInt(document.getElementById("rec-item-select").value);
@@ -162,29 +163,30 @@ function saveRecurring() {
     b.habitIds.forEach(hid => {
       const h = state.habits.find(x => x.id === hid);
       if (h) {
-        state.recurring.push({ id: Date.now() + Math.random(), name: h.name, pts: h.pts, days });
+        state.recurring.push({ id: Date.now() + Math.random(), name: h.name, pts: h.pts, days, time });
         cnt++;
       }
     });
     checkNewDayRollover();
-    saveState(); closeModal("modal-recurring"); renderToday();
-    showToast(`Добавлено ${cnt} отдельных регулярных дел из комплекса «${b.name}»`);
+    saveState(); closeModal("modal-recurring"); renderRecurringList(); renderToday(); renderProgressCalendar();
+    if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+    showToast(`Добавлено ${cnt} регулярных задач из комплекса «${b.name}»`);
     return;
   }
 
   const name = document.getElementById("rec-name").value.trim();
   const pts = parseFloat(document.getElementById("rec-pts").value) || 3;
-  const time = (document.getElementById("rec-time")?.value || "").trim();
   if (!name) return uiAlert("Укажите название задачи.");
 
-  const td = todayStr();
-  const dow = new Date().getDay();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
+  const dow = new Date(td + "T12:00:00").getDay();
   if (editId) {
     const rec = state.recurring.find(x => String(x.id) === String(editId));
     if (rec) {
       rec.name = name;
       rec.pts = pts;
       rec.days = days;
+      rec.time = time;
       const activeToday = Array.isArray(rec.days) && rec.days.includes(dow);
       if (!activeToday) {
         state.tasks = (state.tasks || []).filter(t => !(t.date === td && String(t.recId) === String(rec.id) && !t.done));
@@ -193,16 +195,20 @@ function saveRecurring() {
         (state.tasks || []).forEach(t => {
           if (t.date === td && String(t.recId) === String(rec.id)) {
             found = true;
-            if (!t.done) { t.name = rec.name; t.pts = rec.pts; }
+            if (!t.done) {
+              t.name = rec.name;
+              t.pts = rec.pts;
+              t.time = rec.time;
+            }
           }
         });
         if (!found) {
-          state.tasks.push({ id: Date.now() + Math.random(), recId: rec.id, name: rec.name, pts: rec.pts, done: false, date: td, time: "", highEnergy: false, postpones: 0 });
+          state.tasks.push({ id: Date.now() + Math.random(), recId: rec.id, name: rec.name, pts: rec.pts, done: false, date: td, time: rec.time || "", highEnergy: false, postpones: 0 });
         }
       }
     }
   } else {
-    state.recurring.push({ id: Date.now(), name, pts, days });
+    state.recurring.push({ id: Date.now(), name, pts, days, time });
     checkNewDayRollover();
   }
   saveState();
@@ -210,11 +216,12 @@ function saveRecurring() {
   renderRecurringList();
   renderToday();
   renderProgressCalendar();
+  if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
   showToast("Регулярное расписание сохранено");
 }
 
 function deleteRecurring(id) {
-  const td = todayStr();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
   SyncPolicy.noteDeleted(state, "recurring", id);
   (state.tasks || []).filter(t => t.date === td && t.recId === id && !t.done).forEach(t => SyncPolicy.noteDeleted(state, "tasks", t.id));
   state.recurring = (state.recurring || []).filter(x => x.id !== id);
@@ -223,5 +230,6 @@ function deleteRecurring(id) {
   renderRecurringList();
   renderToday();
   renderProgressCalendar();
-  showToast("Регулярное дело удалено из правил и сегодняшнего списка");
+  if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+  showToast("Регулярная задача удалена");
 }

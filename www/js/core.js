@@ -64,10 +64,23 @@ function getWakeHour() {
   return (!isNaN(h) && h >= 0 && h <= 12) ? h : 6;
 }
 
+function getDayBoundaryHour() {
+  if (state && state.energyPrompt && state.energyPrompt.dayBoundaryHour !== undefined && state.energyPrompt.dayBoundaryHour !== null && state.energyPrompt.dayBoundaryHour !== "") {
+    const bh = parseInt(state.energyPrompt.dayBoundaryHour, 10);
+    if (!isNaN(bh) && bh >= 0 && bh <= 8) return bh;
+  }
+  return getWakeHour();
+}
+
+function isNightOverlapNow() {
+  const bh = getDayBoundaryHour();
+  return bh > 0 && new Date().getHours() < bh;
+}
+
 function logicalTodayStr() {
   const now = new Date();
-  const wakeH = getWakeHour();
-  if (now.getHours() < wakeH) {
+  const bh = getDayBoundaryHour();
+  if (bh > 0 && now.getHours() < bh) {
     return addDaysToStr(todayStr(), -1);
   }
   return todayStr();
@@ -444,6 +457,7 @@ function defaultState() {
     dayTemplates: [],
     helpers: JSON.parse(JSON.stringify(DEFAULT_HELPERS)),
     activeHelperId: "h_alfred",
+    helperChats: {},
     habits: [],
     bundles: [],
     tasks: [],
@@ -798,6 +812,20 @@ function checkNewDayRollover() {
     if (meta) meta.setAttribute("content", cfg.bg);
   }
 
+  const LS_THEME_CACHE_KEY = "t2000_theme_cache_v1";
+
+  function _cacheThemeForBoot(themeName, customCfg) {
+    try {
+      const payload = { theme: themeName || "oatmeal", custom: customCfg || null };
+      localStorage.setItem(LS_THEME_CACHE_KEY, JSON.stringify(payload));
+      const meta = document.getElementById("meta-theme-color");
+      if (meta) {
+        const bg = (customCfg && customCfg.bg) || getComputedStyle(document.documentElement).getPropertyValue("--bg-primary").trim();
+        if (bg) meta.setAttribute("content", bg);
+      }
+    } catch (e) {}
+  }
+
   function _clearCustomCssVars() {
     const root = document.documentElement;
     CUSTOM_VAR_KEYS.forEach(k => root.style.removeProperty(k));
@@ -895,6 +923,7 @@ function checkNewDayRollover() {
       };
       document.documentElement.setAttribute("theme", "custom");
       _applyCustomCssVars(foundCustom);
+      _cacheThemeForBoot("custom", foundCustom);
       const nameInp = document.getElementById("cth-name");
       if (nameInp) nameInp.value = foundCustom.name || "";
       window.syncCustomThemeInputs();
@@ -908,6 +937,7 @@ function checkNewDayRollover() {
       if (!state.customTheme) state.customTheme = { ...CURATED_PRESETS.sand };
       document.documentElement.setAttribute("theme", "custom");
       _applyCustomCssVars(state.customTheme);
+      _cacheThemeForBoot("custom", state.customTheme);
       saveState();
       window.renderThemeGallery();
       window.syncCustomThemeInputs();
@@ -918,6 +948,7 @@ function checkNewDayRollover() {
     const safeTheme = t || "oatmeal";
     if (state) state.theme = safeTheme;
     document.documentElement.setAttribute("theme", safeTheme);
+    _cacheThemeForBoot(safeTheme, null);
     if (typeof saveState === "function" && state) saveState();
     if (typeof window.renderThemeGallery === "function") window.renderThemeGallery();
     setTimeout(syncInputsFromComputedTheme, 40);
@@ -1113,6 +1144,11 @@ function checkNewDayRollover() {
     if (activeCustom) {
       document.documentElement.setAttribute("theme", "custom");
       _applyCustomCssVars(activeCustom);
+      _cacheThemeForBoot("custom", activeCustom);
+    } else if (state.theme === "custom" && state.customTheme) {
+      _cacheThemeForBoot("custom", state.customTheme);
+    } else if (state.theme) {
+      _cacheThemeForBoot(state.theme, null);
     }
     window.renderThemeGallery();
   };
@@ -1497,7 +1533,22 @@ function hideButler() {
   document.getElementById("butler-dock").classList.remove("visible");
 }
 
-function appendButlerChatBubble(role, text) {
+function getActiveHelperChatList() {
+  if (!state) return [];
+  if (!state.helperChats || typeof state.helperChats !== "object") state.helperChats = {};
+  const hid = (typeof getActiveHelper === "function" && getActiveHelper().id) || state.activeHelperId || "h_alfred";
+  if (!Array.isArray(state.helperChats[hid])) state.helperChats[hid] = [];
+  return state.helperChats[hid];
+}
+
+function recordHelperChatMessage(role, text) {
+  if (!text || !state) return;
+  const list = getActiveHelperChatList();
+  list.push({ role: role === "user" ? "user" : "bot", text: String(text), ts: Date.now() });
+  if (list.length > 60) list.splice(0, list.length - 60);
+}
+
+function appendButlerChatBubble(role, text, opts = {}) {
   const log = document.getElementById("bc-chat-log");
   if (!log) return null;
   const div = document.createElement("div");
@@ -1505,7 +1556,39 @@ function appendButlerChatBubble(role, text) {
   div.textContent = text;
   log.appendChild(div);
   log.scrollTop = log.scrollHeight;
+  if (opts && opts.persist) {
+    recordHelperChatMessage(role, text);
+    saveState();
+  }
   return div;
+}
+
+function renderButlerChatHistory() {
+  const h = getActiveHelper();
+  const log = document.getElementById("bc-chat-log");
+  if (!log) return;
+  log.innerHTML = "";
+  const hist = getActiveHelperChatList();
+  if (hist.length) {
+    hist.forEach(m => appendButlerChatBubble(m.role, m.text, { persist: false }));
+  } else {
+    const greeting = typeof window.buildContextualHelperPhrase === "function"
+      ? window.buildContextualHelperPhrase(h)
+      : "Чем помочь сегодня?";
+    const b = appendButlerChatBubble("bot", greeting, { persist: true });
+    if (b) b.id = "bc-reply-box";
+  }
+  log.scrollTop = log.scrollHeight;
+}
+
+function clearButlerChatHistory() {
+  if (!state) return;
+  const hid = (typeof getActiveHelper === "function" && getActiveHelper().id) || state.activeHelperId || "h_alfred";
+  if (!state.helperChats) state.helperChats = {};
+  state.helperChats[hid] = [];
+  saveState();
+  renderButlerChatHistory();
+  showToast("История чата очищена");
 }
 
 function openButlerChat() {
@@ -1514,15 +1597,7 @@ function openButlerChat() {
   if (titleEl) titleEl.textContent = h.name;
   const avEl = document.getElementById("bc-avatar");
   if (avEl) avEl.src = h.avatar || BUNDLED_DATA.assets.alfred;
-  const log = document.getElementById("bc-chat-log");
-  if (log) {
-    log.innerHTML = "";
-    const greeting = typeof window.buildContextualHelperPhrase === "function"
-      ? window.buildContextualHelperPhrase(h)
-      : "Чем помочь сегодня?";
-    const b = appendButlerChatBubble("bot", greeting);
-    if (b) b.id = "bc-reply-box";
-  }
+  renderButlerChatHistory();
   const inp = document.getElementById("bc-user-msg");
   if (inp) inp.value = "";
   openModal("modal-butler-chat");
@@ -1666,9 +1741,9 @@ function processButlerInputOffline() {
   state.points = formatPts(state.points + totalPts);
   const reply = labels.length
     ? (isFarmModeOn() ? `Зафиксировано, ${addr}: ${labels.join(", ")}. Итого +${formatPts(totalPts)} б.` : `Зафиксировано, ${addr}: ${labels.join(", ")}.`)
-    : `Записано, ${addr}, но совпадений с пунктами фарма не нашлось. Попробуй назвать действие короче (например: «зал», «посуда», «мусор», «зубы»).`;
+    : `Совпадений с задачами не найдено, ${addr}. Уточните название действия короче (например: «зал», «посуда», «мусор»).`;
 
-  const rb = document.getElementById("bc-reply-box"); if (rb) rb.textContent = reply; else appendButlerChatBubble("bot", reply);
+  appendButlerChatBubble("bot", reply, { persist: true });
   document.getElementById("bc-user-msg").value = "";
   saveState(); renderAll();
   summonButler(reply);
@@ -1955,9 +2030,16 @@ function renderToday() {
 
   const pTitleEl = document.getElementById("planner-day-title");
   if (pTitleEl) {
-    if (isPlannerToday) pTitleEl.textContent = "План на сегодня";
-    else if (pDate === addDaysToStr(td, 1)) pTitleEl.textContent = "План на завтра";
-    else if (pDate === addDaysToStr(td, -1)) pTitleEl.textContent = "План на вчера";
+    if (isPlannerToday) {
+      const nightOn = typeof isNightOverlapNow === "function" && isNightOverlapNow();
+      if (nightOn) {
+        const bh = String(getDayBoundaryHour()).padStart(2, "0");
+        pTitleEl.textContent = `План за ${fmtDdMm(td)} (до ${bh}:00)`;
+      } else {
+        pTitleEl.textContent = "План на сегодня";
+      }
+    } else if (pDate === addDaysToStr(td, 1)) pTitleEl.textContent = `План на завтра (${fmtDdMm(pDate)})`;
+    else if (pDate === addDaysToStr(td, -1)) pTitleEl.textContent = `План за ${fmtDdMm(pDate)}`;
     else pTitleEl.textContent = `План на ${fmtDdMm(pDate)}`;
   }
 
@@ -2212,6 +2294,49 @@ function onTaskTimeInputChange() {
   if (wrap) wrap.style.display = tVal ? "block" : "none";
 }
 
+let taskEntryMode = "single";
+
+function setTaskEntryMode(mode) {
+  taskEntryMode = mode === "bulk" ? "bulk" : "single";
+  const singlePane = document.getElementById("nt-single-pane");
+  const bulkPane = document.getElementById("nt-bulk-pane");
+  const bSingle = document.getElementById("nt-mode-single");
+  const bBulk = document.getElementById("nt-mode-bulk");
+  const moreBtn = document.getElementById("btn-save-task-more");
+  const saveBtn = document.getElementById("btn-save-task-main");
+  const isEdit = !!(document.getElementById("tsk-edit-id")?.value);
+  if (singlePane) singlePane.style.display = taskEntryMode === "single" ? "block" : "none";
+  if (bulkPane) bulkPane.style.display = taskEntryMode === "bulk" ? "block" : "none";
+  if (bSingle) bSingle.classList.toggle("active", taskEntryMode === "single");
+  if (bBulk) bBulk.classList.toggle("active", taskEntryMode === "bulk");
+  if (moreBtn) moreBtn.style.display = (!isEdit && taskEntryMode === "single") ? "inline-flex" : "none";
+  if (saveBtn) saveBtn.textContent = taskEntryMode === "bulk" ? "Добавить список" : "Сохранить";
+}
+
+function renderTaskQuickDateChips() {
+  const box = document.getElementById("nt-quick-dates");
+  const dateInp = document.getElementById("nt-date");
+  if (!box || !dateInp) return;
+  const lTd = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
+  const calTd = todayStr();
+  const nextD = addDaysToStr(lTd, 1);
+  const curVal = dateInp.value;
+  const chips = [
+    { ds: lTd, label: lTd !== calTd ? `Текущий день (${fmtDdMm(lTd)})` : `Сегодня (${fmtDdMm(lTd)})` },
+    { ds: nextD, label: lTd !== calTd ? `Новый день (${fmtDdMm(nextD)})` : `Завтра (${fmtDdMm(nextD)})` },
+    { ds: "", label: "Без даты (список)" }
+  ];
+  box.innerHTML = chips.map(c => `
+    <button type="button" class="seg-pill ${curVal === c.ds ? "active" : ""}" style="padding:3px 9px; font-size:11px;" onclick="pickTaskQuickDate('${c.ds}')">${c.label}</button>
+  `).join("");
+}
+
+function pickTaskQuickDate(ds) {
+  const dateInp = document.getElementById("nt-date");
+  if (dateInp) dateInp.value = ds;
+  renderTaskQuickDateChips();
+}
+
 function openTaskModal(editId = null, presetName = "", presetPts = 5, presetMeta = null, presetDate = null) {
   window._pendingTaskMeta = presetMeta;
   document.getElementById("tsk-edit-id").value = editId || "";
@@ -2242,17 +2367,70 @@ function openTaskModal(editId = null, presetName = "", presetPts = 5, presetMeta
     document.getElementById("nt-month-day").value = new Date().getDate();
     document.getElementById("nt-high-energy").checked = false;
   }
+  const modeRow = document.getElementById("nt-mode-row");
+  if (modeRow) modeRow.style.display = editId ? "none" : "flex";
+  const bulkTa = document.getElementById("nt-bulk-text");
+  if (bulkTa) bulkTa.value = "";
+  setTaskEntryMode("single");
   onTaskRepeatSelectChange();
   onTaskTimeInputChange();
+  renderTaskQuickDateChips();
   openModal("modal-task");
 }
 
 function saveTask(keepOpen = false) {
   const editId = document.getElementById("tsk-edit-id").value;
-  const name = document.getElementById("nt-name").value.trim();
-  if (!name) return uiAlert("Введите название задачи.");
   const pts = parseFloat(document.getElementById("nt-pts").value) || 3;
   const date = document.getElementById("nt-date").value;
+  const highEnergyChk = document.getElementById("nt-high-energy").checked;
+
+  if (!editId && taskEntryMode === "bulk") {
+    const rawLines = (document.getElementById("nt-bulk-text")?.value || "")
+      .split(/\r?\n/)
+      .map(s => s.replace(/^[-•*\d.)\s]+/, "").trim())
+      .filter(Boolean);
+    if (!rawLines.length) return uiAlert("Введите хотя бы одну задачу (по одной на строку).");
+    const advMin = parseInt(document.getElementById("nt-remind-before")?.value, 10) || 0;
+    let added = 0;
+    rawLines.forEach((line, idx) => {
+      let itemTime = "";
+      let itemName = line;
+      const tm = line.match(/^(\d{1,2}:\d{2})\s*[-—–:]?\s*(.+)$/);
+      if (tm) {
+        const [hh, mm] = tm[1].split(":").map(Number);
+        if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+          itemTime = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+          itemName = tm[2].trim();
+        }
+      }
+      if (!itemName) return;
+      state.tasks.push({
+        id: Date.now() + idx + Math.random(),
+        name: itemName,
+        pts,
+        done: false,
+        date,
+        time: itemTime,
+        remindBefore: itemTime ? advMin : 0,
+        repeat: "none",
+        repeatDom: 1,
+        repeatDow: date ? new Date(date + "T12:00:00").getDay() : new Date().getDay(),
+        highEnergy: highEnergyChk,
+        postpones: 0
+      });
+      added++;
+    });
+    if (!added) return uiAlert("Введите корректные названия задач.");
+    saveState();
+    if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+    renderAll();
+    closeModal("modal-task");
+    showToast(`Добавлено задач: ${added}${date ? " на " + fmtDdMm(date) : ""}`);
+    return;
+  }
+
+  const name = document.getElementById("nt-name").value.trim();
+  if (!name) return uiAlert("Введите название задачи.");
   const time = document.getElementById("nt-time").value;
   const remindBefore = time ? (parseInt(document.getElementById("nt-remind-before")?.value, 10) || 0) : 0;
   const repeat = document.getElementById("nt-repeat").value || "none";
@@ -2973,6 +3151,7 @@ function saveRecurring() {
   const cat = document.getElementById("rec-cat-select").value;
   const days = [...document.querySelectorAll("#rec-dow-grid .dow-btn.selected")].map(el => parseInt(el.dataset.dow));
   if (!days.length) return uiAlert("Выберите хотя бы один день недели.");
+  const time = (document.getElementById("rec-time")?.value || "").trim();
 
   if (cat === "__bundle__" && !editId) {
     const bId = parseInt(document.getElementById("rec-item-select").value);
@@ -2982,29 +3161,30 @@ function saveRecurring() {
     b.habitIds.forEach(hid => {
       const h = state.habits.find(x => x.id === hid);
       if (h) {
-        state.recurring.push({ id: Date.now() + Math.random(), name: h.name, pts: h.pts, days });
+        state.recurring.push({ id: Date.now() + Math.random(), name: h.name, pts: h.pts, days, time });
         cnt++;
       }
     });
     checkNewDayRollover();
-    saveState(); closeModal("modal-recurring"); renderToday();
-    showToast(`Добавлено ${cnt} отдельных регулярных дел из комплекса «${b.name}»`);
+    saveState(); closeModal("modal-recurring"); renderRecurringList(); renderToday(); renderProgressCalendar();
+    if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+    showToast(`Добавлено ${cnt} регулярных задач из комплекса «${b.name}»`);
     return;
   }
 
   const name = document.getElementById("rec-name").value.trim();
   const pts = parseFloat(document.getElementById("rec-pts").value) || 3;
-  const time = (document.getElementById("rec-time")?.value || "").trim();
   if (!name) return uiAlert("Укажите название задачи.");
 
-  const td = todayStr();
-  const dow = new Date().getDay();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
+  const dow = new Date(td + "T12:00:00").getDay();
   if (editId) {
     const rec = state.recurring.find(x => String(x.id) === String(editId));
     if (rec) {
       rec.name = name;
       rec.pts = pts;
       rec.days = days;
+      rec.time = time;
       const activeToday = Array.isArray(rec.days) && rec.days.includes(dow);
       if (!activeToday) {
         state.tasks = (state.tasks || []).filter(t => !(t.date === td && String(t.recId) === String(rec.id) && !t.done));
@@ -3013,16 +3193,20 @@ function saveRecurring() {
         (state.tasks || []).forEach(t => {
           if (t.date === td && String(t.recId) === String(rec.id)) {
             found = true;
-            if (!t.done) { t.name = rec.name; t.pts = rec.pts; }
+            if (!t.done) {
+              t.name = rec.name;
+              t.pts = rec.pts;
+              t.time = rec.time;
+            }
           }
         });
         if (!found) {
-          state.tasks.push({ id: Date.now() + Math.random(), recId: rec.id, name: rec.name, pts: rec.pts, done: false, date: td, time: "", highEnergy: false, postpones: 0 });
+          state.tasks.push({ id: Date.now() + Math.random(), recId: rec.id, name: rec.name, pts: rec.pts, done: false, date: td, time: rec.time || "", highEnergy: false, postpones: 0 });
         }
       }
     }
   } else {
-    state.recurring.push({ id: Date.now(), name, pts, days });
+    state.recurring.push({ id: Date.now(), name, pts, days, time });
     checkNewDayRollover();
   }
   saveState();
@@ -3030,11 +3214,12 @@ function saveRecurring() {
   renderRecurringList();
   renderToday();
   renderProgressCalendar();
+  if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
   showToast("Регулярное расписание сохранено");
 }
 
 function deleteRecurring(id) {
-  const td = todayStr();
+  const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
   SyncPolicy.noteDeleted(state, "recurring", id);
   (state.tasks || []).filter(t => t.date === td && t.recId === id && !t.done).forEach(t => SyncPolicy.noteDeleted(state, "tasks", t.id));
   state.recurring = (state.recurring || []).filter(x => x.id !== id);
@@ -3043,7 +3228,8 @@ function deleteRecurring(id) {
   renderRecurringList();
   renderToday();
   renderProgressCalendar();
-  showToast("Регулярное дело удалено из правил и сегодняшнего списка");
+  if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+  showToast("Регулярная задача удалена");
 }
 
 // ==================== 8. PROGRESS CALENDAR (FUTURE SCHEDULE + PAST DONE/MISSED REPORT) ====================
@@ -3469,10 +3655,14 @@ function renderWeeklyStats() {
   }, { passive: true });
   document.addEventListener("click", (e) => {
     if (!selectedCalDay) return;
+    // If innerHTML re-render inside the calendar detached e.target before bubble, do NOT close!
+    if (!e.target || !document.contains(e.target)) return;
     if (Math.hypot(e.clientX - _calTapStartX, e.clientY - _calTapStartY) > 10) return;
     if (document.querySelector(".modal-backdrop.show")) return;
     const calCard = document.getElementById("acc-progress-cal");
-    if (calCard && !calCard.contains(e.target)) {
+    if (!calCard) return;
+    if (typeof e.composedPath === "function" && e.composedPath().includes(calCard)) return;
+    if (!calCard.contains(e.target)) {
       selectedCalDay = null;
       const det = document.getElementById("calendar-day-detail");
       if (det) { det.innerHTML = ""; det.style.display = "none"; }
@@ -8316,7 +8506,7 @@ function deleteMedication(id) {
 }
 
 function renderDoctorsAndMeds() {
-  const schemeNames = { daily: "ежедневно", eod: "через день", alt_dose: "чередование доз", weekdays: "по дням недели" };
+  const schemeNames = { daily: "ежедневно", eod: "через день", alt_dose: "чередование доз", weekdays: "по дням недели", monthly_dates: "по датам" };
   const medBox = document.getElementById("medications-list");
   medBox.innerHTML = (state.medications || []).map(m => `
     <div class="sub-card" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
@@ -8326,7 +8516,10 @@ function renderDoctorsAndMeds() {
           Курс: с ${m.startDate || todayStr()} (${m.durationDays || 14} дн., ${schemeNames[m.scheme || "daily"]}) · ${m.slots.map(s => `${s.label} ${s.time}`).join(", ")}
         </div>
       </div>
-      <button class="mini-icon" onclick="deleteMedication(${m.id})">✕</button>
+      <div style="display:flex; gap:4px; flex-shrink:0;">
+        <button type="button" class="mini-icon" onclick="openMedModal(${m.id})" title="Редактировать график">✎</button>
+        <button type="button" class="mini-icon" onclick="deleteMedication(${m.id})" title="Удалить">✕</button>
+      </div>
     </div>
   `).join("");
 
@@ -8572,20 +8765,59 @@ async function deleteDoctor(id) {
     if (sc === "monthly_dates") renderMedCalendarPicker();
   };
 
-  window.openMedModal = function() {
-    document.getElementById("med-name").value = "";
-    document.getElementById("med-start").value = todayStr();
-    document.getElementById("med-days").value = 30;
-    document.getElementById("med-scheme").value = "monthly_dates";
-    document.getElementById("med-dose-a").value = "";
-    document.getElementById("med-dose-b").value = "";
+  window.openMedModal = function(editId = null) {
+    const editInp = document.getElementById("med-edit-id");
+    const titleEl = document.getElementById("med-modal-title");
+    const saveBtn = document.getElementById("med-save-btn");
+    const existing = editId ? (state.medications || []).find(m => String(m.id) === String(editId)) : null;
+
+    if (editInp) editInp.value = existing ? String(existing.id) : "";
+    if (titleEl) titleEl.textContent = existing ? "Редактировать график приёма" : "Лекарство и схема приёма";
+    if (saveBtn) saveBtn.textContent = existing ? "Сохранить изменения" : "Сохранить препарат";
+
+    document.getElementById("med-name").value = existing ? (existing.name || "") : "";
+    document.getElementById("med-meal").value = existing ? (existing.meal || "После еды") : "После еды";
+    document.getElementById("med-start").value = existing ? (existing.startDate || todayStr()) : todayStr();
+    document.getElementById("med-days").value = existing ? (existing.durationDays || 30) : 30;
+    document.getElementById("med-scheme").value = existing ? (existing.scheme || "monthly_dates") : "monthly_dates";
+    document.getElementById("med-dose-a").value = existing ? (existing.doseA || "") : "";
+    document.getElementById("med-dose-b").value = existing ? (existing.doseB || "") : "";
+
+    const allowedWds = new Set(existing && Array.isArray(existing.weekdays) ? existing.weekdays : [1, 3, 5]);
+    document.querySelectorAll(".med-wd").forEach(el => {
+      el.checked = allowedWds.has(parseInt(el.value, 10));
+    });
+
+    const slots = existing && Array.isArray(existing.slots) ? existing.slots : [{ label: "Утро", time: "09:00" }];
+    const sMorn = slots.find(s => s.label === "Утро");
+    const sDay = slots.find(s => s.label === "День");
+    const sEve = slots.find(s => s.label === "Вечер");
+    document.getElementById("med-t-morn").checked = !!sMorn;
+    document.getElementById("med-time-morn").value = (sMorn && sMorn.time) || "09:00";
+    document.getElementById("med-t-day").checked = !!sDay;
+    document.getElementById("med-time-day").value = (sDay && sDay.time) || "14:00";
+    document.getElementById("med-t-eve").checked = !!sEve;
+    document.getElementById("med-time-eve").value = (sEve && sEve.time) || "21:00";
+
     const ptsChk = document.getElementById("med-pts-enabled");
     const ptsWrap = document.getElementById("med-pts-val-wrap");
-    if (ptsChk) ptsChk.checked = false;
-    if (ptsWrap) ptsWrap.style.display = "none";
-    medCalYear = new Date().getFullYear();
-    medCalMonth = new Date().getMonth();
-    medPickedDates = new Set([todayStr()]);
+    const ptsVal = document.getElementById("med-pts-val");
+    const hasPts = existing && (parseFloat(existing.pts) || 0) > 0;
+    if (ptsChk) ptsChk.checked = !!hasPts;
+    if (ptsWrap) ptsWrap.style.display = hasPts ? "block" : "none";
+    if (ptsVal) ptsVal.value = hasPts ? String(existing.pts) : "2";
+
+    if (existing && Array.isArray(existing.customDates) && existing.customDates.length) {
+      medPickedDates = new Set(existing.customDates);
+      const [cy, cm] = existing.customDates[0].split("-").map(Number);
+      medCalYear = cy || new Date().getFullYear();
+      medCalMonth = (cm ? cm - 1 : new Date().getMonth());
+    } else {
+      medCalYear = new Date().getFullYear();
+      medCalMonth = new Date().getMonth();
+      medPickedDates = new Set([todayStr()]);
+    }
+
     onMedSchemeChange();
     openModal("modal-med");
   };
@@ -8619,6 +8851,7 @@ async function deleteDoctor(id) {
   };
 
   window.saveMedication = function() {
+    const editId = document.getElementById("med-edit-id")?.value || "";
     const name = document.getElementById("med-name").value.trim();
     if (!name) return uiAlert("Введите название препарата.");
     const meal = document.getElementById("med-meal").value;
@@ -8642,13 +8875,40 @@ async function deleteDoctor(id) {
     const awardPts = !!document.getElementById("med-pts-enabled")?.checked;
     const ptsPerDose = awardPts ? Math.max(0, parseFloat(document.getElementById("med-pts-val")?.value) || 1) : 0;
 
-    state.medications.push({
-      id: Date.now(), name, meal, startDate, durationDays: scheme === "monthly_dates" ? customDates.length : durationDays,
-      scheme, doseA, doseB, weekdays, customDates, slots, pts: ptsPerDose
-    });
+    const payload = {
+      name,
+      meal,
+      startDate,
+      durationDays: scheme === "monthly_dates" ? customDates.length : durationDays,
+      scheme,
+      doseA,
+      doseB,
+      weekdays,
+      customDates,
+      slots,
+      pts: ptsPerDose
+    };
+
+    if (editId) {
+      const existing = (state.medications || []).find(m => String(m.id) === String(editId));
+      if (existing) {
+        Object.assign(existing, payload);
+        // Remove stale unfinished tasks for this medication so new times/dates regenerate cleanly
+        const prefix = `${existing.id}_`;
+        state.tasks = (state.tasks || []).filter(t => !(t.medKey && t.medKey.startsWith(prefix) && !t.done));
+      }
+    } else {
+      state.medications.push({ id: Date.now(), ...payload });
+    }
+
     checkNewDayRollover();
-    saveState(); closeModal("modal-med"); renderDoctorsAndMeds(); renderToday();
-    showToast(`График «${name}» добавлен`);
+    saveState();
+    closeModal("modal-med");
+    renderDoctorsAndMeds();
+    renderToday();
+    renderProgressCalendar();
+    if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+    showToast(editId ? `График «${name}» обновлён` : `График «${name}» добавлен`);
   };
 
 
@@ -10499,13 +10759,24 @@ function openOrientirsView() {
 }
 
 function toggleAccordion(id) { document.getElementById(id).classList.toggle("acc-collapsed"); }
+let _modalZCounter = 4600;
 function openModal(id) {
   if (typeof window.onBeforeOpenModal === "function") window.onBeforeOpenModal(id);
   const el = document.getElementById(id);
-  if (el) el.classList.add("show");
+  if (el) {
+    _modalZCounter += 2;
+    el.style.zIndex = String(_modalZCounter);
+    el.classList.add("show");
+  }
   if (typeof window.scrubPointsUI === "function") window.scrubPointsUI();
 }
-function closeModal(id) { document.getElementById(id).classList.remove("show"); }
+function closeModal(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.remove("show");
+  el.style.zIndex = "";
+  if (!document.querySelector(".modal-backdrop.show")) _modalZCounter = 4600;
+}
 
 function openSettingsModal(tab = "general") {
   const safeVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
@@ -12147,7 +12418,9 @@ function checkPartnerPmsNotice() {
 
 async function bootstrapBaseApp() {
   await initDB();
+  if (typeof window.setBootProgress === "function") window.setBootProgress(42);
   let loaded = await loadStateFromDB();
+  if (typeof window.setBootProgress === "function") window.setBootProgress(62);
   if (!loaded) {
     try {
       const rawLS = localStorage.getItem(LS_BACKUP_KEY);

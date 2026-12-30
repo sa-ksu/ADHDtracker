@@ -2050,3 +2050,63 @@ body.no-budget-widget .today-ring-grid-single { grid-template-columns:1fr !impor
   user-select: none;
   flex-shrink: 0;
 }
+
+/* ==================== V2.13.6: ЭКРАН ЗАГРУЗКИ С КОТИКОМ И ПОРЯДОК МОДАЛОК ==================== */
+.ui-dialog-backdrop {
+  z-index: 9999 !important;
+}
+.boot-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 9990;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.2s ease;
+}
+.boot-loader.fade-out {
+  opacity: 0;
+  pointer-events: none;
+}
+.boot-loader-inner {
+  width: min(260px, 76vw);
+  text-align: center;
+}
+.boot-loader-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  margin-bottom: 26px;
+  color: var(--text-primary);
+}
+.boot-track-wrap {
+  position: relative;
+  padding-top: 22px;
+}
+.boot-cat-runner {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  color: var(--accent-soft, var(--accent-btn));
+  transition: left 0.22s ease-out;
+  animation: bootCatBob 0.36s ease-in-out infinite alternate;
+}
+@keyframes bootCatBob {
+  from { transform: translateX(-50%) translateY(0px) rotate(-3deg); }
+  to   { transform: translateX(-50%) translateY(-3px) rotate(3deg); }
+}
+.boot-progress-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--border-color);
+  overflow: hidden;
+}
+.boot-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent-btn);
+  transition: width 0.22s ease-out;
+}

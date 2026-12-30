@@ -571,7 +571,9 @@ function checkPartnerPmsNotice() {
 
 async function bootstrapBaseApp() {
   await initDB();
+  if (typeof window.setBootProgress === "function") window.setBootProgress(42);
   let loaded = await loadStateFromDB();
+  if (typeof window.setBootProgress === "function") window.setBootProgress(62);
   if (!loaded) {
     try {
       const rawLS = localStorage.getItem(LS_BACKUP_KEY);

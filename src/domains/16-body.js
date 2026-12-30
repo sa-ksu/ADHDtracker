@@ -702,7 +702,7 @@ function deleteMedication(id) {
 }
 
 function renderDoctorsAndMeds() {
-  const schemeNames = { daily: "ежедневно", eod: "через день", alt_dose: "чередование доз", weekdays: "по дням недели" };
+  const schemeNames = { daily: "ежедневно", eod: "через день", alt_dose: "чередование доз", weekdays: "по дням недели", monthly_dates: "по датам" };
   const medBox = document.getElementById("medications-list");
   medBox.innerHTML = (state.medications || []).map(m => `
     <div class="sub-card" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
@@ -712,7 +712,10 @@ function renderDoctorsAndMeds() {
           Курс: с ${m.startDate || todayStr()} (${m.durationDays || 14} дн., ${schemeNames[m.scheme || "daily"]}) · ${m.slots.map(s => `${s.label} ${s.time}`).join(", ")}
         </div>
       </div>
-      <button class="mini-icon" onclick="deleteMedication(${m.id})">✕</button>
+      <div style="display:flex; gap:4px; flex-shrink:0;">
+        <button type="button" class="mini-icon" onclick="openMedModal(${m.id})" title="Редактировать график">✎</button>
+        <button type="button" class="mini-icon" onclick="deleteMedication(${m.id})" title="Удалить">✕</button>
+      </div>
     </div>
   `).join("");
 
@@ -958,20 +961,59 @@ async function deleteDoctor(id) {
     if (sc === "monthly_dates") renderMedCalendarPicker();
   };
 
-  window.openMedModal = function() {
-    document.getElementById("med-name").value = "";
-    document.getElementById("med-start").value = todayStr();
-    document.getElementById("med-days").value = 30;
-    document.getElementById("med-scheme").value = "monthly_dates";
-    document.getElementById("med-dose-a").value = "";
-    document.getElementById("med-dose-b").value = "";
+  window.openMedModal = function(editId = null) {
+    const editInp = document.getElementById("med-edit-id");
+    const titleEl = document.getElementById("med-modal-title");
+    const saveBtn = document.getElementById("med-save-btn");
+    const existing = editId ? (state.medications || []).find(m => String(m.id) === String(editId)) : null;
+
+    if (editInp) editInp.value = existing ? String(existing.id) : "";
+    if (titleEl) titleEl.textContent = existing ? "Редактировать график приёма" : "Лекарство и схема приёма";
+    if (saveBtn) saveBtn.textContent = existing ? "Сохранить изменения" : "Сохранить препарат";
+
+    document.getElementById("med-name").value = existing ? (existing.name || "") : "";
+    document.getElementById("med-meal").value = existing ? (existing.meal || "После еды") : "После еды";
+    document.getElementById("med-start").value = existing ? (existing.startDate || todayStr()) : todayStr();
+    document.getElementById("med-days").value = existing ? (existing.durationDays || 30) : 30;
+    document.getElementById("med-scheme").value = existing ? (existing.scheme || "monthly_dates") : "monthly_dates";
+    document.getElementById("med-dose-a").value = existing ? (existing.doseA || "") : "";
+    document.getElementById("med-dose-b").value = existing ? (existing.doseB || "") : "";
+
+    const allowedWds = new Set(existing && Array.isArray(existing.weekdays) ? existing.weekdays : [1, 3, 5]);
+    document.querySelectorAll(".med-wd").forEach(el => {
+      el.checked = allowedWds.has(parseInt(el.value, 10));
+    });
+
+    const slots = existing && Array.isArray(existing.slots) ? existing.slots : [{ label: "Утро", time: "09:00" }];
+    const sMorn = slots.find(s => s.label === "Утро");
+    const sDay = slots.find(s => s.label === "День");
+    const sEve = slots.find(s => s.label === "Вечер");
+    document.getElementById("med-t-morn").checked = !!sMorn;
+    document.getElementById("med-time-morn").value = (sMorn && sMorn.time) || "09:00";
+    document.getElementById("med-t-day").checked = !!sDay;
+    document.getElementById("med-time-day").value = (sDay && sDay.time) || "14:00";
+    document.getElementById("med-t-eve").checked = !!sEve;
+    document.getElementById("med-time-eve").value = (sEve && sEve.time) || "21:00";
+
     const ptsChk = document.getElementById("med-pts-enabled");
     const ptsWrap = document.getElementById("med-pts-val-wrap");
-    if (ptsChk) ptsChk.checked = false;
-    if (ptsWrap) ptsWrap.style.display = "none";
-    medCalYear = new Date().getFullYear();
-    medCalMonth = new Date().getMonth();
-    medPickedDates = new Set([todayStr()]);
+    const ptsVal = document.getElementById("med-pts-val");
+    const hasPts = existing && (parseFloat(existing.pts) || 0) > 0;
+    if (ptsChk) ptsChk.checked = !!hasPts;
+    if (ptsWrap) ptsWrap.style.display = hasPts ? "block" : "none";
+    if (ptsVal) ptsVal.value = hasPts ? String(existing.pts) : "2";
+
+    if (existing && Array.isArray(existing.customDates) && existing.customDates.length) {
+      medPickedDates = new Set(existing.customDates);
+      const [cy, cm] = existing.customDates[0].split("-").map(Number);
+      medCalYear = cy || new Date().getFullYear();
+      medCalMonth = (cm ? cm - 1 : new Date().getMonth());
+    } else {
+      medCalYear = new Date().getFullYear();
+      medCalMonth = new Date().getMonth();
+      medPickedDates = new Set([todayStr()]);
+    }
+
     onMedSchemeChange();
     openModal("modal-med");
   };
@@ -1005,6 +1047,7 @@ async function deleteDoctor(id) {
   };
 
   window.saveMedication = function() {
+    const editId = document.getElementById("med-edit-id")?.value || "";
     const name = document.getElementById("med-name").value.trim();
     if (!name) return uiAlert("Введите название препарата.");
     const meal = document.getElementById("med-meal").value;
@@ -1028,13 +1071,40 @@ async function deleteDoctor(id) {
     const awardPts = !!document.getElementById("med-pts-enabled")?.checked;
     const ptsPerDose = awardPts ? Math.max(0, parseFloat(document.getElementById("med-pts-val")?.value) || 1) : 0;
 
-    state.medications.push({
-      id: Date.now(), name, meal, startDate, durationDays: scheme === "monthly_dates" ? customDates.length : durationDays,
-      scheme, doseA, doseB, weekdays, customDates, slots, pts: ptsPerDose
-    });
+    const payload = {
+      name,
+      meal,
+      startDate,
+      durationDays: scheme === "monthly_dates" ? customDates.length : durationDays,
+      scheme,
+      doseA,
+      doseB,
+      weekdays,
+      customDates,
+      slots,
+      pts: ptsPerDose
+    };
+
+    if (editId) {
+      const existing = (state.medications || []).find(m => String(m.id) === String(editId));
+      if (existing) {
+        Object.assign(existing, payload);
+        // Remove stale unfinished tasks for this medication so new times/dates regenerate cleanly
+        const prefix = `${existing.id}_`;
+        state.tasks = (state.tasks || []).filter(t => !(t.medKey && t.medKey.startsWith(prefix) && !t.done));
+      }
+    } else {
+      state.medications.push({ id: Date.now(), ...payload });
+    }
+
     checkNewDayRollover();
-    saveState(); closeModal("modal-med"); renderDoctorsAndMeds(); renderToday();
-    showToast(`График «${name}» добавлен`);
+    saveState();
+    closeModal("modal-med");
+    renderDoctorsAndMeds();
+    renderToday();
+    renderProgressCalendar();
+    if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+    showToast(editId ? `График «${name}» обновлён` : `График «${name}» добавлен`);
   };
 
 

@@ -153,6 +153,7 @@ function defaultState() {
     dayTemplates: [],
     helpers: JSON.parse(JSON.stringify(DEFAULT_HELPERS)),
     activeHelperId: "h_alfred",
+    helperChats: {},
     habits: [],
     bundles: [],
     tasks: [],

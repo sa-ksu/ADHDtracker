@@ -15,8 +15,51 @@
   <link id="pwa-apple-icon" rel="apple-touch-icon" href="">
   <link rel="stylesheet" href="css/app.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    (function(){
+      try {
+        var raw = localStorage.getItem("t2000_theme_cache_v1");
+        if (!raw) return;
+        var c = JSON.parse(raw);
+        if (!c || !c.theme) return;
+        var root = document.documentElement;
+        root.setAttribute("theme", c.theme);
+        if (c.theme === "custom" && c.custom && c.custom.bg) {
+          var cfg = c.custom;
+          root.style.setProperty("--bg-primary", cfg.bg);
+          root.style.setProperty("--bg-secondary", cfg.card || cfg.bg);
+          root.style.setProperty("--bg-card", cfg.card || cfg.bg);
+          root.style.setProperty("--bg-card-solid", cfg.card || cfg.bg);
+          root.style.setProperty("--bg-input", cfg.input || cfg.bg);
+          root.style.setProperty("--nav-bg", cfg.bg);
+          root.style.setProperty("--accent-btn", cfg.btn || "#7a6652");
+          root.style.setProperty("--accent-soft", cfg.shift || cfg.btn || "#7a6652");
+          root.style.setProperty("--text-primary", cfg.text || "#eceef2");
+          var m = document.getElementById("meta-theme-color");
+          if (m) m.setAttribute("content", cfg.bg);
+        }
+      } catch(e){}
+    })();
+  </script>
 </head>
 <body>
+<div id="boot-loader" class="boot-loader">
+  <div class="boot-loader-inner">
+    <div class="boot-loader-title">Трекер2000</div>
+    <div class="boot-track-wrap">
+      <div id="boot-cat-runner" class="boot-cat-runner" style="left:12%;">
+        <svg viewBox="0 0 44 26" width="34" height="20" fill="currentColor" aria-hidden="true">
+          <path d="M5 12 C2 9, 2 4, 6 4 C8 4, 8 7, 7 9 C11 10, 16 11, 22 10 C25 9, 28 7, 31 6 L32 2 L35 5 L38 2 L39 7 C42 8, 43 11, 41 13 C39 15, 36 15, 34 14 L31 16 L34 22 L31 23 L27 17 L18 17 L13 23 L10 22 L14 16 L9 21 L7 19 L11 14 C8 14, 6 13, 5 12 Z"/>
+        </svg>
+      </div>
+      <div class="boot-progress-track">
+        <div id="boot-progress-fill" class="boot-progress-fill" style="width:12%;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>setTimeout(function(){var el=document.getElementById("boot-loader");if(el&&el.dataset.hidden!=="1"){el.style.display="none";}},4500);</script>
+
 <div class="top-safe-shield" aria-hidden="true"></div>
 
 <div class="app-shell">
@@ -1117,7 +1160,7 @@
       <div class="sub-card" style="margin-bottom:12px; padding:9px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <div style="min-width:0; flex:1;">
           <div style="font-weight:700; font-size:12.5px; display:flex; align-items:center; gap:6px;"><span>Обновление приложения</span><span class="inline-alert-dot" id="update-card-dot"></span></div>
-          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.13.5</div>
+          <div id="app-update-status" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Версия v2.13.6</div>
         </div>
         <button type="button" class="btn btn-ghost btn-pill" onclick="checkForAppUpdate(true)">Проверить</button>
       </div>
@@ -1280,11 +1323,19 @@
         <input type="checkbox" id="chk-energy-prompt" checked onchange="updateEnergyPromptPrefs()">
       </div>
       <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-        <span style="font-size:11.5px; color:var(--text-muted);">Начало дня (час):</span>
+        <span style="font-size:11.5px; color:var(--text-muted);">Утренний опрос (с часа):</span>
         <select id="sel-energy-wake-hour" class="select" style="width:auto; margin:0; padding:4px 8px; font-size:12px;" onchange="updateEnergyPromptPrefs()">
           <option value="4">с 04:00</option><option value="5">с 05:00</option><option value="6" selected>с 06:00</option>
           <option value="7">с 07:00</option><option value="8">с 08:00</option><option value="9">с 09:00</option>
           <option value="10">с 10:00</option><option value="11">с 11:00</option><option value="12">с 12:00</option>
+        </select>
+      </div>
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:8px;">
+        <span style="font-size:11.5px; color:var(--text-muted);">Граница смены дня (отбой):</span>
+        <select id="sel-day-boundary-hour" class="select" style="width:auto; margin:0; padding:4px 8px; font-size:12px;" onchange="updateEnergyPromptPrefs()">
+          <option value="0">00:00 (полночь)</option><option value="1">до 01:00</option><option value="2">до 02:00</option>
+          <option value="3">до 03:00</option><option value="4">до 04:00</option><option value="5" selected>до 05:00</option>
+          <option value="6">до 06:00</option><option value="7">до 07:00</option><option value="8">до 08:00</option>
         </select>
       </div>
     </div>
@@ -1480,7 +1531,10 @@
         <img id="bc-avatar" src="" alt="" style="width:30px; height:30px; border-radius:50%; object-fit:cover; border:1px solid var(--border-strong); flex-shrink:0;">
         <span id="bc-title" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Помощник</span>
       </div>
-      <button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-butler-chat')">✕</button>
+      <div style="display:flex; gap:6px; align-items:center; flex-shrink:0;">
+        <button type="button" class="btn btn-ghost btn-pill" style="font-size:11px; padding:4px 9px;" onclick="clearButlerChatHistory()" title="Очистить историю">Очистить</button>
+        <button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-butler-chat')">✕</button>
+      </div>
     </div>
     <div class="bc-chat-log" id="bc-chat-log">
       <div class="bc-msg bc-msg-bot" id="bc-reply-box"></div>
@@ -1587,14 +1641,32 @@
 
 <!-- Создание / редактирование задачи -->
 <div class="modal-backdrop" id="modal-task">
-  <div class="modal-sheet">
-    <div class="modal-title"><span id="tsk-modal-title">Новая задача</span><button class="btn btn-ghost btn-pill" onclick="closeModal('modal-task')">✕</button></div>
+  <div class="modal-sheet" style="min-height:62vh;">
+    <div class="modal-title">
+      <span id="tsk-modal-title">Новая задача</span>
+      <button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-task')">✕</button>
+    </div>
     <input type="hidden" id="tsk-edit-id">
-    <label class="label">Название задачи</label>
-    <input type="text" id="nt-name" class="input" placeholder="Название задачи">
+    <div class="pill-row" id="nt-mode-row" style="margin-bottom:10px;">
+      <button type="button" class="seg-pill active" id="nt-mode-single" onclick="setTaskEntryMode('single')">Одна</button>
+      <button type="button" class="seg-pill" id="nt-mode-bulk" onclick="setTaskEntryMode('bulk')">Списком</button>
+    </div>
+
+    <div id="nt-single-pane">
+      <label class="label">Название задачи</label>
+      <input type="text" id="nt-name" class="input" placeholder="Название задачи">
+    </div>
+
+    <div id="nt-bulk-pane" style="display:none;">
+      <label class="label">Список задач (по одной на строку; можно начинать со времени, например 14:00 Врач)</label>
+      <textarea id="nt-bulk-text" class="textarea" rows="5" style="margin-bottom:10px;" placeholder="10:00 Позвонить в клинику&#10;14:30 Забрать посылку&#10;Разобрать документы"></textarea>
+    </div>
+
+    <div id="nt-quick-dates" class="pill-row" style="margin-bottom:8px;"></div>
+
     <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px;">
       <div id="nt-pts-wrap"><label class="label">Баллы</label><input type="number" step="any" id="nt-pts" class="input" value="5"></div>
-      <div><label class="label">Дата (пусто=список)</label><input type="date" id="nt-date" class="input"></div>
+      <div><label class="label">Дата</label><input type="date" id="nt-date" class="input" onchange="renderTaskQuickDateChips()"></div>
       <div><label class="label">Время (необяз.)</label><input type="time" id="nt-time" class="input" oninput="onTaskTimeInputChange()" onchange="onTaskTimeInputChange()"></div>
     </div>
     <div id="nt-remind-wrap" style="display:none;">
@@ -1630,8 +1702,8 @@
     </label>
     <div style="display:flex; gap:8px;">
       <button type="button" class="btn btn-danger" id="btn-del-task" style="display:none; width:auto; padding:0 14px;" onclick="deleteTaskFromModal()">Удалить</button>
-      <button type="button" class="btn btn-ghost" id="btn-save-task-more" style="flex:1;" onclick="saveTask(true)">Сохранить и ещё</button>
-      <button type="button" class="btn" style="flex:1;" onclick="saveTask(false)">Сохранить</button>
+      <button type="button" class="btn btn-ghost" id="btn-save-task-more" style="flex:1;" onclick="saveTask(true)">+ Новая</button>
+      <button type="button" class="btn" id="btn-save-task-main" style="flex:1;" onclick="saveTask(false)">Сохранить</button>
     </div>
   </div>
 </div>
@@ -2063,7 +2135,8 @@
 <!-- Лекарство и график приёма -->
 <div class="modal-backdrop" id="modal-med">
   <div class="modal-sheet">
-    <div class="modal-title"><span>Лекарство и схема приёма</span><button class="btn btn-ghost btn-pill" onclick="closeModal('modal-med')">✕</button></div>
+    <div class="modal-title"><span id="med-modal-title">Лекарство и схема приёма</span><button type="button" class="btn btn-ghost btn-pill" onclick="closeModal('modal-med')">✕</button></div>
+    <input type="hidden" id="med-edit-id">
     <label class="label">Название препарата / процедуры</label>
     <input type="text" id="med-name" class="input" placeholder="Например: Магний B6, Железо или Укол">
     <label class="label">Привязка к еде</label>
@@ -2147,7 +2220,7 @@
       </div>
     </div>
 
-    <button class="btn" onclick="saveMedication()">Сохранить препарат</button>
+    <button type="button" id="med-save-btn" class="btn" onclick="saveMedication()">Сохранить препарат</button>
   </div>
 </div>
 

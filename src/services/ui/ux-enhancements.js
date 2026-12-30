@@ -34,18 +34,26 @@
     const prefs = ensureEnergyPrefs();
     const chk = document.getElementById("chk-energy-prompt");
     const sel = document.getElementById("sel-energy-wake-hour");
+    const bSel = document.getElementById("sel-day-boundary-hour");
     if (chk) chk.checked = !!prefs.enabled;
     if (sel) sel.value = String(prefs.wakeHour || 6);
+    if (bSel) {
+      const bh = prefs.dayBoundaryHour !== undefined && prefs.dayBoundaryHour !== null ? prefs.dayBoundaryHour : (prefs.wakeHour || 5);
+      bSel.value = String(Math.min(8, Math.max(0, parseInt(bh, 10) || 0)));
+    }
   }
 
   window.updateEnergyPromptPrefs = function() {
     const prefs = ensureEnergyPrefs();
     const chk = document.getElementById("chk-energy-prompt");
     const sel = document.getElementById("sel-energy-wake-hour");
+    const bSel = document.getElementById("sel-day-boundary-hour");
     if (chk) prefs.enabled = !!chk.checked;
     if (sel) prefs.wakeHour = parseInt(sel.value, 10) || 6;
+    if (bSel) prefs.dayBoundaryHour = parseInt(bSel.value, 10);
     saveState();
-    showToast("Настройки утренней энергии сохранены");
+    if (typeof renderAll === "function") renderAll();
+    showToast("Настройки времени дня сохранены");
   };
 
   window.checkMorningEnergyPrompt = function() {

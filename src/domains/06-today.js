@@ -112,9 +112,16 @@ function renderToday() {
 
   const pTitleEl = document.getElementById("planner-day-title");
   if (pTitleEl) {
-    if (isPlannerToday) pTitleEl.textContent = "План на сегодня";
-    else if (pDate === addDaysToStr(td, 1)) pTitleEl.textContent = "План на завтра";
-    else if (pDate === addDaysToStr(td, -1)) pTitleEl.textContent = "План на вчера";
+    if (isPlannerToday) {
+      const nightOn = typeof isNightOverlapNow === "function" && isNightOverlapNow();
+      if (nightOn) {
+        const bh = String(getDayBoundaryHour()).padStart(2, "0");
+        pTitleEl.textContent = `План за ${fmtDdMm(td)} (до ${bh}:00)`;
+      } else {
+        pTitleEl.textContent = "План на сегодня";
+      }
+    } else if (pDate === addDaysToStr(td, 1)) pTitleEl.textContent = `План на завтра (${fmtDdMm(pDate)})`;
+    else if (pDate === addDaysToStr(td, -1)) pTitleEl.textContent = `План за ${fmtDdMm(pDate)}`;
     else pTitleEl.textContent = `План на ${fmtDdMm(pDate)}`;
   }
 
@@ -369,6 +376,49 @@ function onTaskTimeInputChange() {
   if (wrap) wrap.style.display = tVal ? "block" : "none";
 }
 
+let taskEntryMode = "single";
+
+function setTaskEntryMode(mode) {
+  taskEntryMode = mode === "bulk" ? "bulk" : "single";
+  const singlePane = document.getElementById("nt-single-pane");
+  const bulkPane = document.getElementById("nt-bulk-pane");
+  const bSingle = document.getElementById("nt-mode-single");
+  const bBulk = document.getElementById("nt-mode-bulk");
+  const moreBtn = document.getElementById("btn-save-task-more");
+  const saveBtn = document.getElementById("btn-save-task-main");
+  const isEdit = !!(document.getElementById("tsk-edit-id")?.value);
+  if (singlePane) singlePane.style.display = taskEntryMode === "single" ? "block" : "none";
+  if (bulkPane) bulkPane.style.display = taskEntryMode === "bulk" ? "block" : "none";
+  if (bSingle) bSingle.classList.toggle("active", taskEntryMode === "single");
+  if (bBulk) bBulk.classList.toggle("active", taskEntryMode === "bulk");
+  if (moreBtn) moreBtn.style.display = (!isEdit && taskEntryMode === "single") ? "inline-flex" : "none";
+  if (saveBtn) saveBtn.textContent = taskEntryMode === "bulk" ? "Добавить список" : "Сохранить";
+}
+
+function renderTaskQuickDateChips() {
+  const box = document.getElementById("nt-quick-dates");
+  const dateInp = document.getElementById("nt-date");
+  if (!box || !dateInp) return;
+  const lTd = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
+  const calTd = todayStr();
+  const nextD = addDaysToStr(lTd, 1);
+  const curVal = dateInp.value;
+  const chips = [
+    { ds: lTd, label: lTd !== calTd ? `Текущий день (${fmtDdMm(lTd)})` : `Сегодня (${fmtDdMm(lTd)})` },
+    { ds: nextD, label: lTd !== calTd ? `Новый день (${fmtDdMm(nextD)})` : `Завтра (${fmtDdMm(nextD)})` },
+    { ds: "", label: "Без даты (список)" }
+  ];
+  box.innerHTML = chips.map(c => `
+    <button type="button" class="seg-pill ${curVal === c.ds ? "active" : ""}" style="padding:3px 9px; font-size:11px;" onclick="pickTaskQuickDate('${c.ds}')">${c.label}</button>
+  `).join("");
+}
+
+function pickTaskQuickDate(ds) {
+  const dateInp = document.getElementById("nt-date");
+  if (dateInp) dateInp.value = ds;
+  renderTaskQuickDateChips();
+}
+
 function openTaskModal(editId = null, presetName = "", presetPts = 5, presetMeta = null, presetDate = null) {
   window._pendingTaskMeta = presetMeta;
   document.getElementById("tsk-edit-id").value = editId || "";
@@ -399,17 +449,70 @@ function openTaskModal(editId = null, presetName = "", presetPts = 5, presetMeta
     document.getElementById("nt-month-day").value = new Date().getDate();
     document.getElementById("nt-high-energy").checked = false;
   }
+  const modeRow = document.getElementById("nt-mode-row");
+  if (modeRow) modeRow.style.display = editId ? "none" : "flex";
+  const bulkTa = document.getElementById("nt-bulk-text");
+  if (bulkTa) bulkTa.value = "";
+  setTaskEntryMode("single");
   onTaskRepeatSelectChange();
   onTaskTimeInputChange();
+  renderTaskQuickDateChips();
   openModal("modal-task");
 }
 
 function saveTask(keepOpen = false) {
   const editId = document.getElementById("tsk-edit-id").value;
-  const name = document.getElementById("nt-name").value.trim();
-  if (!name) return uiAlert("Введите название задачи.");
   const pts = parseFloat(document.getElementById("nt-pts").value) || 3;
   const date = document.getElementById("nt-date").value;
+  const highEnergyChk = document.getElementById("nt-high-energy").checked;
+
+  if (!editId && taskEntryMode === "bulk") {
+    const rawLines = (document.getElementById("nt-bulk-text")?.value || "")
+      .split(/\r?\n/)
+      .map(s => s.replace(/^[-•*\d.)\s]+/, "").trim())
+      .filter(Boolean);
+    if (!rawLines.length) return uiAlert("Введите хотя бы одну задачу (по одной на строку).");
+    const advMin = parseInt(document.getElementById("nt-remind-before")?.value, 10) || 0;
+    let added = 0;
+    rawLines.forEach((line, idx) => {
+      let itemTime = "";
+      let itemName = line;
+      const tm = line.match(/^(\d{1,2}:\d{2})\s*[-—–:]?\s*(.+)$/);
+      if (tm) {
+        const [hh, mm] = tm[1].split(":").map(Number);
+        if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+          itemTime = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+          itemName = tm[2].trim();
+        }
+      }
+      if (!itemName) return;
+      state.tasks.push({
+        id: Date.now() + idx + Math.random(),
+        name: itemName,
+        pts,
+        done: false,
+        date,
+        time: itemTime,
+        remindBefore: itemTime ? advMin : 0,
+        repeat: "none",
+        repeatDom: 1,
+        repeatDow: date ? new Date(date + "T12:00:00").getDay() : new Date().getDay(),
+        highEnergy: highEnergyChk,
+        postpones: 0
+      });
+      added++;
+    });
+    if (!added) return uiAlert("Введите корректные названия задач.");
+    saveState();
+    if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+    renderAll();
+    closeModal("modal-task");
+    showToast(`Добавлено задач: ${added}${date ? " на " + fmtDdMm(date) : ""}`);
+    return;
+  }
+
+  const name = document.getElementById("nt-name").value.trim();
+  if (!name) return uiAlert("Введите название задачи.");
   const time = document.getElementById("nt-time").value;
   const remindBefore = time ? (parseInt(document.getElementById("nt-remind-before")?.value, 10) || 0) : 0;
   const repeat = document.getElementById("nt-repeat").value || "none";

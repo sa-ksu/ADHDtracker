@@ -77,6 +77,12 @@ Deno.serve(async (req) => {
         model: "openrouter/free",
         messages: [
           { role: "system", content: systemPrompt },
+          ...(Array.isArray(body.history)
+            ? body.history
+                .slice(-10)
+                .filter((m: { role?: string; content?: string }) => m && typeof m.content === "string" && (m.role === "user" || m.role === "assistant"))
+                .map((m: { role: string; content: string }) => ({ role: m.role, content: m.content.slice(0, 600) }))
+            : []),
           { role: "user", content: message },
         ],
         temperature: 0.6,

@@ -162,44 +162,61 @@
     const inp = document.getElementById("bc-user-msg");
     const raw = inp ? inp.value.trim() : "";
     if (!raw) return;
-    if (tryHandleCancelIntent(raw)) { if (inp) inp.value = ""; return; }
+
+    if (typeof appendButlerChatBubble === "function") {
+      appendButlerChatBubble("user", raw, { persist: true });
+    }
+    if (inp) inp.value = "";
+
+    if (tryHandleCancelIntent(raw)) return;
 
     const h = typeof getActiveHelper === "function" ? getActiveHelper() : { persona: "akakiy" };
     const addr = (state.profile && state.profile.addressForm) || (state.profile && state.profile.name) || "";
-    const td = todayStr();
+    const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
     const ctx = {
       today: td,
       time: new Date().toTimeString().slice(0, 5),
-      tasksToday: (state.tasks || []).filter((t) => t.date === td).map((t) => ({ name: t.name, done: t.done, time: t.time })),
+      tasksToday: (state.tasks || []).filter((t) => t.date === td).map((t) => ({ name: t.name, done: t.done, failed: !!t.failed, time: t.time })),
       reminders: (state.reminders || []).slice(0, 10)
     };
+    const recentHistory = (typeof getActiveHelperChatList === "function" ? getActiveHelperChatList() : [])
+      .slice(-11, -1)
+      .map((m) => ({ role: m.role === "user" ? "user" : "assistant", content: m.text }));
 
-    if (typeof appendButlerChatBubble === "function") {
-      appendButlerChatBubble("user", raw);
-    }
     const thinkingBubble = typeof appendButlerChatBubble === "function"
-      ? appendButlerChatBubble("bot", "Думаю...")
-      : document.getElementById("bc-reply-box");
-    if (inp) inp.value = "";
+      ? appendButlerChatBubble("bot", "Думаю...", { persist: false })
+      : null;
 
     try {
       const res = await fetch(HELPER_CHAT_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY },
-        body: JSON.stringify({ message: raw, helperName: h.name || "Помощник", persona: h.persona || "alfred", addressForm: addr, context: ctx })
+        body: JSON.stringify({
+          message: raw,
+          history: recentHistory,
+          helperName: h.name || "Помощник",
+          persona: h.persona || "alfred",
+          addressForm: addr,
+          context: ctx
+        })
       });
       if (res.ok) {
         const data = await res.json();
         if (data && data.reply) {
           if (thinkingBubble) thinkingBubble.textContent = data.reply;
+          else if (typeof appendButlerChatBubble === "function") appendButlerChatBubble("bot", data.reply, { persist: false });
+          if (typeof recordHelperChatMessage === "function") {
+            recordHelperChatMessage("bot", data.reply);
+            saveState();
+          }
           executeHelperActions(data.actions || []);
           return;
         }
       }
     } catch (e) {}
 
-    // Offline fallback to local handler
-    if (thinkingBubble && thinkingBubble.id !== "bc-reply-box") thinkingBubble.remove();
+    // Offline fallback
+    if (thinkingBubble) thinkingBubble.remove();
     if (inp) inp.value = raw;
     if (typeof processButlerInputOffline === "function") processButlerInputOffline();
   };

@@ -421,10 +421,14 @@ function renderWeeklyStats() {
   }, { passive: true });
   document.addEventListener("click", (e) => {
     if (!selectedCalDay) return;
+    // If innerHTML re-render inside the calendar detached e.target before bubble, do NOT close!
+    if (!e.target || !document.contains(e.target)) return;
     if (Math.hypot(e.clientX - _calTapStartX, e.clientY - _calTapStartY) > 10) return;
     if (document.querySelector(".modal-backdrop.show")) return;
     const calCard = document.getElementById("acc-progress-cal");
-    if (calCard && !calCard.contains(e.target)) {
+    if (!calCard) return;
+    if (typeof e.composedPath === "function" && e.composedPath().includes(calCard)) return;
+    if (!calCard.contains(e.target)) {
       selectedCalDay = null;
       const det = document.getElementById("calendar-day-detail");
       if (det) { det.innerHTML = ""; det.style.display = "none"; }
