@@ -21,13 +21,24 @@ function openOrientirsView() {
 }
 
 function toggleAccordion(id) { document.getElementById(id).classList.toggle("acc-collapsed"); }
+let _modalZCounter = 4600;
 function openModal(id) {
   if (typeof window.onBeforeOpenModal === "function") window.onBeforeOpenModal(id);
   const el = document.getElementById(id);
-  if (el) el.classList.add("show");
+  if (el) {
+    _modalZCounter += 2;
+    el.style.zIndex = String(_modalZCounter);
+    el.classList.add("show");
+  }
   if (typeof window.scrubPointsUI === "function") window.scrubPointsUI();
 }
-function closeModal(id) { document.getElementById(id).classList.remove("show"); }
+function closeModal(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.remove("show");
+  el.style.zIndex = "";
+  if (!document.querySelector(".modal-backdrop.show")) _modalZCounter = 4600;
+}
 
 function openSettingsModal(tab = "general") {
   const safeVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
@@ -371,7 +382,7 @@ function renderSnapshotsList() {
   el.innerHTML = keys.map(k => {
     const s = state.snapshots[k];
     return `<div style="display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid var(--border-color); font-size:12px;">
-      <span>${k} · ${formatPts(s.points || 0)} б.</span>
+      <span>${k}${isFarmModeOn() ? ` · ${formatPts(s.points || 0)} б.` : ""}</span>
       <button class="btn btn-ghost btn-pill" style="padding:3px 9px; font-size:11px;" onclick="restoreSnapshot('${k}')">Восстановить</button>
     </div>`;
   }).join("");

@@ -70,6 +70,20 @@
     if (meta) meta.setAttribute("content", cfg.bg);
   }
 
+  const LS_THEME_CACHE_KEY = "t2000_theme_cache_v1";
+
+  function _cacheThemeForBoot(themeName, customCfg) {
+    try {
+      const payload = { theme: themeName || "oatmeal", custom: customCfg || null };
+      localStorage.setItem(LS_THEME_CACHE_KEY, JSON.stringify(payload));
+      const meta = document.getElementById("meta-theme-color");
+      if (meta) {
+        const bg = (customCfg && customCfg.bg) || getComputedStyle(document.documentElement).getPropertyValue("--bg-primary").trim();
+        if (bg) meta.setAttribute("content", bg);
+      }
+    } catch (e) {}
+  }
+
   function _clearCustomCssVars() {
     const root = document.documentElement;
     CUSTOM_VAR_KEYS.forEach(k => root.style.removeProperty(k));
@@ -167,6 +181,7 @@
       };
       document.documentElement.setAttribute("theme", "custom");
       _applyCustomCssVars(foundCustom);
+      _cacheThemeForBoot("custom", foundCustom);
       const nameInp = document.getElementById("cth-name");
       if (nameInp) nameInp.value = foundCustom.name || "";
       window.syncCustomThemeInputs();
@@ -180,6 +195,7 @@
       if (!state.customTheme) state.customTheme = { ...CURATED_PRESETS.sand };
       document.documentElement.setAttribute("theme", "custom");
       _applyCustomCssVars(state.customTheme);
+      _cacheThemeForBoot("custom", state.customTheme);
       saveState();
       window.renderThemeGallery();
       window.syncCustomThemeInputs();
@@ -190,6 +206,7 @@
     const safeTheme = t || "oatmeal";
     if (state) state.theme = safeTheme;
     document.documentElement.setAttribute("theme", safeTheme);
+    _cacheThemeForBoot(safeTheme, null);
     if (typeof saveState === "function" && state) saveState();
     if (typeof window.renderThemeGallery === "function") window.renderThemeGallery();
     setTimeout(syncInputsFromComputedTheme, 40);
@@ -385,6 +402,11 @@
     if (activeCustom) {
       document.documentElement.setAttribute("theme", "custom");
       _applyCustomCssVars(activeCustom);
+      _cacheThemeForBoot("custom", activeCustom);
+    } else if (state.theme === "custom" && state.customTheme) {
+      _cacheThemeForBoot("custom", state.customTheme);
+    } else if (state.theme) {
+      _cacheThemeForBoot(state.theme, null);
     }
     window.renderThemeGallery();
   };

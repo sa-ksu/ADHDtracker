@@ -443,7 +443,7 @@
     if (badge) badge.textContent = `+${formatPts(b.stepsPtsClaimed || 0)} б.`;
 
     const avgLbl = document.getElementById("steps-avg-label");
-    if (avgLbl) avgLbl.textContent = `Среднее за 7 дн.: ${avg7.toLocaleString("ru-RU")} шаг. · 15 б. за 10 000`;
+    if (avgLbl) avgLbl.textContent = isFarmModeOn() ? `Среднее за 7 дн.: ${avg7.toLocaleString("ru-RU")} шаг. · 15 б. за 10 000` : `Среднее за 7 дн.: ${avg7.toLocaleString("ru-RU")} шаг.`;
 
     const svg = document.getElementById("steps-chart");
     if (svg) {
@@ -605,7 +605,7 @@
  * проверка обновлений и единая точка старта приложения (bootstrapApp).
  */
 (function() {
-  const APP_VERSION = "2.13.4";
+  const APP_VERSION = "2.13.6";
   const VERSION_JSON_URLS = [
     "https://raw.githubusercontent.com/sa-ksu/ADHDtracker/main/version.json",
     "https://raw.githubusercontent.com/sa-ksu/AHDHtracker/main/version.json"
@@ -1149,16 +1149,39 @@
   };
 
   // ---------- 3. ЕДИНАЯ ИНИЦИАЛИЗАЦИЯ ПРИЛОЖЕНИЯ ----------
+  window.setBootProgress = function(pct) {
+    const bar = document.getElementById("boot-progress-fill");
+    const cat = document.getElementById("boot-cat-runner");
+    const clamped = Math.max(0, Math.min(100, pct));
+    if (bar) bar.style.width = clamped + "%";
+    if (cat) cat.style.left = clamped + "%";
+  };
+
+  window.hideBootLoader = function() {
+    const el = document.getElementById("boot-loader");
+    if (!el || el.dataset.hidden === "1") return;
+    el.dataset.hidden = "1";
+    window.setBootProgress(100);
+    setTimeout(() => {
+      el.classList.add("fade-out");
+      setTimeout(() => { el.style.display = "none"; }, 220);
+    }, 120);
+  };
+
   window.bootstrapApp = async function() {
     window.__t2000Booting = true;
+    window.setBootProgress(22);
     try {
       if (typeof bootstrapBaseApp === "function") await bootstrapBaseApp();
+      window.setBootProgress(78);
       if (typeof window.initThemeEngineOnBoot === "function") window.initThemeEngineOnBoot();
       if (typeof window.applyCalorieVisibility === "function") window.applyCalorieVisibility();
       if (typeof window.syncMaleCycleVisibility === "function") window.syncMaleCycleVisibility();
       if (typeof window.ensureSalaryRules === "function") window.ensureSalaryRules();
+      window.setBootProgress(96);
     } finally {
       window.__t2000Booting = false;
+      window.hideBootLoader();
     }
 
     bindAutoSyncLifecycle();
@@ -6111,44 +6134,61 @@
     const inp = document.getElementById("bc-user-msg");
     const raw = inp ? inp.value.trim() : "";
     if (!raw) return;
-    if (tryHandleCancelIntent(raw)) { if (inp) inp.value = ""; return; }
+
+    if (typeof appendButlerChatBubble === "function") {
+      appendButlerChatBubble("user", raw, { persist: true });
+    }
+    if (inp) inp.value = "";
+
+    if (tryHandleCancelIntent(raw)) return;
 
     const h = typeof getActiveHelper === "function" ? getActiveHelper() : { persona: "akakiy" };
     const addr = (state.profile && state.profile.addressForm) || (state.profile && state.profile.name) || "";
-    const td = todayStr();
+    const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
     const ctx = {
       today: td,
       time: new Date().toTimeString().slice(0, 5),
-      tasksToday: (state.tasks || []).filter((t) => t.date === td).map((t) => ({ name: t.name, done: t.done, time: t.time })),
+      tasksToday: (state.tasks || []).filter((t) => t.date === td).map((t) => ({ name: t.name, done: t.done, failed: !!t.failed, time: t.time })),
       reminders: (state.reminders || []).slice(0, 10)
     };
+    const recentHistory = (typeof getActiveHelperChatList === "function" ? getActiveHelperChatList() : [])
+      .slice(-11, -1)
+      .map((m) => ({ role: m.role === "user" ? "user" : "assistant", content: m.text }));
 
-    if (typeof appendButlerChatBubble === "function") {
-      appendButlerChatBubble("user", raw);
-    }
     const thinkingBubble = typeof appendButlerChatBubble === "function"
-      ? appendButlerChatBubble("bot", "Думаю...")
-      : document.getElementById("bc-reply-box");
-    if (inp) inp.value = "";
+      ? appendButlerChatBubble("bot", "Думаю...", { persist: false })
+      : null;
 
     try {
       const res = await fetch(HELPER_CHAT_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY },
-        body: JSON.stringify({ message: raw, helperName: h.name || "Помощник", persona: h.persona || "alfred", addressForm: addr, context: ctx })
+        body: JSON.stringify({
+          message: raw,
+          history: recentHistory,
+          helperName: h.name || "Помощник",
+          persona: h.persona || "alfred",
+          addressForm: addr,
+          context: ctx
+        })
       });
       if (res.ok) {
         const data = await res.json();
         if (data && data.reply) {
           if (thinkingBubble) thinkingBubble.textContent = data.reply;
+          else if (typeof appendButlerChatBubble === "function") appendButlerChatBubble("bot", data.reply, { persist: false });
+          if (typeof recordHelperChatMessage === "function") {
+            recordHelperChatMessage("bot", data.reply);
+            saveState();
+          }
           executeHelperActions(data.actions || []);
           return;
         }
       }
     } catch (e) {}
 
-    // Offline fallback to local handler
-    if (thinkingBubble && thinkingBubble.id !== "bc-reply-box") thinkingBubble.remove();
+    // Offline fallback
+    if (thinkingBubble) thinkingBubble.remove();
     if (inp) inp.value = raw;
     if (typeof processButlerInputOffline === "function") processButlerInputOffline();
   };
@@ -6376,18 +6416,26 @@
     const prefs = ensureEnergyPrefs();
     const chk = document.getElementById("chk-energy-prompt");
     const sel = document.getElementById("sel-energy-wake-hour");
+    const bSel = document.getElementById("sel-day-boundary-hour");
     if (chk) chk.checked = !!prefs.enabled;
     if (sel) sel.value = String(prefs.wakeHour || 6);
+    if (bSel) {
+      const bh = prefs.dayBoundaryHour !== undefined && prefs.dayBoundaryHour !== null ? prefs.dayBoundaryHour : (prefs.wakeHour || 5);
+      bSel.value = String(Math.min(8, Math.max(0, parseInt(bh, 10) || 0)));
+    }
   }
 
   window.updateEnergyPromptPrefs = function() {
     const prefs = ensureEnergyPrefs();
     const chk = document.getElementById("chk-energy-prompt");
     const sel = document.getElementById("sel-energy-wake-hour");
+    const bSel = document.getElementById("sel-day-boundary-hour");
     if (chk) prefs.enabled = !!chk.checked;
     if (sel) prefs.wakeHour = parseInt(sel.value, 10) || 6;
+    if (bSel) prefs.dayBoundaryHour = parseInt(bSel.value, 10);
     saveState();
-    showToast("Настройки утренней энергии сохранены");
+    if (typeof renderAll === "function") renderAll();
+    showToast("Настройки времени дня сохранены");
   };
 
   window.checkMorningEnergyPrompt = function() {
@@ -6763,29 +6811,6 @@
 
 
 
-  // ---------- 3. CLEAN TODAY PLAN HEADER ----------
-  function fixTodayPlanHeader() {
-    const modeBtn = document.getElementById("mode-pill-btn");
-    const focusBtn = document.getElementById("btn-adhd-focus");
-    if (!modeBtn || !focusBtn) return;
-    const hdr = modeBtn.closest(".card-header");
-    if (!hdr || hdr.dataset.v2105Fixed === "1") return;
-    hdr.dataset.v2105Fixed = "1";
-    const titleEl = hdr.querySelector(".card-title");
-    const btns = [...hdr.querySelectorAll("button")].filter((b) => b.id !== "mode-pill-btn");
-    hdr.className = "today-plan-hdr";
-    hdr.removeAttribute("style");
-    const r1 = document.createElement("div");
-    r1.className = "today-plan-row1";
-    if (titleEl) r1.appendChild(titleEl);
-    r1.appendChild(modeBtn);
-    const r2 = document.createElement("div");
-    r2.className = "today-plan-row2";
-    btns.forEach((b) => r2.appendChild(b));
-    hdr.innerHTML = "";
-    hdr.appendChild(r1);
-    hdr.appendChild(r2);
-  }
 
   // ---------- 4. TOTAL POINTS / FARM HIDING & BUDGET WIDGET DECOUPLING ----------
   function isFarmEnabled() {
@@ -6841,7 +6866,6 @@
 
   if (window.TodayScreen && typeof TodayScreen.after === "function") {
     TodayScreen.after(function () {
-      fixTodayPlanHeader();
       scrubPointsUI();
     });
   }
@@ -6870,7 +6894,6 @@
   window.syncEnergySettingsUI = syncEnergySettingsUI;
 
   function initUxEnhancements() {
-    fixTodayPlanHeader();
     if (typeof window.ensureHelperVisibleInHeader === "function") window.ensureHelperVisibleInHeader();
     scrubPointsUI();
     syncModuleVisibility();

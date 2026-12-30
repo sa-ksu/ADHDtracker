@@ -204,7 +204,7 @@ function selectCalendarDay(ds, silent = false) {
       <div style="display:flex; gap:4px; flex-wrap:wrap;">
         ${isShiftDay ? `<span class="tag-pill" style="border-color:var(--shift-border); color:var(--shift-text); background:var(--shift-bg);">Смена</span>` : ""}
         <span class="tag-pill">${cInfo.day}д · ${cInfo.phase}</span>
-        <span class="tag-pill">${h.pts || 0} б.</span>
+        ${isFarmModeOn() ? `<span class="tag-pill pts-hide-when-no-farm">${h.pts || 0} б.</span>` : ""}
       </div>
     </div>
     ${bodyHtml}
@@ -246,7 +246,7 @@ function renderWeeklyStats() {
     sumPts += h.pts; sumTasks += h.tasksDone; sumExp += exp;
     days.push({ label: ds.slice(8), pts: h.pts });
   }
-  document.getElementById("weekly-mini-summary").textContent = `+${formatPts(sumPts)} б. · Дел: ${sumTasks} ▾`;
+  document.getElementById("weekly-mini-summary").textContent = isFarmModeOn() ? `+${formatPts(sumPts)} б. · Дел: ${sumTasks} ▾` : `Дел: ${sumTasks} ▾`;
   const maxP = Math.max(25, ...days.map(x => x.pts));
   document.getElementById("weekly-stats-box").innerHTML = `
     <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:6px; text-align:center; margin-bottom:10px;">
@@ -421,10 +421,14 @@ function renderWeeklyStats() {
   }, { passive: true });
   document.addEventListener("click", (e) => {
     if (!selectedCalDay) return;
+    // If innerHTML re-render inside the calendar detached e.target before bubble, do NOT close!
+    if (!e.target || !document.contains(e.target)) return;
     if (Math.hypot(e.clientX - _calTapStartX, e.clientY - _calTapStartY) > 10) return;
     if (document.querySelector(".modal-backdrop.show")) return;
     const calCard = document.getElementById("acc-progress-cal");
-    if (calCard && !calCard.contains(e.target)) {
+    if (!calCard) return;
+    if (typeof e.composedPath === "function" && e.composedPath().includes(calCard)) return;
+    if (!calCard.contains(e.target)) {
       selectedCalDay = null;
       const det = document.getElementById("calendar-day-detail");
       if (det) { det.innerHTML = ""; det.style.display = "none"; }

@@ -175,7 +175,22 @@ function hideButler() {
   document.getElementById("butler-dock").classList.remove("visible");
 }
 
-function appendButlerChatBubble(role, text) {
+function getActiveHelperChatList() {
+  if (!state) return [];
+  if (!state.helperChats || typeof state.helperChats !== "object") state.helperChats = {};
+  const hid = (typeof getActiveHelper === "function" && getActiveHelper().id) || state.activeHelperId || "h_alfred";
+  if (!Array.isArray(state.helperChats[hid])) state.helperChats[hid] = [];
+  return state.helperChats[hid];
+}
+
+function recordHelperChatMessage(role, text) {
+  if (!text || !state) return;
+  const list = getActiveHelperChatList();
+  list.push({ role: role === "user" ? "user" : "bot", text: String(text), ts: Date.now() });
+  if (list.length > 60) list.splice(0, list.length - 60);
+}
+
+function appendButlerChatBubble(role, text, opts = {}) {
   const log = document.getElementById("bc-chat-log");
   if (!log) return null;
   const div = document.createElement("div");
@@ -183,7 +198,39 @@ function appendButlerChatBubble(role, text) {
   div.textContent = text;
   log.appendChild(div);
   log.scrollTop = log.scrollHeight;
+  if (opts && opts.persist) {
+    recordHelperChatMessage(role, text);
+    saveState();
+  }
   return div;
+}
+
+function renderButlerChatHistory() {
+  const h = getActiveHelper();
+  const log = document.getElementById("bc-chat-log");
+  if (!log) return;
+  log.innerHTML = "";
+  const hist = getActiveHelperChatList();
+  if (hist.length) {
+    hist.forEach(m => appendButlerChatBubble(m.role, m.text, { persist: false }));
+  } else {
+    const greeting = typeof window.buildContextualHelperPhrase === "function"
+      ? window.buildContextualHelperPhrase(h)
+      : "Чем помочь сегодня?";
+    const b = appendButlerChatBubble("bot", greeting, { persist: true });
+    if (b) b.id = "bc-reply-box";
+  }
+  log.scrollTop = log.scrollHeight;
+}
+
+function clearButlerChatHistory() {
+  if (!state) return;
+  const hid = (typeof getActiveHelper === "function" && getActiveHelper().id) || state.activeHelperId || "h_alfred";
+  if (!state.helperChats) state.helperChats = {};
+  state.helperChats[hid] = [];
+  saveState();
+  renderButlerChatHistory();
+  showToast("История чата очищена");
 }
 
 function openButlerChat() {
@@ -192,15 +239,7 @@ function openButlerChat() {
   if (titleEl) titleEl.textContent = h.name;
   const avEl = document.getElementById("bc-avatar");
   if (avEl) avEl.src = h.avatar || BUNDLED_DATA.assets.alfred;
-  const log = document.getElementById("bc-chat-log");
-  if (log) {
-    log.innerHTML = "";
-    const greeting = typeof window.buildContextualHelperPhrase === "function"
-      ? window.buildContextualHelperPhrase(h)
-      : "Чем помочь сегодня?";
-    const b = appendButlerChatBubble("bot", greeting);
-    if (b) b.id = "bc-reply-box";
-  }
+  renderButlerChatHistory();
   const inp = document.getElementById("bc-user-msg");
   if (inp) inp.value = "";
   openModal("modal-butler-chat");
@@ -327,7 +366,7 @@ function processButlerInputOffline() {
   matchedTasks.forEach(t => {
     t.done = true;
     totalPts += t.pts;
-    labels.push(`${t.name} (+${t.pts} б.)`);
+    labels.push(isFarmModeOn() ? `${t.name} (+${t.pts} б.)` : t.name);
     recordHistoryDay(t.pts, 1);
     state.pointsLog.unshift({ id: Date.now() + Math.random(), date: td, time: new Date().toTimeString().slice(0, 5), type: "earn", pts: t.pts, label: t.name, taskId: t.id });
   });
@@ -335,7 +374,7 @@ function processButlerInputOffline() {
   matched.forEach(h => {
     if (matchedTasks.some(t => t.name.toLowerCase().includes(h.name.toLowerCase()))) return;
     totalPts += h.pts;
-    labels.push(`${h.name} (+${h.pts} б.)`);
+    labels.push(isFarmModeOn() ? `${h.name} (+${h.pts} б.)` : h.name);
     recordHistoryDay(h.pts, 0);
     advanceLinkedQuests(h.id, null, 1);
     state.pointsLog.unshift({ id: Date.now() + Math.random(), date: td, time: new Date().toTimeString().slice(0, 5), type: "earn", pts: h.pts, label: h.name, habitId: h.id });
@@ -343,10 +382,10 @@ function processButlerInputOffline() {
 
   state.points = formatPts(state.points + totalPts);
   const reply = labels.length
-    ? `Зафиксировано, ${addr}: ${labels.join(", ")}. Итого +${formatPts(totalPts)} б.`
-    : `Записано, ${addr}, но совпадений с пунктами фарма не нашлось. Попробуй назвать действие короче (например: «зал», «посуда», «мусор», «зубы»).`;
+    ? (isFarmModeOn() ? `Зафиксировано, ${addr}: ${labels.join(", ")}. Итого +${formatPts(totalPts)} б.` : `Зафиксировано, ${addr}: ${labels.join(", ")}.`)
+    : `Совпадений с задачами не найдено, ${addr}. Уточните название действия короче (например: «зал», «посуда», «мусор»).`;
 
-  const rb = document.getElementById("bc-reply-box"); if (rb) rb.textContent = reply; else appendButlerChatBubble("bot", reply);
+  appendButlerChatBubble("bot", reply, { persist: true });
   document.getElementById("bc-user-msg").value = "";
   saveState(); renderAll();
   summonButler(reply);

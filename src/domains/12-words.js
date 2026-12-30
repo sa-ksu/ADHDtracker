@@ -475,7 +475,7 @@ function renderVerbsTrainer() {
       <div class="flash-back" style="opacity:${verbsRevealed ? 1 : 0};"><strong>${v.full}</strong><br>${v.b}</div>
     </div>
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-      <button class="btn btn-ghost" onclick="gradeVerb(${v.id}, 'known')">Уже знаю (0 б.)</button>
+      <button class="btn btn-ghost" onclick="gradeVerb(${v.id}, 'known')">Уже знаю</button>
       <button class="btn" onclick="gradeVerb(${v.id}, 'learn')">Учить / Повторить</button>
     </div>
   `;

@@ -23,6 +23,24 @@ function openTaskModalForPlannerDate() {
   openTaskModal(null, "", 5, null, getPlannerDate());
 }
 
+function sortPlannerTasks(list) {
+  return list.slice().sort((a, b) => {
+    const aHasOrd = typeof a.sortOrder === "number";
+    const bHasOrd = typeof b.sortOrder === "number";
+    if (aHasOrd && bHasOrd && a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+    if (aHasOrd && !bHasOrd) return -1;
+    if (!aHasOrd && bHasOrd) return 1;
+    const aClosed = !!(a.done || a.failed);
+    const bClosed = !!(b.done || b.failed);
+    if (aClosed !== bClosed) return aClosed ? 1 : -1;
+    if (a.done !== b.done) return a.done ? 1 : -1;
+    if (a.time && b.time) return a.time.localeCompare(b.time);
+    if (a.time && !b.time) return -1;
+    if (!a.time && b.time) return 1;
+    return 0;
+  });
+}
+
 // ==================== 6. MICRO-HINTS & TODAY ====================
 function renderMicroHint(containerId, hintKey, text) {
   const el = document.getElementById(containerId);
@@ -94,9 +112,16 @@ function renderToday() {
 
   const pTitleEl = document.getElementById("planner-day-title");
   if (pTitleEl) {
-    if (isPlannerToday) pTitleEl.textContent = "План на сегодня";
-    else if (pDate === addDaysToStr(td, 1)) pTitleEl.textContent = "План на завтра";
-    else if (pDate === addDaysToStr(td, -1)) pTitleEl.textContent = "План на вчера";
+    if (isPlannerToday) {
+      const nightOn = typeof isNightOverlapNow === "function" && isNightOverlapNow();
+      if (nightOn) {
+        const bh = String(getDayBoundaryHour()).padStart(2, "0");
+        pTitleEl.textContent = `План за ${fmtDdMm(td)} (до ${bh}:00)`;
+      } else {
+        pTitleEl.textContent = "План на сегодня";
+      }
+    } else if (pDate === addDaysToStr(td, 1)) pTitleEl.textContent = `План на завтра (${fmtDdMm(pDate)})`;
+    else if (pDate === addDaysToStr(td, -1)) pTitleEl.textContent = `План за ${fmtDdMm(pDate)}`;
     else pTitleEl.textContent = `План на ${fmtDdMm(pDate)}`;
   }
 
@@ -104,21 +129,7 @@ function renderToday() {
   const allTodayTasks = state.tasks.filter(t => t.date === td);
   const allPlannerTasks = state.tasks.filter(t => t.date === pDate);
   const todayTasks = allPlannerTasks.filter(t => !t.hidden);
-  todayTasks.sort((a, b) => {
-    const aClosed = !!(a.done || a.failed);
-    const bClosed = !!(b.done || b.failed);
-    if (aClosed !== bClosed) return aClosed ? 1 : -1;
-    if (a.done !== b.done) return a.done ? 1 : -1;
-    const aHasOrd = typeof a.sortOrder === "number";
-    const bHasOrd = typeof b.sortOrder === "number";
-    if (aHasOrd && bHasOrd && a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
-    if (aHasOrd && !bHasOrd) return -1;
-    if (!aHasOrd && bHasOrd) return 1;
-    if (a.time && b.time) return a.time.localeCompare(b.time);
-    if (a.time && !b.time) return -1;
-    if (!a.time && b.time) return 1;
-    return 0;
-  });
+  todayTasks.splice(0, todayTasks.length, ...sortPlannerTasks(todayTasks));
 
   const done = allTodayTasks.filter(t => t.done).length;
   const total = allTodayTasks.length;
@@ -187,14 +198,15 @@ function renderToday() {
         const isFailed = !!t.failed && !t.done;
         const overdue = isPlannerToday && !t.done && !isFailed && t.time && t.time < nowTime;
         return `
-        <div class="task-row" id="trow-${t.id}" data-task-id="${t.id}" data-closed="${(t.done || isFailed) ? "1" : "0"}" ontouchstart="tTouchStart(event,${t.id})" ontouchend="tTouchEnd(event,${t.id})">
+        <div class="task-row" id="trow-${t.id}" data-task-id="${t.id}" ontouchstart="tTouchStart(event,${t.id})" ontouchend="tTouchEnd(event,${t.id})">
+          <span class="task-drag-handle" title="Перетащить">⋮⋮</span>
           <div class="task-left" onclick="toggleTask(${t.id})">
             <div class="chk ${t.done ? "done" : (isFailed ? "failed" : "")}">${t.done ? "✓" : (isFailed ? "✕" : "")}</div>
             <div style="min-width:0;">
               <div class="task-name ${t.done ? "done" : (isFailed ? "failed" : "")}">${escapeHtml(t.name)}</div>
               <div class="task-meta">
-                ${t.time ? `<span class="tag-pill ${overdue ? 'time-overdue' : ''}">${t.time}</span>` : ""}
-                ${isFailed ? `<span class="tag-pill" style="color:var(--danger); border-color:var(--danger);">не выполнено</span>` : `<span>+${t.pts} б.</span>`}
+                ${t.time ? `<span class="tag-pill ${overdue ? 'time-overdue' : ''}">${t.time}${t.remindBefore > 0 ? " (" + formatRemindShort(t.remindBefore) + ")" : ""}</span>` : ""}
+                ${isFailed ? `<span class="tag-pill" style="color:var(--danger); border-color:var(--danger);">не выполнено</span>` : (isFarmModeOn() ? `<span class="pts-hide-when-no-farm">+${t.pts} б.</span>` : "")}
                 ${t.highEnergy ? `<span class="tag-pill">⚡ На высокую энергию</span>` : ""}
                 ${t.postpones ? `<span class="tag-pill">перенос: ${t.postpones}</span>` : ""}
               </div>
@@ -208,14 +220,15 @@ function renderToday() {
         </div>
       `}).join("");
       const recHtml = virtualRecs.map(r => `
-        <div class="task-row" style="opacity:0.85;">
+        <div class="task-row" data-rec-id="${r.id}" data-rec-date="${pDate}">
+          <span class="task-drag-handle" title="Перетащить">⋮⋮</span>
           <div class="task-left" onclick="completeRecurringForDate(${r.id}, '${pDate}')">
             <div class="chk"></div>
             <div style="min-width:0;">
               <div class="task-name">↻ ${escapeHtml(r.name)}</div>
               <div class="task-meta">
                 ${r.time ? `<span class="tag-pill">${r.time}</span>` : ""}
-                <span>+${r.pts || 3} б. · регулярное</span>
+                ${isFarmModeOn() ? `<span class="pts-hide-when-no-farm">+${r.pts || 3} б. · </span>` : ""}<span>регулярное</span>
               </div>
             </div>
           </div>
@@ -344,7 +357,7 @@ function postponeTask(id) {
   t.pts = formatPts(Math.max(0.5, t.pts / 2));
   t.date = addDaysToStr(t.date || (typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr()), 1);
   saveState(); renderToday();
-  showToast(`Перенесено на завтра (награда ${t.pts} б.)`);
+  showToast(isFarmModeOn() ? `Перенесено на завтра (награда ${t.pts} б.)` : "Перенесено на завтра");
   const _pt = state.tasks.find(x => x.id === id);
   if (_pt && typeof window.triggerButlerEvent === "function") window.triggerButlerEvent("task_postponed", { name: _pt.name, targetDate: _pt.date });
 }
@@ -361,6 +374,49 @@ function onTaskTimeInputChange() {
   const tVal = (document.getElementById("nt-time")?.value || "").trim();
   const wrap = document.getElementById("nt-remind-wrap");
   if (wrap) wrap.style.display = tVal ? "block" : "none";
+}
+
+let taskEntryMode = "single";
+
+function setTaskEntryMode(mode) {
+  taskEntryMode = mode === "bulk" ? "bulk" : "single";
+  const singlePane = document.getElementById("nt-single-pane");
+  const bulkPane = document.getElementById("nt-bulk-pane");
+  const bSingle = document.getElementById("nt-mode-single");
+  const bBulk = document.getElementById("nt-mode-bulk");
+  const moreBtn = document.getElementById("btn-save-task-more");
+  const saveBtn = document.getElementById("btn-save-task-main");
+  const isEdit = !!(document.getElementById("tsk-edit-id")?.value);
+  if (singlePane) singlePane.style.display = taskEntryMode === "single" ? "block" : "none";
+  if (bulkPane) bulkPane.style.display = taskEntryMode === "bulk" ? "block" : "none";
+  if (bSingle) bSingle.classList.toggle("active", taskEntryMode === "single");
+  if (bBulk) bBulk.classList.toggle("active", taskEntryMode === "bulk");
+  if (moreBtn) moreBtn.style.display = (!isEdit && taskEntryMode === "single") ? "inline-flex" : "none";
+  if (saveBtn) saveBtn.textContent = taskEntryMode === "bulk" ? "Добавить список" : "Сохранить";
+}
+
+function renderTaskQuickDateChips() {
+  const box = document.getElementById("nt-quick-dates");
+  const dateInp = document.getElementById("nt-date");
+  if (!box || !dateInp) return;
+  const lTd = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
+  const calTd = todayStr();
+  const nextD = addDaysToStr(lTd, 1);
+  const curVal = dateInp.value;
+  const chips = [
+    { ds: lTd, label: lTd !== calTd ? `Текущий день (${fmtDdMm(lTd)})` : `Сегодня (${fmtDdMm(lTd)})` },
+    { ds: nextD, label: lTd !== calTd ? `Новый день (${fmtDdMm(nextD)})` : `Завтра (${fmtDdMm(nextD)})` },
+    { ds: "", label: "Без даты (список)" }
+  ];
+  box.innerHTML = chips.map(c => `
+    <button type="button" class="seg-pill ${curVal === c.ds ? "active" : ""}" style="padding:3px 9px; font-size:11px;" onclick="pickTaskQuickDate('${c.ds}')">${c.label}</button>
+  `).join("");
+}
+
+function pickTaskQuickDate(ds) {
+  const dateInp = document.getElementById("nt-date");
+  if (dateInp) dateInp.value = ds;
+  renderTaskQuickDateChips();
 }
 
 function openTaskModal(editId = null, presetName = "", presetPts = 5, presetMeta = null, presetDate = null) {
@@ -393,17 +449,70 @@ function openTaskModal(editId = null, presetName = "", presetPts = 5, presetMeta
     document.getElementById("nt-month-day").value = new Date().getDate();
     document.getElementById("nt-high-energy").checked = false;
   }
+  const modeRow = document.getElementById("nt-mode-row");
+  if (modeRow) modeRow.style.display = editId ? "none" : "flex";
+  const bulkTa = document.getElementById("nt-bulk-text");
+  if (bulkTa) bulkTa.value = "";
+  setTaskEntryMode("single");
   onTaskRepeatSelectChange();
   onTaskTimeInputChange();
+  renderTaskQuickDateChips();
   openModal("modal-task");
 }
 
 function saveTask(keepOpen = false) {
   const editId = document.getElementById("tsk-edit-id").value;
-  const name = document.getElementById("nt-name").value.trim();
-  if (!name) return uiAlert("Введите название задачи.");
   const pts = parseFloat(document.getElementById("nt-pts").value) || 3;
   const date = document.getElementById("nt-date").value;
+  const highEnergyChk = document.getElementById("nt-high-energy").checked;
+
+  if (!editId && taskEntryMode === "bulk") {
+    const rawLines = (document.getElementById("nt-bulk-text")?.value || "")
+      .split(/\r?\n/)
+      .map(s => s.replace(/^[-•*\d.)\s]+/, "").trim())
+      .filter(Boolean);
+    if (!rawLines.length) return uiAlert("Введите хотя бы одну задачу (по одной на строку).");
+    const advMin = parseInt(document.getElementById("nt-remind-before")?.value, 10) || 0;
+    let added = 0;
+    rawLines.forEach((line, idx) => {
+      let itemTime = "";
+      let itemName = line;
+      const tm = line.match(/^(\d{1,2}:\d{2})\s*[-—–:]?\s*(.+)$/);
+      if (tm) {
+        const [hh, mm] = tm[1].split(":").map(Number);
+        if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+          itemTime = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+          itemName = tm[2].trim();
+        }
+      }
+      if (!itemName) return;
+      state.tasks.push({
+        id: Date.now() + idx + Math.random(),
+        name: itemName,
+        pts,
+        done: false,
+        date,
+        time: itemTime,
+        remindBefore: itemTime ? advMin : 0,
+        repeat: "none",
+        repeatDom: 1,
+        repeatDow: date ? new Date(date + "T12:00:00").getDay() : new Date().getDay(),
+        highEnergy: highEnergyChk,
+        postpones: 0
+      });
+      added++;
+    });
+    if (!added) return uiAlert("Введите корректные названия задач.");
+    saveState();
+    if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+    renderAll();
+    closeModal("modal-task");
+    showToast(`Добавлено задач: ${added}${date ? " на " + fmtDdMm(date) : ""}`);
+    return;
+  }
+
+  const name = document.getElementById("nt-name").value.trim();
+  if (!name) return uiAlert("Введите название задачи.");
   const time = document.getElementById("nt-time").value;
   const remindBefore = time ? (parseInt(document.getElementById("nt-remind-before")?.value, 10) || 0) : 0;
   const repeat = document.getElementById("nt-repeat").value || "none";
@@ -630,32 +739,28 @@ function claimBudgetBonus() {
 
 // --- Режим «Одно дело», горизонтальный свайп задач и полоска калорий ---
 (function() {
-  // ---------- 5. "ОДНО ДЕЛО" (RANDOM NON-MED TASK + DYNAMIC LABEL) ----------
-  let currentRandomFocusTaskId = null;
-  function pickRandomNonMedTask(todayTasks) {
-    const pool = todayTasks.filter(t => !t.done && !t.failed && !t.hidden && !t.medKey);
-    if (!pool.length) return null;
-    if (pool.length === 1) return pool[0];
-    const filtered = pool.filter(t => t.id !== currentRandomFocusTaskId);
-    const pickFrom = filtered.length ? filtered : pool;
-    const chosen = pickFrom[Math.floor(Math.random() * pickFrom.length)];
-    currentRandomFocusTaskId = chosen.id;
-    return chosen;
+  // ---------- 5. "ОДНО ДЕЛО" (TOP-FIRST PRIORITY ORDER FROM USER'S LIST) ----------
+  let currentFocusIdx = 0;
+
+  function getOrderedFocusPool() {
+    const pDate = typeof getPlannerDate === "function" ? getPlannerDate() : (typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr());
+    const dayTasks = (state.tasks || []).filter(t => t.date === pDate && !t.done && !t.failed && !t.hidden && !t.medKey);
+    return typeof sortPlannerTasks === "function" ? sortPlannerTasks(dayTasks) : dayTasks;
   }
 
   window.toggleSingleFocusMode = function() {
     singleFocusMode = !singleFocusMode;
-    if (singleFocusMode) {
-      const td = typeof getPlannerDate === "function" ? getPlannerDate() : (typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr());
-      const todayTasks = state.tasks.filter(t => t.date === td);
-      pickRandomNonMedTask(todayTasks);
-    }
+    if (singleFocusMode) currentFocusIdx = 0;
     renderToday();
   };
-  window.rerollSingleFocusTask = function() {
-    const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
-    const todayTasks = state.tasks.filter(t => t.date === td);
-    pickRandomNonMedTask(todayTasks);
+
+  window.rerollSingleFocusTask = function(resetToTop = false) {
+    const pool = getOrderedFocusPool();
+    if (!pool.length || resetToTop) {
+      currentFocusIdx = 0;
+    } else {
+      currentFocusIdx = (currentFocusIdx + 1) % pool.length;
+    }
     renderToday();
   };
 
@@ -664,42 +769,38 @@ function claimBudgetBonus() {
     syncMaleCycleVisibility();
 
     const btn = document.getElementById("btn-adhd-focus");
-    if (btn) btn.textContent = singleFocusMode ? "Дела на сегодня" : "Одно дело";
+    if (btn) btn.textContent = singleFocusMode ? "Весь список" : "Одно дело";
 
     if (singleFocusMode) {
-      const td = typeof logicalTodayStr === "function" ? logicalTodayStr() : todayStr();
-      const todayTasks = state.tasks.filter(t => t.date === td);
-      const nonMedPending = todayTasks.filter(t => !t.done && !t.failed && !t.hidden && !t.medKey);
+      const nonMedPending = getOrderedFocusPool();
       const focusPane = document.getElementById("single-focus-pane");
       if (!focusPane) return;
 
-      let chosen = nonMedPending.find(t => t.id === currentRandomFocusTaskId);
-      if (!chosen && nonMedPending.length) chosen = pickRandomNonMedTask(todayTasks);
-      if (!chosen) {
+      if (!nonMedPending.length) {
+        currentFocusIdx = 0;
         focusPane.innerHTML = `
           <div class="sub-card" style="text-align:center; padding:18px;">
-            <div style="font-size:15px; font-weight:800; margin-bottom:4px;">Свободных дел на сегодня нет</div>
-            <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Все обычные задачи закрыты (лекарства отображаются в общем списке по времени).</div>
-            <button class="btn btn-ghost btn-sm" onclick="toggleSingleFocusMode()">Открыть дела на сегодня</button>
+            <div style="font-size:15px; font-weight:800; margin-bottom:4px;">Свободных дел нет</div>
+            <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Все обычные задачи закрыты.</div>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="toggleSingleFocusMode()">Открыть список</button>
           </div>`;
       } else {
+        if (currentFocusIdx >= nonMedPending.length) currentFocusIdx = 0;
+        const chosen = nonMedPending[currentFocusIdx];
         focusPane.innerHTML = `
           <div class="sub-card" style="padding:16px; border-color:var(--accent-soft);">
-            <div style="font-size:10.5px; color:var(--accent-soft); font-weight:700; text-transform:uppercase; margin-bottom:6px;">Случайное дело из списка (осталось ${nonMedPending.length})</div>
+            <div style="font-size:10.5px; color:var(--accent-soft); font-weight:700; text-transform:uppercase; margin-bottom:6px;">Задача ${currentFocusIdx + 1} из ${nonMedPending.length}</div>
             <div style="font-size:16px; font-weight:800; margin-bottom:6px;">${escapeHtml(chosen.name)}</div>
-            <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:12px;">${chosen.time ? "Ко времени: " + chosen.time + " · " : ""}${chosen.pts ? "+" + formatPts(chosen.pts) + " б." : "Без баллов"}</div>
+            <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:12px;">${chosen.time ? "Ко времени: " + chosen.time : ""}${isFarmModeOn() && chosen.pts ? (chosen.time ? " · " : "") + "+" + formatPts(chosen.pts) + " б." : ""}</div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-              <button class="btn" onclick="toggleTask(${chosen.id}); rerollSingleFocusTask();">Выполнить</button>
-              <button class="btn btn-ghost" onclick="rerollSingleFocusTask()">Другое дело</button>
+              <button type="button" class="btn" onclick="toggleTask(${chosen.id}); rerollSingleFocusTask(true);">Выполнить</button>
+              <button type="button" class="btn btn-ghost" onclick="rerollSingleFocusTask(false)">Следующее →</button>
             </div>
           </div>`;
       }
     }
   });
 
-
-  // ---------- 15. STRICT HORIZONTAL-ONLY TASK SWIPE (NO ACCIDENTAL SCROLL TRIGGERS) ----------
-  let _tSwipeX = 0, _tSwipeY = 0;
   window.tTouchStart = function(e, id) {
     if (!e.changedTouches || !e.changedTouches.length) return;
     _tSwipeX = e.changedTouches[0].clientX;
@@ -813,7 +914,7 @@ function claimBudgetBonus() {
 
 })();
 
-// --- Прямое перетаскивание задач в «Плане на сегодня» (touch + mouse для Android WebView) ---
+// --- Прямое перетаскивание любых задач в «Плане на сегодня» (без ограничений) ---
 (function () {
   let _taskDragBound = false;
 
@@ -838,27 +939,35 @@ function claimBudgetBonus() {
       return { x: ev.clientX, y: ev.clientY };
     };
 
+    const activateDrag = (row) => {
+      holdTimer = null;
+      draggingRow = row;
+      suppressClick = true;
+      window._taskDragActive = true;
+      row.classList.add("task-row-dragging");
+      listEl.classList.add("task-list-dragging");
+      try { if (navigator.vibrate) navigator.vibrate(20); } catch (e) {}
+    };
+
     const startHold = (ev) => {
       if (ev.type === "mousedown" && ev.button !== 0) return;
       if (ev.touches && ev.touches.length > 1) return;
       if (ev.target.closest("button, .chk, input, a")) return;
-      const row = ev.target.closest(".task-row[data-task-id]");
-      if (!row || row.dataset.closed === "1") return;
+      const row = ev.target.closest(".task-row");
+      if (!row || (!row.dataset.taskId && !row.dataset.recId)) return;
 
       const pt = getPoint(ev);
       startX = pt.x;
       startY = pt.y;
       cancelHold();
 
-      holdTimer = setTimeout(() => {
-        holdTimer = null;
-        draggingRow = row;
-        suppressClick = true;
-        window._taskDragActive = true;
-        row.classList.add("task-row-dragging");
-        listEl.classList.add("task-list-dragging");
-        try { if (navigator.vibrate) navigator.vibrate(25); } catch (e) {}
-      }, 300);
+      if (ev.target.closest(".task-drag-handle")) {
+        if (ev.cancelable) ev.preventDefault();
+        activateDrag(row);
+        return;
+      }
+
+      holdTimer = setTimeout(() => activateDrag(row), 280);
     };
 
     const onMove = (ev) => {
@@ -876,9 +985,7 @@ function claimBudgetBonus() {
       if (pt.y < 90) window.scrollBy(0, -10);
       else if (pt.y > window.innerHeight - 100) window.scrollBy(0, 10);
 
-      const rows = [...listEl.querySelectorAll('.task-row[data-task-id][data-closed="0"]')]
-        .filter((r) => r !== draggingRow);
-
+      const rows = [...listEl.querySelectorAll(".task-row")].filter((r) => r !== draggingRow);
       for (const target of rows) {
         const rect = target.getBoundingClientRect();
         const midY = rect.top + rect.height / 2;
@@ -901,13 +1008,45 @@ function claimBudgetBonus() {
       draggingRow = null;
       window._taskDragActive = false;
 
-      const orderedIds = [...listEl.querySelectorAll('.task-row[data-task-id][data-closed="0"]')]
-        .map((r) => r.dataset.taskId);
-      orderedIds.forEach((idStr, idx) => {
-        const t = (state.tasks || []).find((x) => String(x.id) === idStr);
-        if (t) t.sortOrder = idx + 1;
+      const allRows = [...listEl.querySelectorAll(".task-row")];
+      const pDate = typeof getPlannerDate === "function" ? getPlannerDate() : todayStr();
+
+      allRows.forEach((row, idx) => {
+        const ord = idx + 1;
+        if (row.dataset.taskId) {
+          const t = (state.tasks || []).find((x) => String(x.id) === row.dataset.taskId);
+          if (t) t.sortOrder = ord;
+        } else if (row.dataset.recId) {
+          // Materialize virtual recurring task for this date so its custom position persists!
+          const r = (state.recurring || []).find((x) => String(x.id) === row.dataset.recId);
+          const ds = row.dataset.recDate || pDate;
+          if (r) {
+            let t = (state.tasks || []).find((x) => x.date === ds && x.recId === r.id);
+            if (!t) {
+              t = {
+                id: Date.now() + Math.random(),
+                recId: r.id,
+                name: r.name,
+                pts: r.pts || 3,
+                done: false,
+                date: ds,
+                time: r.time || "",
+                highEnergy: false,
+                postpones: 0,
+                sortOrder: ord
+              };
+              state.tasks.push(t);
+            } else {
+              t.sortOrder = ord;
+            }
+            row.dataset.taskId = String(t.id);
+            delete row.dataset.recId;
+          }
+        }
       });
+
       saveState();
+      renderToday();
       showToast("Порядок задач сохранён");
       setTimeout(() => { suppressClick = false; }, 160);
     };
@@ -924,7 +1063,7 @@ function claimBudgetBonus() {
       if (holdTimer || draggingRow) ev.preventDefault();
     });
 
-    listEl.addEventListener("touchstart", startHold, { passive: true });
+    listEl.addEventListener("touchstart", startHold, { passive: false });
     window.addEventListener("touchmove", onMove, { passive: false });
     window.addEventListener("touchend", finishDrag, { passive: true });
     window.addEventListener("touchcancel", finishDrag, { passive: true });

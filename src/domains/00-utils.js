@@ -64,10 +64,23 @@ function getWakeHour() {
   return (!isNaN(h) && h >= 0 && h <= 12) ? h : 6;
 }
 
+function getDayBoundaryHour() {
+  if (state && state.energyPrompt && state.energyPrompt.dayBoundaryHour !== undefined && state.energyPrompt.dayBoundaryHour !== null && state.energyPrompt.dayBoundaryHour !== "") {
+    const bh = parseInt(state.energyPrompt.dayBoundaryHour, 10);
+    if (!isNaN(bh) && bh >= 0 && bh <= 8) return bh;
+  }
+  return getWakeHour();
+}
+
+function isNightOverlapNow() {
+  const bh = getDayBoundaryHour();
+  return bh > 0 && new Date().getHours() < bh;
+}
+
 function logicalTodayStr() {
   const now = new Date();
-  const wakeH = getWakeHour();
-  if (now.getHours() < wakeH) {
+  const bh = getDayBoundaryHour();
+  if (bh > 0 && now.getHours() < bh) {
     return addDaysToStr(todayStr(), -1);
   }
   return todayStr();
@@ -76,4 +89,8 @@ function logicalTodayStr() {
 function fmtDdMm(ds) {
   if (!ds || ds.length < 10) return ds || "";
   return `${ds.slice(8, 10)}.${ds.slice(5, 7)}`;
+}
+
+function isFarmModeOn() {
+  return !(typeof state !== "undefined" && state && state.sectionConfig && state.sectionConfig.nav && state.sectionConfig.nav.farm === false);
 }

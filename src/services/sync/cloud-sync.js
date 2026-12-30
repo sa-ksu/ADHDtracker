@@ -3,7 +3,7 @@
  * проверка обновлений и единая точка старта приложения (bootstrapApp).
  */
 (function() {
-  const APP_VERSION = "2.13.4";
+  const APP_VERSION = "2.13.6";
   const VERSION_JSON_URLS = [
     "https://raw.githubusercontent.com/sa-ksu/ADHDtracker/main/version.json",
     "https://raw.githubusercontent.com/sa-ksu/AHDHtracker/main/version.json"
@@ -547,16 +547,39 @@
   };
 
   // ---------- 3. ЕДИНАЯ ИНИЦИАЛИЗАЦИЯ ПРИЛОЖЕНИЯ ----------
+  window.setBootProgress = function(pct) {
+    const bar = document.getElementById("boot-progress-fill");
+    const cat = document.getElementById("boot-cat-runner");
+    const clamped = Math.max(0, Math.min(100, pct));
+    if (bar) bar.style.width = clamped + "%";
+    if (cat) cat.style.left = clamped + "%";
+  };
+
+  window.hideBootLoader = function() {
+    const el = document.getElementById("boot-loader");
+    if (!el || el.dataset.hidden === "1") return;
+    el.dataset.hidden = "1";
+    window.setBootProgress(100);
+    setTimeout(() => {
+      el.classList.add("fade-out");
+      setTimeout(() => { el.style.display = "none"; }, 220);
+    }, 120);
+  };
+
   window.bootstrapApp = async function() {
     window.__t2000Booting = true;
+    window.setBootProgress(22);
     try {
       if (typeof bootstrapBaseApp === "function") await bootstrapBaseApp();
+      window.setBootProgress(78);
       if (typeof window.initThemeEngineOnBoot === "function") window.initThemeEngineOnBoot();
       if (typeof window.applyCalorieVisibility === "function") window.applyCalorieVisibility();
       if (typeof window.syncMaleCycleVisibility === "function") window.syncMaleCycleVisibility();
       if (typeof window.ensureSalaryRules === "function") window.ensureSalaryRules();
+      window.setBootProgress(96);
     } finally {
       window.__t2000Booting = false;
+      window.hideBootLoader();
     }
 
     bindAutoSyncLifecycle();
