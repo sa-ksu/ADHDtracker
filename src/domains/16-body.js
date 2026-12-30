@@ -697,8 +697,19 @@ function showGynecologistSummary() {
 
 // Doctors & Medications (Full Edit/Delete of Doctor, Groups like Ортодонт/Хирург, and Subitems)
 function deleteMedication(id) {
-  state.medications = state.medications.filter(x => x.id !== id);
-  saveState(); renderDoctorsAndMeds();
+  if (window.SyncPolicy) SyncPolicy.noteDeleted(state, "medications", id);
+  const prefix = `${id}_`;
+  (state.tasks || []).filter(t => t.medKey && t.medKey.startsWith(prefix) && !t.done).forEach(t => {
+    if (window.SyncPolicy) SyncPolicy.noteDeleted(state, "tasks", t.id);
+  });
+  state.tasks = (state.tasks || []).filter(t => !(t.medKey && t.medKey.startsWith(prefix) && !t.done));
+  state.medications = (state.medications || []).filter(x => x.id !== id);
+  saveState();
+  renderDoctorsAndMeds();
+  renderToday();
+  renderProgressCalendar();
+  if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+  showToast("График приёма удалён");
 }
 
 function renderDoctorsAndMeds() {

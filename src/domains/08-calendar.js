@@ -16,7 +16,7 @@ function getScheduledItemsForDate(ds) {
   recForDow.forEach(r => {
     const alreadyPresent = explicitTasks.some(t => t.recId === r.id || t.name === r.name);
     if (!alreadyPresent) {
-      merged.push({ name: r.name, time: "", pts: r.pts, done: false, isRecurring: true });
+      merged.push({ name: r.name, time: r.time || "", pts: r.pts, done: false, isRecurring: true });
     }
   });
 

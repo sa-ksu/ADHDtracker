@@ -1612,11 +1612,7 @@ function switchActiveHelper(id) {
   if (titleEl) titleEl.textContent = h.name;
   const avEl = document.getElementById("bc-avatar");
   if (avEl) avEl.src = h.avatar || BUNDLED_DATA.assets.alfred;
-  const msg = typeof window.buildContextualHelperPhrase === "function"
-    ? window.buildContextualHelperPhrase(h)
-    : "";
-  const replyEl = document.getElementById("bc-reply-box");
-  if (replyEl && msg) replyEl.textContent = msg;
+  if (typeof renderButlerChatHistory === "function") renderButlerChatHistory();
   if (typeof window.scheduleNativeHelperNotifications === "function") {
     window.scheduleNativeHelperNotifications();
   }
@@ -2311,6 +2307,11 @@ function setTaskEntryMode(mode) {
   if (bBulk) bBulk.classList.toggle("active", taskEntryMode === "bulk");
   if (moreBtn) moreBtn.style.display = (!isEdit && taskEntryMode === "single") ? "inline-flex" : "none";
   if (saveBtn) saveBtn.textContent = taskEntryMode === "bulk" ? "Добавить список" : "Сохранить";
+  const rWrap = document.getElementById("nt-remind-wrap");
+  if (rWrap) {
+    if (taskEntryMode === "bulk") rWrap.style.display = "block";
+    else onTaskTimeInputChange();
+  }
 }
 
 function renderTaskQuickDateChips() {
@@ -2387,7 +2388,7 @@ function saveTask(keepOpen = false) {
   if (!editId && taskEntryMode === "bulk") {
     const rawLines = (document.getElementById("nt-bulk-text")?.value || "")
       .split(/\r?\n/)
-      .map(s => s.replace(/^[-•*\d.)\s]+/, "").trim())
+      .map(s => s.trim().replace(/^(?:[-•*]+\s*|\d+[.)]\s+)/, "").trim())
       .filter(Boolean);
     if (!rawLines.length) return uiAlert("Введите хотя бы одну задачу (по одной на строку).");
     const advMin = parseInt(document.getElementById("nt-remind-before")?.value, 10) || 0;
@@ -3250,7 +3251,7 @@ function getScheduledItemsForDate(ds) {
   recForDow.forEach(r => {
     const alreadyPresent = explicitTasks.some(t => t.recId === r.id || t.name === r.name);
     if (!alreadyPresent) {
-      merged.push({ name: r.name, time: "", pts: r.pts, done: false, isRecurring: true });
+      merged.push({ name: r.name, time: r.time || "", pts: r.pts, done: false, isRecurring: true });
     }
   });
 
@@ -8501,8 +8502,19 @@ function showGynecologistSummary() {
 
 // Doctors & Medications (Full Edit/Delete of Doctor, Groups like Ортодонт/Хирург, and Subitems)
 function deleteMedication(id) {
-  state.medications = state.medications.filter(x => x.id !== id);
-  saveState(); renderDoctorsAndMeds();
+  if (window.SyncPolicy) SyncPolicy.noteDeleted(state, "medications", id);
+  const prefix = `${id}_`;
+  (state.tasks || []).filter(t => t.medKey && t.medKey.startsWith(prefix) && !t.done).forEach(t => {
+    if (window.SyncPolicy) SyncPolicy.noteDeleted(state, "tasks", t.id);
+  });
+  state.tasks = (state.tasks || []).filter(t => !(t.medKey && t.medKey.startsWith(prefix) && !t.done));
+  state.medications = (state.medications || []).filter(x => x.id !== id);
+  saveState();
+  renderDoctorsAndMeds();
+  renderToday();
+  renderProgressCalendar();
+  if (typeof window.scheduleNativeHelperNotifications === "function") window.scheduleNativeHelperNotifications();
+  showToast("График приёма удалён");
 }
 
 function renderDoctorsAndMeds() {

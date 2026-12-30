@@ -393,6 +393,11 @@ function setTaskEntryMode(mode) {
   if (bBulk) bBulk.classList.toggle("active", taskEntryMode === "bulk");
   if (moreBtn) moreBtn.style.display = (!isEdit && taskEntryMode === "single") ? "inline-flex" : "none";
   if (saveBtn) saveBtn.textContent = taskEntryMode === "bulk" ? "Добавить список" : "Сохранить";
+  const rWrap = document.getElementById("nt-remind-wrap");
+  if (rWrap) {
+    if (taskEntryMode === "bulk") rWrap.style.display = "block";
+    else onTaskTimeInputChange();
+  }
 }
 
 function renderTaskQuickDateChips() {
@@ -469,7 +474,7 @@ function saveTask(keepOpen = false) {
   if (!editId && taskEntryMode === "bulk") {
     const rawLines = (document.getElementById("nt-bulk-text")?.value || "")
       .split(/\r?\n/)
-      .map(s => s.replace(/^[-•*\d.)\s]+/, "").trim())
+      .map(s => s.trim().replace(/^(?:[-•*]+\s*|\d+[.)]\s+)/, "").trim())
       .filter(Boolean);
     if (!rawLines.length) return uiAlert("Введите хотя бы одну задачу (по одной на строку).");
     const advMin = parseInt(document.getElementById("nt-remind-before")?.value, 10) || 0;

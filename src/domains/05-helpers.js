@@ -254,11 +254,7 @@ function switchActiveHelper(id) {
   if (titleEl) titleEl.textContent = h.name;
   const avEl = document.getElementById("bc-avatar");
   if (avEl) avEl.src = h.avatar || BUNDLED_DATA.assets.alfred;
-  const msg = typeof window.buildContextualHelperPhrase === "function"
-    ? window.buildContextualHelperPhrase(h)
-    : "";
-  const replyEl = document.getElementById("bc-reply-box");
-  if (replyEl && msg) replyEl.textContent = msg;
+  if (typeof renderButlerChatHistory === "function") renderButlerChatHistory();
   if (typeof window.scheduleNativeHelperNotifications === "function") {
     window.scheduleNativeHelperNotifications();
   }
